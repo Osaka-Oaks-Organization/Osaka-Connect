@@ -1,0 +1,19 @@
+# ShellCheck configuration
+# https://github.com/koalaman/shellcheck/wiki/Directive
+
+# Exclude specific warnings (use sparingly)
+# disable=SC1090  # Can't follow non-constant source
+# disable=SC2034  # Variable appears unused
+
+# Enable optional checks
+enable=all
+
+# Set shell dialect
+shell=bash
+
+# Excluded checks that are too noisy or not applicable
+disable=SC2086  # Double quote to prevent globbing (sometimes intentional)
+disable=SC1091  # Not following sourced files (often external)
+
+# Severity threshold (error, warning, info, style)
+severity=style

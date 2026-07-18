@@ -1,0 +1,96 @@
+# Cursor AI Rules for Environment Management Project
+
+## Project Context
+This project manages environment variables and secrets across local, dev, and prod environments with git safety and security validation.
+
+## Related Resources
+- VAULTS location: /Users/m1876041/Documents/MYHOME/VAULTS/Jarrel Knowledge Hub
+- Templates: /Users/m1876041/Documents/MYHOME/VAULTS/Jarrel Knowledge Hub/_Templates
+- Vault scripts: /Users/m1876041/Documents/MYHOME/VAULTS/Jarrel Knowledge Hub/scripts
+
+## Environment Files
+- `.env.local` - Local development (NEVER commit)
+- `.env.dev` - Development server (NEVER commit)
+- `.env.prod` - Production (NEVER commit)
+- `.env.example` - Template (SAFE to commit)
+- `.env.metadata` - Tracking data (NEVER commit)
+
+## Security Rules (CRITICAL)
+1. NEVER suggest committing `.env*` files (except `.env.example`)
+2. NEVER output actual secret values in responses
+3. Always use hidden input for: passwords, API keys, tokens, secrets
+4. Always validate .gitignore before operations
+5. Suggest different credentials for each environment
+6. Recommend credential rotation regularly
+
+## Script Locations
+- `scripts/env_manager.py` - Variable CRUD operations
+- `scripts/env_setup.py` - Interactive environment creation
+- `scripts/register.sh` - Register `envman` command
+- Bridge: `scripts/vault_bridge.py` - Connects to VAULTS
+
+## Common Commands
+```bash
+# Environment management
+envman --env [local|dev|prod] [list|add|edit|delete|view|search]
+python3 scripts/env_setup.py [create|list|check|validate]
+
+# Vault integration
+python3 scripts/vault_bridge.py [link|template|sync]
+```
+
+## File Structure Patterns
+- Use UPPER_SNAKE_CASE for environment variables
+- Prefix sensitive vars: API_*, SECRET_*, TOKEN_*, PASSWORD_*
+- Store SSH keys as paths, not content
+- Document all variables in .env.example
+
+## Integration Points
+- Obsidian vault templates accessible via vault_bridge
+- Daily note templates from VAULTS/_Templates
+- Onboarding scripts from VAULTS/scripts
+- Knowledge hub structure mirrors project organization
+
+## Coding Conventions
+- Python 3.6+ with type hints when helpful
+- Bash scripts use `set -euo pipefail`
+- Interactive prompts with clear defaults
+- Color output for better UX (✓ ✗ ! 📍 🔒)
+- Metadata tracking: timestamps, user, action
+
+## When Suggesting Code
+1. Check existing patterns in scripts/
+2. Maintain security-first approach
+3. Add validation before destructive operations
+4. Provide rollback/undo options
+5. Include help text and examples
+
+## Vault Integration
+- **Live vault access**: vault/ folder contains symlinks to Obsidian
+- vault/daily-notes/ → 01_Daily/ (live editing)
+- vault/projects/ → 02_Projects/ (live editing)
+- vault/runbooks/ → 04_Runbooks/ (live editing)
+- vault/resources/ → 03_Resources/ (live editing)
+- vault/synced-docs/ → 05_Documentation/CODE/ (auto-synced)
+- vault/templates/ → _Templates/ (Obsidian templates)
+- **Run project commands**: `just link-vault`, `just sync-docs`, `just check-repo`
+- **Command Palette tasks**: Cmd+Shift+P → "Tasks: Run Task" → Link Vault / Sync Docs / etc.
+- Reference templates from VAULTS when creating new files
+- Link to runbooks in VAULTS/04_Runbooks for procedures
+- Cross-reference projects in VAULTS/02_Projects
+- Use VAULTS automation scripts when available
+- **Edit vault files directly in Cursor** - changes sync to Obsidian instantly
+
+## Error Handling
+- Validate file existence before operations
+- Check git status before sensitive operations
+- Confirm destructive actions
+- Provide clear error messages with solutions
+- Log operations to metadata
+
+## Documentation Standards
+- Keep README.md updated with new features
+- Document security implications
+- Provide examples for all commands
+- Link to related VAULTS documentation
+- Quick start guides in QUICK_START.md

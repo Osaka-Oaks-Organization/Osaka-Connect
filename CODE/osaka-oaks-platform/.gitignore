@@ -1,0 +1,71 @@
+# Environment files - NEVER commit these!
+.env
+.env.local
+.env.dev
+.env.development
+.env.prod
+.env.production
+.env.staging
+.env.test
+.env.*.local
+.env.metadata
+
+# SSH Keys
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+*.ppk
+ssh_keys/
+
+# API Keys and Secrets
+secrets/
+*secret*
+*token*
+*.credentials
+
+# Sensitive data directories
+sensitive/
+private/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/
+.history/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# Logs
+*.log
+logs/
+.script-usage.log
+
+# Obsidian vault symlinks
+vault/
+
+# Cursor IDE config
+cursor-config.json
+
+# Hub/GitHub CLI scripts (local only)
+hub.sh
+hub_aliases.sh
+
+# Environment template (contains structure but no secrets - optional)
+# .env.template

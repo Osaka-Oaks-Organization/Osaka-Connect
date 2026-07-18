@@ -1,0 +1,18 @@
+{
+  "name": "@platform/audit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Audit logging for regulated data",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint . --ext .ts"
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "typescript": "^5.5.0",
+    "vitest": "^1.6.0"
+  }
+}
