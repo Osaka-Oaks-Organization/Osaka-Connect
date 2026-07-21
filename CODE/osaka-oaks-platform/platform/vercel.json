@@ -1,0 +1,30 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "name": "osaka-oaks-platform",
+  "builds": [
+    {
+      "src": "apps/ledgerlens/package.json",
+      "use": "@vercel/next"
+    },
+    {
+      "src": "apps/veterans/package.json",
+      "use": "@vercel/next"
+    },
+    {
+      "src": "apps/nihongo/package.json",
+      "use": "@vercel/next"
+    },
+    {
+      "src": "apps/vc-staff/package.json",
+      "use": "@vercel/next"
+    },
+    {
+      "src": "apps/www/package.json",
+      "use": "@vercel/next"
+    }
+  ],
+  "github": {
+    "silent": true
+  }
+}

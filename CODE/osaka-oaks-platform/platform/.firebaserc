@@ -1,0 +1,16 @@
+{
+  "projects": {
+    "default": "osaka-oaks-platform"
+  },
+  "targets": {
+    "osaka-oaks-platform": {
+      "hosting": {
+        "nihongo": ["nihongo-osaka-oaks"],
+        "ledgerlens": ["ledgerlens-osaka-oaks"],
+        "veterans": ["veterans-osaka-oaks"],
+        "vcstaff": ["vcstaff-osaka-oaks"],
+        "www": ["osaka-oaks-www"]
+      }
+    }
+  }
+}

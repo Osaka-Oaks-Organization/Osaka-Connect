@@ -1,39 +1,50 @@
 # Profile Service
 
-Standalone canonical identity / shared profile API for the four-plane identity system.
-
-**Decision:** [[ADR-004 Canonical Profile Service]] (also `vault/projects/ADR-004 Canonical Profile Service.md`)
-
-## Boundary
-
-- **Owns:** `person`, `identity_link`, `profile`, `app_grant`
-- **Does not own:** app domain data (ledgers, claims, game progress)
-- **Apps store:** `person_id` FK only; call `/v1/profile` for shared attributes
-
-This is a **service**, not a library for data. Token-validation helpers may be shared as a package; the Postgres schema must not be embedded in any app.
-
-## Layout
+Standalone canonical identity API (ADR-0004). **Outside every app.**
 
 ```
-services/profile/
-├── README.md
-├── schema/
-│   ├── 001_init.sql           # four tables
-│   └── profile.schema.json    # /v1/profile response
-└── specs/
-    └── linking-rules.md       # resolve / create / explicit link
+Profile Service (own DB, API)
+        │
+   person_id + links + shared attrs + assurance
+        │
+ ┌──────┼──────────┬──────────┐
+LedgerLens  VetConnect  NihonQuest  BizApp
 ```
 
-## Build order
+## Quick start
 
-1. Apply `schema/001_init.sql` (Neon/Supabase free-tier → self-host later)
-2. Implement linking per `specs/linking-rules.md`
-3. Expose `/v1/profile` (+ resolve / links)
-4. Migrate LedgerLens → `person_id`
-5. Shared middleware; roll other apps
+```bash
+# from platform/
+pnpm install
+pnpm --filter @platform/profile-service test
+pnpm --filter @platform/profile-service dev
+# → http://127.0.0.1:8787/health
+```
 
-## Related
+Without `DATABASE_URL`, the service uses an **in-memory** store (fine for local linking tests).  
+For real persistence: apply `schema/001_init.sql` on Neon/Supabase/Postgres, then set `DATABASE_URL`.
 
-- ADR-0003 — roles, federation, assurance floors
-- Authentik — audit system-of-record (emit link/person events)
-- App `domain/profile/` — still per-app domain prefs; not this service
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness |
+| POST | `/v1/resolve` | IdP `(idp, sub)` → `person_id` + profile |
+| GET | `/v1/profile/:personId` | Read shared profile |
+| PATCH | `/v1/profile/:personId` | Update shared attributes |
+| POST | `/v1/links` | Explicit account link (`attach_to_person_id`) |
+
+Auth: optional `Authorization: Bearer $PROFILE_SERVICE_TOKEN`.
+
+## Attributes
+
+See `schema/attributes.md` — login attributes on `identity_link`, shared profile on `profile`, domain data in each app.
+
+## Apps
+
+- VeteransConnect / LedgerLens call `@platform/profile-client` from BFF after federal login (`@platform/auth-federal`).
+- Each app stores only `person_id` + domain tables.
+
+## Env
+
+See `.env.example`.

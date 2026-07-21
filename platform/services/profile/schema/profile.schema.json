@@ -19,6 +19,14 @@
       "type": ["string", "null"],
       "maxLength": 200
     },
+    "given_name": {
+      "type": ["string", "null"],
+      "maxLength": 100
+    },
+    "family_name": {
+      "type": ["string", "null"],
+      "maxLength": 100
+    },
     "locale": {
       "type": "string",
       "enum": ["en", "ja"]

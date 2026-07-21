@@ -71,6 +71,8 @@ CREATE UNIQUE INDEX identity_link_one_anchor_per_person
 CREATE TABLE profile (
   person_id     UUID PRIMARY KEY REFERENCES person (person_id) ON DELETE CASCADE,
   display_name  TEXT,
+  given_name    TEXT,
+  family_name   TEXT,
   locale        TEXT NOT NULL DEFAULT 'en'
                 CHECK (locale IN ('en', 'ja')),
   avatar_uri    TEXT,
