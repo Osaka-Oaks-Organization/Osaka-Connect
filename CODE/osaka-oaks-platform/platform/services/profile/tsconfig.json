@@ -15,8 +15,9 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"]
   },
-  "include": ["src/**/*.ts", "api/**/*.ts"],
+  "include": ["api/**/*.ts", "src/**/*.ts"],
   "exclude": ["src/**/*.test.ts", "node_modules", "dist"]
 }
