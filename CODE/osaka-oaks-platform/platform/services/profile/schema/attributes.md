@@ -41,6 +41,31 @@ Apps consume these via `/v1/resolve` and `/v1/profile`. Domain data stays in eac
 | `acr` containing IAL2 / `ial` = 2 | `assurance_level=IAL2` |
 | `aal` / amr MFA | `aal=AAL2` typical |
 
+### Okta claim mapping (workforce)
+
+| Okta claim | Login attribute |
+|---|---|
+| `sub` | `external_sub` |
+| `email` | `verified_email` |
+| `given_name` / `family_name` / `name` | profile seed |
+| `groups` | system roles via `systemRolesFromGroups` |
+| `amr` incl. mfa | `aal=AAL2` |
+| — | `assurance_level=IAL1`, `idp=okta`, plane `workforce` |
+
+Package: `@platform/auth-okta` · Setup: `docs/IDP_SETUP_OKTA_LINE.md`
+
+### LINE / LIFF mapping (consumer)
+
+| LINE / LIFF field | Login attribute |
+|---|---|
+| `userId` / ID token `sub` | `external_sub` |
+| `displayName` | `display_name` / `given_name` |
+| `pictureUrl` | seed `avatar_uri` in app if desired |
+| — | `assurance_level=IAL1`, `idp=line`, plane `consumer` |
+| — | `allow_standalone_consumer=true` for Nihon Quest |
+
+Package: `@platform/auth-line` · LIFF CLI: `liff-cli` · Setup: `docs/IDP_SETUP_OKTA_LINE.md`
+
 ---
 
 ## Profile attributes (shared, `/v1/profile`)

@@ -77,7 +77,8 @@ export function mapOidcClaimsToResolveInput(
   'allow_standalone_consumer' | 'attach_to_person_id'
 > {
   const sub = String(claims.sub ?? '');
-  const emailVerified = Boolean(claims.email_verified ?? claims.email_verified === 'true');
+  const emailVerified =
+    claims.email_verified === true || claims.email_verified === 'true';
   const email = typeof claims.email === 'string' ? claims.email : null;
 
   return {

@@ -90,6 +90,19 @@ export async function resolveIdentity(
 
   const existing = await store.findLink(input.idp, input.external_sub);
   if (existing) {
+    if (
+      input.attach_to_person_id &&
+      input.attach_to_person_id !== existing.person_id
+    ) {
+      throw new ResolveError(
+        'LINK_COLLISION',
+        'Identity already bound to another person',
+        {
+          existing_person_id: existing.person_id,
+          target_person_id: input.attach_to_person_id,
+        },
+      );
+    }
     return refreshExisting(store, existing, input);
   }
   return createOrAttach(store, input);

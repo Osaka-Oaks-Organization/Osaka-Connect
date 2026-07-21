@@ -56,6 +56,7 @@ export function createApp(store: ProfileStore, serviceToken?: string) {
       return c.json({ error: 'UNAUTHORIZED' }, 401);
     }
     await next();
+    return;
   });
 
   app.post('/v1/resolve', async (c) => {
