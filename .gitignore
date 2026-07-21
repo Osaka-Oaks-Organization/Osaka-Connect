@@ -1,3 +1,30 @@
 .env
 .env.backup
+.env.*
 Vault
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# IDE and editor files
+.history/
+.vscode/
+.idea/
+cursor-config.json
+
+# System files
+.DS_Store
+*.log
+
+# Documentation (if auto-generated)
+docs/
+
+# Scripts (if local-only)
+*.sh
