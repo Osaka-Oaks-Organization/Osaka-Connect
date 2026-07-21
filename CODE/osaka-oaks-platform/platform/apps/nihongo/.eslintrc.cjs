@@ -1,4 +1,4 @@
 module.exports = {
-  extends: ['@platform/config/eslint'],
   root: true,
+  extends: ['next/core-web-vitals'],
 };

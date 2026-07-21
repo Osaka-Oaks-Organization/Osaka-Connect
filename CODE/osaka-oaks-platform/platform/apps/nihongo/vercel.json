@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile=false",
+  "buildCommand": "cd ../.. && pnpm --filter @platform/nihongo build",
+  "env": {
+    "NEXT_PUBLIC_PROFILE_SERVICE_URL": "@profile-service-url",
+    "NEXT_PUBLIC_LIFF_ID": "2010571572-kPBeDcIs",
+    "NEXT_PUBLIC_LINE_CHANNEL_ID": "2010571572",
+    "NEXT_PUBLIC_APP_NAME": "Nihongo Quest"
+  }
+}

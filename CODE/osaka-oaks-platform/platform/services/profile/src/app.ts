@@ -6,7 +6,7 @@ import {
   resolveIdentity,
 } from './linking.js';
 import type { ProfileStore } from './store/types.js';
-import { ResolveError } from './types.js';
+import { ResolveError, type ResolveInput } from './types.js';
 
 const resolveSchema = z.object({
   idp: z.enum([
@@ -65,7 +65,8 @@ export function createApp(store: ProfileStore, serviceToken?: string) {
       return c.json({ error: 'VALIDATION', details: body.error.flatten() }, 400);
     }
     try {
-      const result = await resolveIdentity(store, body.data);
+      const input = body.data as ResolveInput;
+      const result = await resolveIdentity(store, input);
       return c.json(result, 200);
     } catch (e) {
       return mapError(c, e);
@@ -106,7 +107,8 @@ export function createApp(store: ProfileStore, serviceToken?: string) {
       );
     }
     try {
-      const result = await resolveIdentity(store, body.data);
+      const input = body.data as ResolveInput;
+      const result = await resolveIdentity(store, input);
       return c.json(result, 200);
     } catch (e) {
       return mapError(c, e);

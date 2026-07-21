@@ -8,9 +8,11 @@
     "start": "next start",
     "lint": "eslint . --ext .ts,.tsx",
     "type-check": "tsc --noEmit",
-    "test": "vitest"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
+    "@line/liff": "^2.24.0",
     "@platform/auth-line": "workspace:*",
     "@platform/profile-client": "workspace:*",
     "next": "^14.2.0",
