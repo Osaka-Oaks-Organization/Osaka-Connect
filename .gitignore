@@ -28,3 +28,9 @@ docs/
 
 # Scripts (if local-only)
 *.sh
+
+# Local build/test artifacts
+CODE/osaka-oaks-platform/platform/artifacts/
+
+# Local build/test artifacts
+CODE/osaka-oaks-platform/platform/artifacts/
