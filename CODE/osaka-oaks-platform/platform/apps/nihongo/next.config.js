@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const path = require('path');
+
 const nextConfig = {
   transpilePackages: [
     '@platform/profile-client',
@@ -10,7 +12,25 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   experimental: {
-    outputFileTracingRoot: require('path').join(__dirname, '../..'),
+    outputFileTracingRoot: path.join(__dirname, '../..'),
+  },
+  // Avoid EMFILE / empty-route 404s in monorepo (watcher exhaustion → black 404).
+  webpack: (config, { dev }) => {
+    if (dev) {
+      config.watchOptions = {
+        ...config.watchOptions,
+        ignored: [
+          '**/node_modules/**',
+          '**/.git/**',
+          '**/.next/**',
+          '**/dist/**',
+          '**/.turbo/**',
+          '**/apps/!(nihongo)/**',
+          '**/services/**',
+        ],
+      };
+    }
+    return config;
   },
 };
 

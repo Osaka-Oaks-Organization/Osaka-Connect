@@ -3,47 +3,46 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale } from '@/components/LocaleProvider';
-
-const LINKS = [
-  { href: '/learn', key: 'navLearn' as const },
-  { href: '/dictionary', key: 'navDictionary' as const },
-  { href: '/sensei', key: 'navSensei' as const },
-  { href: '/games', key: 'navGames' as const },
-  { href: '/curriculum', key: 'navCurriculum' as const },
-];
+import { Button } from '@/components/ui/button';
+import { NAV_PRIMARY, ROUTES } from '@/lib/routes';
 
 export function SiteNav() {
   const path = usePathname() ?? '';
   const { tr, locale, toggle } = useLocale();
 
   return (
-    <header className="nav">
-      <Link href="/" className="brand" aria-label={tr('brand')}>
+    <header className="nav sticky top-0 z-40">
+      <Link href={ROUTES.home} className="brand" aria-label={tr('brand')}>
         Nihongo Connect <span>Quest</span>
       </Link>
       <nav className="nav-links" aria-label="Primary">
-        {LINKS.map((l) => (
+        {NAV_PRIMARY.map((l) => (
           <Link
             key={l.href}
             href={l.href}
-            className={path === l.href || path.startsWith(`${l.href}/`) ? 'active' : undefined}
+            className={
+              path === l.href || path.startsWith(`${l.href}/`)
+                ? 'active'
+                : undefined
+            }
           >
-            {tr(l.key)}
+            {tr(l.labelKey)}
           </Link>
         ))}
       </nav>
-      <div className="nav-actions">
-        <button
+      <div className="nav-actions flex items-center gap-2">
+        <Button
           type="button"
-          className="lang-toggle"
+          variant="outline"
+          size="sm"
           onClick={toggle}
           aria-label="Toggle English / Japanese"
         >
           {locale === 'en' ? '日本語' : 'EN'}
-        </button>
-        <Link className="btn btn-ghost" href="/sensei">
-          {tr('ctaSensei')}
-        </Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
+          <Link href={ROUTES.sensei}>{tr('ctaSensei')}</Link>
+        </Button>
       </div>
     </header>
   );

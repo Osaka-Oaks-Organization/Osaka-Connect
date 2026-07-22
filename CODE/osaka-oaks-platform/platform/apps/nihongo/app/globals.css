@@ -1,19 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Syne:wght@600;700;800&family=Source+Sans+3:wght@400;600&display=swap');
 
-:root {
-  --ink: #0b1628;
-  --ink-soft: #1c2d4a;
-  --sea: #1a9b8e;
-  --sea-bright: #3ecfbe;
-  --sunrise: #ff6b3d;
-  --mist: #d7e4ee;
-  --paper: #eef4f8;
-  --fog: #c5d4e0;
-  --white: #f8fbfd;
-  --danger: #c23b3b;
-  --radius: 4px;
-  --font-display: 'Syne', 'Noto Sans JP', sans-serif;
-  --font-body: 'Source Sans 3', 'Noto Sans JP', system-ui, sans-serif;
+@layer base {
+  :root {
+    /* Brand */
+    --ink: #0b1628;
+    --ink-soft: #1c2d4a;
+    --sea: #1a9b8e;
+    --sea-bright: #3ecfbe;
+    --sunrise: #ff6b3d;
+    --mist: #d7e4ee;
+    --paper: #eef4f8;
+    --fog: #c5d4e0;
+    --white: #f8fbfd;
+    --danger: #c23b3b;
+    --radius: 4px;
+    --font-display: 'Syne', 'Noto Sans JP', sans-serif;
+    --font-body: 'Source Sans 3', 'Noto Sans JP', system-ui, sans-serif;
+
+    /* shadcn HSL tokens (aligned to brand) */
+    --background: 204 33% 95%;
+    --foreground: 216 58% 10%;
+    --card: 200 40% 98%;
+    --card-foreground: 216 58% 10%;
+    --popover: 200 40% 98%;
+    --popover-foreground: 216 58% 10%;
+    --primary: 216 58% 10%;
+    --primary-foreground: 168 55% 55%;
+    --secondary: 172 70% 35%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 204 20% 90%;
+    --muted-foreground: 210 16% 40%;
+    --accent: 172 40% 92%;
+    --accent-foreground: 172 70% 28%;
+    --destructive: 0 65% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 205 25% 82%;
+    --input: 205 25% 82%;
+    --ring: 172 70% 40%;
+  }
+
+  * {
+    @apply border-[hsl(var(--border))];
+  }
 }
 
 * {

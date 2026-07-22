@@ -1,6 +1,10 @@
-export const metadata = {
-  title: 'VeteransConnect — smoke',
-  description: 'Full-stack preview (Vercel + Firebase + Profile Service)',
+import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'VeteransConnect',
+  description:
+    'Track benefits claims, service history, and VA status — keyed by person_id from the Profile Service.',
 };
 
 export default function RootLayout({
@@ -10,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: 'system-ui', margin: '2rem' }}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
