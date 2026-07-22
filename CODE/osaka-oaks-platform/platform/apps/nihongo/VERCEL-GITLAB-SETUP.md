@@ -1,5 +1,12 @@
 # Vercel + GitLab — Nihongo
 
+## Status
+
+- **Live:** https://nihongo-eosin.vercel.app (home/dictionary **200**)
+- `/api/smoke` returns 500 until `PROFILE_SERVICE_URL` is set in Vercel env
+- **Git connect blocked on Hobby:** private GitLab *group* / GitHub *org* repos need **Vercel Pro** (409)
+- Workaround: CLI deploys from `apps/nihongo` (vendored `@platform/*`)
+
 ## Path reality (important)
 
 | Remote | Repo | Nihongo Root Directory in Vercel |
