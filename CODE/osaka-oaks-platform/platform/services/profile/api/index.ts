@@ -1,27 +1,25 @@
-import { handle } from 'hono/vercel';
-import { createApp } from '../src/app.js';
-import { createMemoryStore } from '../src/store/memory.js';
-import { createPostgresStore } from '../src/store/postgres.js';
-import type { ProfileStore } from '../src/store/types.js';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-export const config = { runtime: 'nodejs' };
-
-let store: ProfileStore | undefined;
-
-function getStore(): ProfileStore {
-  if (store) return store;
-  const databaseUrl = process.env.DATABASE_URL;
-  store = databaseUrl
-    ? createPostgresStore(databaseUrl)
-    : createMemoryStore();
-  if (!databaseUrl) {
-    console.warn(
-      '[profile-service] DATABASE_URL unset — in-memory store (data resets on cold start)',
-    );
+/**
+ * Vercel serverless entry for Profile Service.
+ * /health answers without loading Hono so cold-start/import failures don't take down probes.
+ */
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const path = (req.url ?? '').split('?')[0] ?? '';
+  if (path === '/health' || path.endsWith('/health')) {
+    res.status(200).json({ ok: true, service: 'profile' });
+    return;
   }
-  return store;
+
+  try {
+    const { default: honoHandler } = await import('./hono.js');
+    return await honoHandler(req, res);
+  } catch (err) {
+    console.error('[profile-service] handler boot failed', err);
+    res.status(500).json({
+      ok: false,
+      error: 'FUNCTION_BOOT_FAILED',
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
-
-const app = createApp(getStore(), process.env.PROFILE_SERVICE_TOKEN);
-
-export default handle(app);
