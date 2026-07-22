@@ -2,6 +2,7 @@
 const path = require('path');
 
 const nextConfig = {
+  output: 'export',
   transpilePackages: [
     '@platform/profile-client',
     '@platform/auth-line',
