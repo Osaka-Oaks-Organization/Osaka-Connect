@@ -1,9 +1,9 @@
-import { SiteNav } from '@/components/ledger-ui';
+import { Navigation } from '@/components/navigation';
 
 export default function LandingPage() {
   return (
     <>
-      <SiteNav />
+      <Navigation />
       <section className="hero">
         <div className="hero-copy">
           <h1>LedgerLens</h1>

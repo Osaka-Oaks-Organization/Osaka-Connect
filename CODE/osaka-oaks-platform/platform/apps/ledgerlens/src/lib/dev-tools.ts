@@ -411,7 +411,7 @@ export function deepMerge<T extends object>(target: T, ...sources: Partial<T>[])
       const targetValue = target[key];
 
       if (sourceValue instanceof Object && targetValue instanceof Object) {
-        target[key] = deepMerge(targetValue, sourceValue) as any;
+        target[key] = deepMerge(targetValue as any, sourceValue as any) as any;
       } else {
         target[key] = sourceValue as any;
       }
