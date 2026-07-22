@@ -34,3 +34,9 @@ CODE/osaka-oaks-platform/platform/artifacts/
 
 # Local build/test artifacts
 CODE/osaka-oaks-platform/platform/artifacts/
+
+# Build / deps / caches (never commit)
+**/node_modules/
+**/.next/
+**/.turbo/
+**/out/
