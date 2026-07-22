@@ -25,8 +25,11 @@ const nextConfig = {
           '**/.next/**',
           '**/dist/**',
           '**/.turbo/**',
-          '**/apps/!(nihongo)/**',
-          '**/services/**',
+          path.join(__dirname, '../../apps/ledgerlens/**'),
+          path.join(__dirname, '../../apps/veterans/**'),
+          path.join(__dirname, '../../apps/vc-staff/**'),
+          path.join(__dirname, '../../apps/www/**'),
+          path.join(__dirname, '../../services/**'),
         ],
       };
     }

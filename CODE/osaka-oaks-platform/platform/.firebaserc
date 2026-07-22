@@ -1,15 +1,16 @@
 {
   "projects": {
-    "default": "osaka-oaks-platform"
+    "default": "nihongo-quest-40b71"
   },
   "targets": {
-    "osaka-oaks-platform": {
+    "nihongo-quest-40b71": {
       "hosting": {
-        "nihongo": ["nihongo-osaka-oaks"],
-        "ledgerlens": ["ledgerlens-osaka-oaks"],
-        "veterans": ["veterans-osaka-oaks"],
-        "vcstaff": ["vcstaff-osaka-oaks"],
-        "www": ["osaka-oaks-www"]
+        "nihongo": [
+          "nihongo-quest-prod"
+        ],
+        "nihongo-dev": [
+          "nihongo-quest-dev"
+        ]
       }
     }
   }
