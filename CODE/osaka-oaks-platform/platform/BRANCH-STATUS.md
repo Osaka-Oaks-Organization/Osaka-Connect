@@ -11,15 +11,14 @@
 | Branch | Tip | vs `github/main` | Notes |
 |--------|-----|------------------|-------|
 | `github/main` | `1f33278` | — | Remote production tip |
-| `main` (local) | `6663fab` | **ahead 5** | Not pushed yet |
-| `2026-07-22-lu53` (current) | `f425aa7` + WIP | ahead of local main by 2 | Feature work |
+| `main` (local) | `e718299` | **ahead 8** | Feature merged; not pushed yet |
+| `2026-07-22-lu53` | `e718299` | same as local main | Merged into `main` via ff-only |
 | `feature/platform-monorepo-setup` | `9f2f94e` | diverged (15 behind / 40 ahead) | Do **not** merge as-is |
 | `master` / `origin/master` | legacy GitLab | behind remote | Prefer `main` / GitHub |
 
 ```
 github/main (1f33278)
-    └── +5 commits → local main (6663fab)
-            └── +2 commits → 2026-07-22-lu53 (f425aa7)
+    └── +8 commits → local main / 2026-07-22-lu53 (e718299)  ✅ gates green
 ```
 
 ---
