@@ -5,10 +5,16 @@ export const dynamic = 'force-dynamic';
 
 /** Preview smoke: resolve a fake LINE identity against Profile Service. */
 export async function GET() {
-  const baseUrl = process.env.PROFILE_SERVICE_URL;
+  const baseUrl =
+    process.env.PROFILE_SERVICE_URL ||
+    process.env.NEXT_PUBLIC_PROFILE_SERVICE_URL;
   if (!baseUrl) {
     return NextResponse.json(
-      { ok: false, error: 'PROFILE_SERVICE_URL unset' },
+      {
+        ok: false,
+        error:
+          'PROFILE_SERVICE_URL unset (also checked NEXT_PUBLIC_PROFILE_SERVICE_URL)',
+      },
       { status: 500 },
     );
   }

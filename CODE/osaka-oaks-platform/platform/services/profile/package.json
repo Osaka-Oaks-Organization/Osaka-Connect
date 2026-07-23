@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "description": "Canonical person_id, identity links, shared profile, assurance — outside all apps (ADR-0004)",
-  "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
@@ -29,6 +28,6 @@
     "vitest": "^1.6.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": "20.x"
   }
 }
