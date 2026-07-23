@@ -165,83 +165,82 @@ export default function DocumentsPage() {
           />
         </div>
         <div className="panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <h2 style={{ margin: 0 }}>Amount aggregator</h2>
-            {amounts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAmounts([]);
-                  setText('');
-                  log('clear', 'Cleared amount aggregator');
-                }}
-                className="btn btn-ghost"
-                style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-              >
-                Clear ({amounts.length})
-              </button>
-            )}
-          </div>
-          <p className="muted">
-            {display.count} hits · sum {formatUsd(display.total)} · income{' '}
-            {formatUsd(display.byFlow.income)} · expense{' '}
-            {formatUsd(display.byFlow.expense)} · debt{' '}
-            {formatUsd(display.byFlow.debt)}
-          </p>
-          {amounts.some((a) => a.suggestedFlow) ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ marginBottom: '0.75rem' }}
-              onClick={addSuggested}
-            >
-              Add all suggested flows
-            </button>
+          {amounts.length > 0 ? (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <h2 style={{ margin: 0 }}>Amount aggregator</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAmounts([]);
+                    setText('');
+                    log('clear', 'Cleared amount aggregator');
+                  }}
+                  className="btn btn-ghost"
+                  style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                >
+                  Clear ({amounts.length})
+                </button>
+              </div>
+              <p className="muted">
+                {display.count} hits · sum {formatUsd(display.total)} · income{' '}
+                {formatUsd(display.byFlow.income)} · expense{' '}
+                {formatUsd(display.byFlow.expense)} · debt{' '}
+                {formatUsd(display.byFlow.debt)}
+              </p>
+              {amounts.some((a) => a.suggestedFlow) ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ marginBottom: '0.75rem' }}
+                  onClick={addSuggested}
+                >
+                  Add all suggested flows
+                </button>
+              ) : null}
+              <ol className="amount-list">
+                {amounts.map((a, i) => (
+                  <li key={`${a.amount}-${i}`}>
+                    <strong>{formatUsd(a.amount)}</strong>
+                    {a.suggestedFlow ? (
+                      <span className="muted">
+                        {' '}
+                        · suggested {a.suggestedFlow} (
+                        {Math.round((a.confidence ?? 0) * 100)}%)
+                      </span>
+                    ) : null}
+                    <div className="muted" style={{ fontSize: '0.9em' }}>
+                      {a.context}
+                    </div>
+                    <div className="cta-row" style={{ marginTop: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => addAmount(a, 'income')}
+                      >
+                        + Income
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => addAmount(a, 'expense')}
+                      >
+                        + Expense
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => addAmount(a, 'debt')}
+                      >
+                        + Debt
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
           ) : null}
-          <ol className="amount-list">
-            {amounts.map((a, i) => (
-              <li key={`${a.amount}-${i}`}>
-                <strong>{formatUsd(a.amount)}</strong>
-                {a.suggestedFlow ? (
-                  <span className="muted">
-                    {' '}
-                    · suggested {a.suggestedFlow} (
-                    {Math.round((a.confidence ?? 0) * 100)}%)
-                  </span>
-                ) : null}
-                <div className="muted" style={{ fontSize: '0.9em' }}>
-                  {a.context}
-                </div>
-                <div className="cta-row" style={{ marginTop: '0.35rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => addAmount(a, 'income')}
-                  >
-                    + Income
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => addAmount(a, 'expense')}
-                  >
-                    + Expense
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => addAmount(a, 'debt')}
-                  >
-                    + Debt
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {amounts.length === 0 ? (
-            <p className="muted">No amounts yet.</p>
-          ) : null}
-          <h3 style={{ marginTop: '1.5rem' }}>Activity</h3>
+          <h3 style={{ marginTop: amounts.length > 0 ? '1.5rem' : 0 }}>Activity</h3>
           <ActivityFeed activity={activity} />
         </div>
       </div>
