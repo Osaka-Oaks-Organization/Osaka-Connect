@@ -19,6 +19,7 @@ const nextConfig = {
   eslint: { ignoreDuringBuilds: true },
   experimental: {
     outputFileTracingRoot: path.join(__dirname, '../..'),
+    serverComponentsExternalPackages: ['unpdf', 'jszip'],
   },
 };
 

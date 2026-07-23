@@ -1,22 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityFeed,
   WorkspaceShell,
   useLedgerStore,
 } from '@/components/ledger-ui';
-import { formatUsd, type MoneyFlow } from '@/domain/finance';
+import {
+  formatUsd,
+  type AmountHit,
+  type MoneyFlow,
+} from '@/domain/finance';
+import { aggregateAmounts, parseAmountsFromText } from '@/domain/pdf-amounts';
 
-type AmountHit = { amount: number; context: string };
+type Mode = 'auto' | 'local' | 'extract' | 'both';
+
+type AggregatePayload = {
+  count: number;
+  total: number;
+  byFlow: Record<MoneyFlow, number>;
+  uniqueAmounts: number[];
+};
 
 export default function DocumentsPage() {
   const { addLine, activity, log } = useLedgerStore();
   const [text, setText] = useState('');
   const [amounts, setAmounts] = useState<AmountHit[]>([]);
+  const [aggregate, setAggregate] = useState<AggregatePayload | null>(null);
+  const [pipeline, setPipeline] = useState<string[]>([]);
+  const [mode, setMode] = useState<Mode>('auto');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
+
+  const liveAggregate = useMemo(() => {
+    if (amounts.length) return aggregateAmounts(amounts);
+    return aggregateAmounts(parseAmountsFromText(text));
+  }, [amounts, text]);
 
   async function onUpload(file: File) {
     setBusy(true);
@@ -24,13 +44,19 @@ export default function DocumentsPage() {
     setFilename(file.name);
     const body = new FormData();
     body.set('file', file);
-    body.set('mode', 'extract');
+    body.set('mode', mode);
     try {
-      const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(/\/$/, '');
-      const res = await fetch(`${apiBase}/api/pdf/extract`, { method: 'POST', body });
+      const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(
+        /\/$/,
+        '',
+      );
+      const res = await fetch(`${apiBase}/api/pdf/extract`, {
+        method: 'POST',
+        body,
+      });
       if (res.status === 404) {
         setError(
-          'PDF extract API is not on this Hosting build. Deploy LedgerLens to Vercel for OCR, or set NEXT_PUBLIC_PDF_API_URL.',
+          'PDF extract API is not on this Hosting build. Use Vercel for OCR, or set NEXT_PUBLIC_PDF_API_URL.',
         );
         log('ocr_error', 'api missing on static hosting');
         return;
@@ -40,6 +66,9 @@ export default function DocumentsPage() {
         error?: string;
         text?: string;
         amounts?: AmountHit[];
+        aggregate?: AggregatePayload;
+        pipeline?: string[];
+        ocrNote?: string;
       };
       if (!res.ok || !data.ok) {
         setError(data.error ?? 'Extract failed');
@@ -48,7 +77,12 @@ export default function DocumentsPage() {
       }
       setText(data.text ?? '');
       setAmounts(data.amounts ?? []);
-      log('ocr', `Parsed ${file.name} (${(data.amounts ?? []).length} amounts)`);
+      setAggregate(data.aggregate ?? null);
+      setPipeline(data.pipeline ?? []);
+      log(
+        'ocr',
+        `Parsed ${file.name} (${(data.amounts ?? []).length} amounts)${data.ocrNote ? ` — ${data.ocrNote}` : ''}`,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed');
     } finally {
@@ -61,11 +95,24 @@ export default function DocumentsPage() {
       flow,
       label: hit.context.slice(0, 80) || 'OCR amount',
       amount: Math.abs(hit.amount),
-      category: 'ocr',
+      category: hit.suggestedFlow ?? 'ocr',
       date: new Date().toISOString().slice(0, 10),
       source: 'ocr',
     });
   }
+
+  function addSuggested() {
+    for (const hit of amounts) {
+      if (hit.suggestedFlow) addAmount(hit, hit.suggestedFlow);
+    }
+  }
+
+  const display = aggregate ?? {
+    count: liveAggregate.count,
+    total: liveAggregate.total,
+    byFlow: liveAggregate.byFlow,
+    uniqueAmounts: liveAggregate.uniqueAmounts,
+  };
 
   return (
     <WorkspaceShell title="Documents — OCR & parse">
@@ -73,10 +120,24 @@ export default function DocumentsPage() {
         <div className="panel docs-panel">
           <h2>Upload PDF</h2>
           <p className="muted">
-            Adobe PDF Services Extract (+ optional OCR). Set{' '}
-            <code>ADOBE_PDF_CLIENT_ID</code> / <code>ADOBE_PDF_CLIENT_SECRET</code>{' '}
-            in env. Rotate any key shared in chat.
+            Pipeline: <strong>unpdf</strong> (local text) → Adobe OCR (scanned)
+            → Adobe Extract (structure/tables) → amount aggregator.
           </p>
+          <label className="muted" htmlFor="pdf-mode">
+            Mode
+          </label>
+          <select
+            id="pdf-mode"
+            value={mode}
+            disabled={busy}
+            onChange={(e) => setMode(e.target.value as Mode)}
+            style={{ display: 'block', marginBottom: '0.75rem' }}
+          >
+            <option value="auto">Auto (local → OCR if needed → extract)</option>
+            <option value="local">Local only (unpdf)</option>
+            <option value="extract">Adobe Extract</option>
+            <option value="both">OCR + Extract</option>
+          </select>
           <input
             type="file"
             accept="application/pdf,.pdf"
@@ -86,25 +147,55 @@ export default function DocumentsPage() {
               if (f) void onUpload(f);
             }}
           />
-          {busy ? <p>Running OCR / extract…</p> : null}
+          {busy ? <p>Running PDF pipeline…</p> : null}
           {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-          {filename ? (
-            <p className="muted">Last file: {filename}</p>
+          {filename ? <p className="muted">Last file: {filename}</p> : null}
+          {pipeline.length ? (
+            <p className="muted">Steps: {pipeline.join(' → ')}</p>
           ) : null}
           <h3>Extracted text</h3>
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Parsed text appears here — edit before sending to the math lab."
+            onChange={(e) => {
+              setText(e.target.value);
+              setAmounts(parseAmountsFromText(e.target.value));
+              setAggregate(null);
+            }}
+            placeholder="Parsed text appears here — edit to re-run the amount aggregator."
           />
         </div>
         <div className="panel">
           <h2>Amount aggregator</h2>
-          <p className="muted">Detected dollar amounts → push into ledger</p>
+          <p className="muted">
+            {display.count} hits · sum {formatUsd(display.total)} · income{' '}
+            {formatUsd(display.byFlow.income)} · expense{' '}
+            {formatUsd(display.byFlow.expense)} · debt{' '}
+            {formatUsd(display.byFlow.debt)}
+          </p>
+          {amounts.some((a) => a.suggestedFlow) ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ marginBottom: '0.75rem' }}
+              onClick={addSuggested}
+            >
+              Add all suggested flows
+            </button>
+          ) : null}
           <ol className="amount-list">
             {amounts.map((a, i) => (
               <li key={`${a.amount}-${i}`}>
-                <strong>{formatUsd(a.amount)}</strong> — {a.context}
+                <strong>{formatUsd(a.amount)}</strong>
+                {a.suggestedFlow ? (
+                  <span className="muted">
+                    {' '}
+                    · suggested {a.suggestedFlow} (
+                    {Math.round((a.confidence ?? 0) * 100)}%)
+                  </span>
+                ) : null}
+                <div className="muted" style={{ fontSize: '0.9em' }}>
+                  {a.context}
+                </div>
                 <div className="cta-row" style={{ marginTop: '0.35rem' }}>
                   <button
                     type="button"

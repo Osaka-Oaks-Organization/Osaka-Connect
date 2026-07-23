@@ -1,3 +1,9 @@
+import {
+  parseAmountsFromText as parsePdfAmounts,
+  type AmountHit,
+} from './pdf-amounts';
+
+export type { AmountHit };
 export type MoneyFlow = 'income' | 'expense' | 'debt';
 
 export type BudgetPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
@@ -63,26 +69,9 @@ export function forecastNet(
   return { avgDailyNet, projected: avgDailyNet * horizonDays };
 }
 
-export function parseAmountsFromText(text: string): Array<{
-  amount: number;
-  context: string;
-}> {
-  const re =
-    /(?:USD|\$)?\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+\.\d{2})\b/g;
-  const out: Array<{ amount: number; context: string }> = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const raw = m[1].replace(/,/g, '');
-    const amount = Number(raw);
-    if (!Number.isFinite(amount) || amount === 0) continue;
-    const start = Math.max(0, m.index - 40);
-    const end = Math.min(text.length, m.index + m[0].length + 40);
-    out.push({
-      amount,
-      context: text.slice(start, end).replace(/\s+/g, ' ').trim(),
-    });
-  }
-  return out.slice(0, 80);
+/** Parse dollar amounts from OCR / paste text (shared with PDF pipeline). */
+export function parseAmountsFromText(text: string): AmountHit[] {
+  return parsePdfAmounts(text);
 }
 
 export function aggregateByCategory(

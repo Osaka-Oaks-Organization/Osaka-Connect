@@ -3,8 +3,16 @@
  * Credentials: ADOBE_PDF_CLIENT_ID, ADOBE_PDF_CLIENT_SECRET (never commit).
  */
 
+import JSZip from 'jszip';
+
 const IMS_TOKEN = 'https://ims-na1.adobelogin.com/ims/token/v3';
 const PDF_BASE = 'https://pdf-services.adobe.io';
+
+type AdobeJobResult = {
+  downloadUri?: string;
+  asset?: { downloadUri?: string; assetID?: string };
+  content?: { downloadUri?: string };
+};
 
 export async function getAdobeAccessToken(): Promise<string> {
   const clientId = process.env.ADOBE_PDF_CLIENT_ID;
@@ -19,7 +27,8 @@ export async function getAdobeAccessToken(): Promise<string> {
     grant_type: 'client_credentials',
     client_id: clientId,
     client_secret: clientSecret,
-    scope: 'openid,AdobeID,read_organizations,additional_info.projectedProductContext',
+    scope:
+      'openid,AdobeID,read_organizations,additional_info.projectedProductContext',
   });
 
   const res = await fetch(IMS_TOKEN, {
@@ -38,7 +47,6 @@ async function uploadPdf(
   token: string,
   clientId: string,
   bytes: Buffer,
-  filename: string,
 ): Promise<string> {
   const assetRes = await fetch(`${PDF_BASE}/assets`, {
     method: 'POST',
@@ -65,7 +73,6 @@ async function uploadPdf(
   if (!put.ok) {
     throw new Error(`Adobe upload failed: ${put.status}`);
   }
-  void filename;
   return assetID;
 }
 
@@ -73,8 +80,8 @@ async function pollJob(
   token: string,
   clientId: string,
   statusUrl: string,
-): Promise<{ downloadUri?: string; asset?: { downloadUri: string } }> {
-  for (let i = 0; i < 40; i++) {
+): Promise<AdobeJobResult> {
+  for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 1500));
     const res = await fetch(statusUrl, {
       headers: {
@@ -83,17 +90,9 @@ async function pollJob(
       },
     });
     if (!res.ok) continue;
-    const json = (await res.json()) as {
-      status?: string;
-      asset?: { downloadUri: string };
-      content?: { downloadUri: string };
-    };
+    const json = (await res.json()) as AdobeJobResult & { status?: string };
     if (json.status === 'done' || json.status === 'completed') {
-      return {
-        downloadUri:
-          json.asset?.downloadUri ?? json.content?.downloadUri,
-        asset: json.asset,
-      };
+      return json;
     }
     if (json.status === 'failed') {
       throw new Error('Adobe job failed');
@@ -102,14 +101,80 @@ async function pollJob(
   throw new Error('Adobe job timed out');
 }
 
+function isZip(buf: Buffer): boolean {
+  return buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b;
+}
+
+/** Pull text (+ table cells) from Adobe Extract JSON or zip(structuredData.json). */
+export async function parseAdobeExtractPayload(buf: Buffer): Promise<{
+  text: string;
+  rawJson?: unknown;
+  tables: string[][];
+}> {
+  let jsonBuf = buf;
+  if (isZip(buf)) {
+    const zip = await JSZip.loadAsync(buf);
+    const entry =
+      zip.file('structuredData.json') ||
+      Object.values(zip.files).find(
+        (f) => !f.dir && f.name.endsWith('structuredData.json'),
+      );
+    if (!entry) {
+      const names = Object.keys(zip.files).join(', ');
+      throw new Error(`Adobe zip missing structuredData.json (${names})`);
+    }
+    jsonBuf = Buffer.from(await entry.async('uint8array'));
+  }
+
+  const json = JSON.parse(jsonBuf.toString('utf8')) as {
+    elements?: Array<{
+      Text?: string;
+      Path?: string;
+      filePaths?: string[];
+      attributes?: { NumCol?: number; NumRow?: number };
+    }>;
+  };
+
+  const lines: string[] = [];
+  const tables: string[][] = [];
+  let currentTable: string[] = [];
+
+  for (const el of json.elements ?? []) {
+    if (el.Text) lines.push(el.Text);
+    const path = el.Path ?? '';
+    if (path.includes('/Table') && el.Text) {
+      currentTable.push(el.Text);
+    } else if (currentTable.length) {
+      tables.push(currentTable);
+      currentTable = [];
+    }
+  }
+  if (currentTable.length) tables.push(currentTable);
+
+  return {
+    text: lines.join('\n'),
+    rawJson: json,
+    tables,
+  };
+}
+
+async function downloadUri(uri: string): Promise<Buffer> {
+  const fileRes = await fetch(uri);
+  if (!fileRes.ok) {
+    throw new Error(`Adobe download failed: ${fileRes.status}`);
+  }
+  return Buffer.from(await fileRes.arrayBuffer());
+}
+
 /** Extract structured text/tables from PDF (Extract API). */
 export async function extractPdfText(
   bytes: Buffer,
-  filename: string,
-): Promise<{ text: string; rawJson?: unknown }> {
+  filename = 'document.pdf',
+): Promise<{ text: string; rawJson?: unknown; tables: string[][] }> {
+  void filename;
   const clientId = process.env.ADOBE_PDF_CLIENT_ID!;
   const token = await getAdobeAccessToken();
-  const assetID = await uploadPdf(token, clientId, bytes, filename);
+  const assetID = await uploadPdf(token, clientId, bytes);
 
   const op = await fetch(`${PDF_BASE}/operation/extractpdf`, {
     method: 'POST',
@@ -133,25 +198,17 @@ export async function extractPdfText(
   }
 
   const done = await pollJob(token, clientId, statusUrl);
-  const downloadUri = done.downloadUri ?? done.asset?.downloadUri;
-  if (!downloadUri) {
+  const downloadUriStr =
+    done.downloadUri ?? done.asset?.downloadUri ?? done.content?.downloadUri;
+  if (!downloadUriStr) {
     throw new Error('No download URI from Adobe Extract');
   }
 
-  const fileRes = await fetch(downloadUri);
-  const buf = Buffer.from(await fileRes.arrayBuffer());
-
-  // Result is often a zip; try JSON parse, else string scrape
+  const buf = await downloadUri(downloadUriStr);
   try {
-    const json = JSON.parse(buf.toString('utf8')) as {
-      elements?: Array<{ Text?: string }>;
-    };
-    const text = (json.elements ?? [])
-      .map((e) => e.Text)
-      .filter(Boolean)
-      .join('\n');
-    return { text: text || buf.toString('utf8').slice(0, 200000), rawJson: json };
-  } catch {
+    return await parseAdobeExtractPayload(buf);
+  } catch (e) {
+    // Fallback scrape if zip/json parse fails
     const asString = buf.toString('utf8');
     const textMatches = asString.match(/"Text"\s*:\s*"((?:\\.|[^"\\])*)"/g);
     if (textMatches?.length) {
@@ -165,20 +222,24 @@ export async function extractPdfText(
           }
         })
         .join('\n');
-      return { text };
+      return { text, tables: [] };
     }
-    return { text: asString.replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\uFFFF]/g, ' ').slice(0, 200000) };
+    throw e;
   }
 }
 
-/** Run OCR then return note (searchable PDF path); pair with extract for text. */
-export async function ocrPdf(
+/**
+ * OCR → searchable PDF bytes (download the OCR output asset).
+ * Previous bug: OCR ran but Extract still used the original scan.
+ */
+export async function ocrPdfToBytes(
   bytes: Buffer,
-  filename: string,
-): Promise<{ assetID: string; message: string }> {
+  filename = 'document.pdf',
+): Promise<{ bytes: Buffer; message: string }> {
+  void filename;
   const clientId = process.env.ADOBE_PDF_CLIENT_ID!;
   const token = await getAdobeAccessToken();
-  const assetID = await uploadPdf(token, clientId, bytes, filename);
+  const assetID = await uploadPdf(token, clientId, bytes);
 
   const op = await fetch(`${PDF_BASE}/operation/ocr`, {
     method: 'POST',
@@ -194,9 +255,26 @@ export async function ocrPdf(
   }
   const statusUrl = op.headers.get('location');
   if (!statusUrl) throw new Error('No OCR job location');
-  await pollJob(token, clientId, statusUrl);
+
+  const done = await pollJob(token, clientId, statusUrl);
+  const downloadUriStr =
+    done.downloadUri ?? done.asset?.downloadUri ?? done.content?.downloadUri;
+  if (!downloadUriStr) {
+    throw new Error('No download URI from Adobe OCR');
+  }
+
+  const ocrBytes = await downloadUri(downloadUriStr);
   return {
-    assetID,
-    message: 'OCR completed — run Extract for structured text',
+    bytes: ocrBytes,
+    message: 'OCR completed — extracted from searchable PDF',
   };
+}
+
+/** @deprecated use ocrPdfToBytes */
+export async function ocrPdf(
+  bytes: Buffer,
+  filename: string,
+): Promise<{ assetID: string; message: string }> {
+  const result = await ocrPdfToBytes(bytes, filename);
+  return { assetID: 'ocr-complete', message: result.message };
 }

@@ -9,7 +9,8 @@ describe('finance domain', () => {
   it('parses dollar amounts from OCR-like text', () => {
     const hits = parseAmountsFromText('Rent $1,450.00 Pay 3200.50');
     expect(hits.length).toBeGreaterThanOrEqual(2);
-    expect(hits[0].amount).toBe(1450);
+    expect(hits.some((h) => h.amount === 1450)).toBe(true);
+    expect(hits.some((h) => h.amount === 3200.5)).toBe(true);
   });
 
   it('computes DTI', () => {
