@@ -182,6 +182,80 @@ op-list-work:
 op-list-osakaoaks:
     @python3 scripts/get-from-1password.py --list --vault "osakaoaks"
 
+# === Firebase CLI ===
+
+# Comprehensive project overview (auth + projects + targets)
+firebase-projects:
+    @bash scripts/list-firebase-projects.sh
+
+# Show logged-in Firebase accounts
+firebase-whoami:
+    @firebase login:list
+
+# Login to Firebase
+firebase-login:
+    @firebase login
+
+# Re-authenticate Firebase (expired credentials)
+firebase-reauth:
+    @firebase login --reauth
+
+# Show active Firebase project (platform/)
+firebase-use:
+    @cd platform && firebase use
+
+# Switch Firebase project (platform/)
+firebase-use-project project:
+    @cd platform && firebase use {{project}}
+
+# List hosting / deploy targets (platform/)
+firebase-targets:
+    @cd platform && firebase target
+
+# Deploy all Hosting targets
+firebase-deploy-hosting:
+    @cd platform && firebase deploy --only hosting
+
+# Deploy Nihongo production hosting target
+firebase-deploy-nihongo:
+    @cd platform && firebase deploy --only hosting:nihongo
+
+# Deploy Nihongo dev hosting target
+firebase-deploy-nihongo-dev:
+    @cd platform && firebase deploy --only hosting:nihongo-dev
+
+# Deploy arbitrary --only target (e.g. hosting:nihongo, firestore:rules)
+firebase-deploy-only target:
+    @cd platform && firebase deploy --only {{target}}
+
+# Dry-run deploy (validate without shipping)
+firebase-deploy-dry target:
+    @cd platform && firebase deploy --dry-run --only {{target}}
+
+# Preview channel deploy: just firebase-preview nihongo preview-abc
+firebase-preview target channel:
+    @cd platform && firebase hosting:channel:deploy {{channel}} --only {{target}} --expires 7d
+
+# List Hosting preview channels
+firebase-channels:
+    @cd platform && firebase hosting:channel:list
+
+# Start Firebase emulators
+firebase-emulators:
+    @cd platform && firebase emulators:start
+
+# Hosting emulator only
+firebase-emulators-hosting:
+    @cd platform && firebase emulators:start --only hosting
+
+# Smoke-test a URL (expect HTTP 2xx)
+firebase-smoke url:
+    @bash scripts/firebase-smoke.sh {{url}}
+
+# Smoke-test JSON endpoint
+firebase-smoke-json url:
+    @bash scripts/firebase-smoke.sh --json {{url}}
+
 # === Vercel CLI ===
 
 # Comprehensive project overview
