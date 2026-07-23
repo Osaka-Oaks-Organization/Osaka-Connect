@@ -90,7 +90,11 @@ export function useLedgerStore() {
     log('clear', 'Cleared all lines');
   }, [log]);
 
-  return { lines, activity, hydrated, addLine, removeLine, clearAll, log };
+  const clearActivity = useCallback(() => {
+    setActivity([]);
+  }, []);
+
+  return { lines, activity, hydrated, addLine, removeLine, clearAll, clearActivity, log };
 }
 
 export function SiteNav() {

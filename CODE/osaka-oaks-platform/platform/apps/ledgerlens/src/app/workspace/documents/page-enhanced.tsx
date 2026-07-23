@@ -18,7 +18,7 @@ import { aggregateAmounts, parseAmountsFromText } from '@/domain/pdf-amounts';
 type Mode = 'auto' | 'local' | 'extract' | 'both';
 
 export default function DocumentsPageEnhanced() {
-  const { addLine, activity, log } = useLedgerStore();
+  const { addLine, activity, clearActivity, log } = useLedgerStore();
   const [text, setText] = useState('');
   const [amounts, setAmounts] = useState<AmountHit[]>([]);
   const [mode, setMode] = useState<Mode>('auto');
@@ -258,7 +258,20 @@ export default function DocumentsPageEnhanced() {
             </>
           ) : null}
 
-          <h3 style={{ marginTop: amounts.length > 0 ? '1.5rem' : 0 }}>Activity</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: amounts.length > 0 ? '1.5rem' : 0 }}>
+            <h3 style={{ margin: 0 }}>Activity</h3>
+            {activity.length > 0 && (
+              <button
+                type="button"
+                onClick={clearActivity}
+                className="btn btn-ghost"
+                style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                title="Clear activity log"
+              >
+                🔄 Clear ({activity.length})
+              </button>
+            )}
+          </div>
           <ActivityFeed activity={activity} />
         </div>
       </div>
