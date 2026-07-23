@@ -165,7 +165,23 @@ export default function DocumentsPage() {
           />
         </div>
         <div className="panel">
-          <h2>Amount aggregator</h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+            <h2 style={{ margin: 0 }}>Amount aggregator</h2>
+            {amounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAmounts([]);
+                  setText('');
+                  log('clear', 'Cleared amount aggregator');
+                }}
+                className="btn btn-ghost"
+                style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+              >
+                Clear ({amounts.length})
+              </button>
+            )}
+          </div>
           <p className="muted">
             {display.count} hits · sum {formatUsd(display.total)} · income{' '}
             {formatUsd(display.byFlow.income)} · expense{' '}
