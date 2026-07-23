@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "deploy:vercel": "vercel --prod",
     "deploy:vercel:preview": "vercel",
-    "deploy:firebase": "pnpm build && firebase deploy --only hosting",
+    "build:firebase": "bash ../../scripts/build-ledgerlens-firebase.sh",
+    "deploy:firebase": "pnpm build:firebase && firebase deploy --only hosting --project osaka-oaks-ledgerlens",
+    "deploy:firebase:dry": "pnpm build:firebase && firebase deploy --dry-run --only hosting --project osaka-oaks-ledgerlens",
     "predeploy": "pnpm type-check && pnpm build"
   },
   "dependencies": {

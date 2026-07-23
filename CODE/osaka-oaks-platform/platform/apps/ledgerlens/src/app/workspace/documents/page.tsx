@@ -26,7 +26,15 @@ export default function DocumentsPage() {
     body.set('file', file);
     body.set('mode', 'extract');
     try {
-      const res = await fetch('/api/pdf/extract', { method: 'POST', body });
+      const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/api/pdf/extract`, { method: 'POST', body });
+      if (res.status === 404) {
+        setError(
+          'PDF extract API is not on this Hosting build. Deploy LedgerLens to Vercel for OCR, or set NEXT_PUBLIC_PDF_API_URL.',
+        );
+        log('ocr_error', 'api missing on static hosting');
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;

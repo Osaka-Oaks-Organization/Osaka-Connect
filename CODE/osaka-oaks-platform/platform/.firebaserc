@@ -1,6 +1,8 @@
 {
   "projects": {
-    "default": "nihongo-quest-40b71"
+    "default": "nihongo-quest-40b71",
+    "nihongo": "nihongo-quest-40b71",
+    "ledgerlens": "osaka-oaks-ledgerlens"
   },
   "targets": {
     "nihongo-quest-40b71": {

@@ -183,6 +183,7 @@ op-list-osakaoaks:
     @python3 scripts/get-from-1password.py --list --vault "osakaoaks"
 
 # === Firebase CLI ===
+# Always pin --project. Never rely on whatever `firebase use` last set.
 
 # Comprehensive project overview (auth + projects + targets)
 firebase-projects:
@@ -200,7 +201,7 @@ firebase-login:
 firebase-reauth:
     @firebase login --reauth
 
-# Show active Firebase project (platform/)
+# Show active Firebase project (platform/ = Nihongo)
 firebase-use:
     @cd platform && firebase use
 
@@ -208,47 +209,74 @@ firebase-use:
 firebase-use-project project:
     @cd platform && firebase use {{project}}
 
-# List hosting / deploy targets (platform/)
-firebase-targets:
-    @cd platform && firebase target
+# Reset platform/ active project to Nihongo
+firebase-use-nihongo:
+    @cd platform && firebase use nihongo-quest-40b71
 
-# Deploy all Hosting targets
+# Reset apps/ledgerlens active project
+firebase-use-ledgerlens:
+    @cd platform/apps/ledgerlens && firebase use osaka-oaks-ledgerlens
+
+# List hosting / deploy targets (Nihongo project)
+firebase-targets:
+    @cd platform && firebase target --project nihongo-quest-40b71
+
+# Deploy all Nihongo Hosting targets
 firebase-deploy-hosting:
-    @cd platform && firebase deploy --only hosting
+    @cd platform && firebase deploy --only hosting --project nihongo-quest-40b71
 
 # Deploy Nihongo production hosting target
 firebase-deploy-nihongo:
-    @cd platform && firebase deploy --only hosting:nihongo
+    @cd platform && firebase deploy --only hosting:nihongo --project nihongo-quest-40b71
 
 # Deploy Nihongo dev hosting target
 firebase-deploy-nihongo-dev:
-    @cd platform && firebase deploy --only hosting:nihongo-dev
+    @cd platform && firebase deploy --only hosting:nihongo-dev --project nihongo-quest-40b71
 
-# Deploy arbitrary --only target (e.g. hosting:nihongo, firestore:rules)
+# Build + deploy LedgerLens Hosting ONLY (osaka-oaks-ledgerlens)
+firebase-deploy-ledgerlens:
+    @bash platform/scripts/build-ledgerlens-firebase.sh
+    @cd platform/apps/ledgerlens && firebase deploy --only hosting --project osaka-oaks-ledgerlens
+
+# Build + dry-run LedgerLens Hosting
+firebase-deploy-ledgerlens-dry:
+    @bash platform/scripts/build-ledgerlens-firebase.sh
+    @cd platform/apps/ledgerlens && firebase deploy --dry-run --only hosting --project osaka-oaks-ledgerlens
+
+# Preview channel for LedgerLens: just firebase-preview-ledgerlens preview-abc
+firebase-preview-ledgerlens channel:
+    @bash platform/scripts/build-ledgerlens-firebase.sh
+    @cd platform/apps/ledgerlens && firebase hosting:channel:deploy {{channel}} --expires 7d --project osaka-oaks-ledgerlens
+
+# Deploy arbitrary --only target on Nihongo project (e.g. hosting:nihongo)
 firebase-deploy-only target:
-    @cd platform && firebase deploy --only {{target}}
+    @cd platform && firebase deploy --only {{target}} --project nihongo-quest-40b71
 
-# Dry-run deploy (validate without shipping)
+# Dry-run deploy on Nihongo project
 firebase-deploy-dry target:
-    @cd platform && firebase deploy --dry-run --only {{target}}
+    @cd platform && firebase deploy --dry-run --only {{target}} --project nihongo-quest-40b71
 
-# Preview channel deploy: just firebase-preview nihongo preview-abc
+# Preview channel (Nihongo targets): just firebase-preview nihongo preview-abc
 firebase-preview target channel:
-    @cd platform && firebase hosting:channel:deploy {{channel}} --only {{target}} --expires 7d
+    @cd platform && firebase hosting:channel:deploy {{channel}} --only {{target}} --expires 7d --project nihongo-quest-40b71
 
-# List Hosting preview channels
+# List Nihongo Hosting channels
 firebase-channels:
-    @cd platform && firebase hosting:channel:list
+    @cd platform && firebase hosting:channel:list --project nihongo-quest-40b71
 
-# Start Firebase emulators
+# List LedgerLens Hosting channels
+firebase-channels-ledgerlens:
+    @cd platform/apps/ledgerlens && firebase hosting:channel:list --project osaka-oaks-ledgerlens
+
+# Start Firebase emulators (platform / Nihongo config)
 firebase-emulators:
-    @cd platform && firebase emulators:start
+    @cd platform && firebase emulators:start --project nihongo-quest-40b71
 
 # Hosting emulator only
 firebase-emulators-hosting:
-    @cd platform && firebase emulators:start --only hosting
+    @cd platform && firebase emulators:start --only hosting --project nihongo-quest-40b71
 
-# Smoke-test a URL (expect HTTP 2xx)
+# Smoke-test a URL (expect HTTP 2xx) — pass the real channel URL
 firebase-smoke url:
     @bash scripts/firebase-smoke.sh {{url}}
 

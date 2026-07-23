@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "osaka-oaks-ledgerlens",
+    "ledgerlens": "osaka-oaks-ledgerlens"
+  }
+}
