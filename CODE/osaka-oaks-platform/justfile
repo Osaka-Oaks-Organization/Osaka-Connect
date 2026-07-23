@@ -221,17 +221,24 @@ firebase-use-ledgerlens:
 firebase-targets:
     @cd platform && firebase target --project nihongo-quest-40b71
 
-# Deploy all Nihongo Hosting targets
+# Deploy all Nihongo Hosting targets (builds out/ first)
 firebase-deploy-hosting:
+    @bash platform/scripts/build-nihongo-firebase.sh
     @cd platform && firebase deploy --only hosting --project nihongo-quest-40b71
 
-# Deploy Nihongo production hosting target
+# Build + deploy Nihongo production hosting target
 firebase-deploy-nihongo:
+    @bash platform/scripts/build-nihongo-firebase.sh
     @cd platform && firebase deploy --only hosting:nihongo --project nihongo-quest-40b71
 
-# Deploy Nihongo dev hosting target
+# Build + deploy Nihongo dev hosting target
 firebase-deploy-nihongo-dev:
+    @bash platform/scripts/build-nihongo-firebase.sh
     @cd platform && firebase deploy --only hosting:nihongo-dev --project nihongo-quest-40b71
+
+# Build only (no deploy) — creates platform/apps/nihongo/out
+firebase-build-nihongo:
+    @bash platform/scripts/build-nihongo-firebase.sh
 
 # Build + deploy LedgerLens Hosting ONLY (osaka-oaks-ledgerlens)
 firebase-deploy-ledgerlens:
