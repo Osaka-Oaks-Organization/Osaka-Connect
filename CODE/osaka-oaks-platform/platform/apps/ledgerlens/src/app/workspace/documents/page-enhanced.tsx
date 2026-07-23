@@ -182,98 +182,83 @@ export default function DocumentsPageEnhanced() {
 
         {/* Right Column: Amounts */}
         <div className="panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h2 style={{ margin: 0 }}>Amount Aggregator</h2>
-            {amounts.length > 0 && (
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                <span className="muted" style={{ fontSize: '0.85rem' }}>
-                  {amounts.length} detected
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAmounts([]);
-                    log('clear', 'Cleared amount aggregator');
-                  }}
-                  className="btn btn-ghost"
-                  style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-                >
-                  Clear
-                </button>
+          {amounts.length > 0 ? (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h2 style={{ margin: 0 }}>Amount Aggregator</h2>
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <span className="muted" style={{ fontSize: '0.85rem' }}>
+                    {amounts.length} detected
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmounts([]);
+                      log('clear', 'Cleared amount aggregator');
+                    }}
+                    className="btn btn-ghost"
+                    style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
 
-          {stats && (
-            <p className="muted" style={{ marginBottom: '1rem' }}>
-              {stats.count} hits · sum {formatUsd(stats.total)} · income{' '}
-              {formatUsd(stats.byFlow.income)} · expense {formatUsd(stats.byFlow.expense)} ·
-              debt {formatUsd(stats.byFlow.debt)}
-            </p>
-          )}
+              {stats && (
+                <p className="muted" style={{ marginBottom: '1rem' }}>
+                  {stats.count} hits · sum {formatUsd(stats.total)} · income{' '}
+                  {formatUsd(stats.byFlow.income)} · expense {formatUsd(stats.byFlow.expense)} ·
+                  debt {formatUsd(stats.byFlow.debt)}
+                </p>
+              )}
 
-          {amounts.length === 0 ? (
-            <div
-              style={{
-                padding: '3rem 1rem',
-                textAlign: 'center',
-                border: '2px dashed var(--fog)',
-                borderRadius: 'var(--radius)',
-              }}
-            >
-              <FileText size={48} style={{ color: 'var(--fog)', marginBottom: '1rem' }} />
-              <p className="muted">No amounts detected yet.</p>
-              <p className="muted" style={{ fontSize: '0.85rem' }}>
-                Upload a PDF to extract and aggregate dollar amounts.
-              </p>
-            </div>
-          ) : (
-            <ol className="amount-list" style={{ maxHeight: '400px' }}>
-              {amounts.map((a, i) => (
-                <li key={`${a.amount}-${i}`}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <strong>{formatUsd(a.amount)}</strong>
-                    {a.suggestedFlow && (
-                      <span className="muted" style={{ fontSize: '0.85rem' }}>
-                        {a.suggestedFlow} ({Math.round((a.confidence ?? 0) * 100)}%)
-                      </span>
-                    )}
-                  </div>
-                  <div className="muted" style={{ fontSize: '0.9em', margin: '0.25rem 0 0.5rem' }}>
-                    {a.context}
-                  </div>
-                  <div className="cta-row" style={{ marginTop: '0.35rem' }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-                      onClick={() => addAmount(a, 'income')}
-                    >
-                      + Income
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-                      onClick={() => addAmount(a, 'expense')}
-                    >
-                      + Expense
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-                      onClick={() => addAmount(a, 'debt')}
-                    >
-                      + Debt
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
+              <ol className="amount-list" style={{ maxHeight: '400px' }}>
+                {amounts.map((a, i) => (
+                  <li key={`${a.amount}-${i}`}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <strong>{formatUsd(a.amount)}</strong>
+                      {a.suggestedFlow && (
+                        <span className="muted" style={{ fontSize: '0.85rem' }}>
+                          {a.suggestedFlow} ({Math.round((a.confidence ?? 0) * 100)}%)
+                        </span>
+                      )}
+                    </div>
+                    <div className="muted" style={{ fontSize: '0.9em', margin: '0.25rem 0 0.5rem' }}>
+                      {a.context}
+                    </div>
+                    <div className="cta-row" style={{ marginTop: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                        onClick={() => addAmount(a, 'income')}
+                      >
+                        + Income
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                        onClick={() => addAmount(a, 'expense')}
+                      >
+                        + Expense
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                        onClick={() => addAmount(a, 'debt')}
+                      >
+                        + Debt
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
 
-          <h3 style={{ marginTop: '1.5rem' }}>Activity</h3>
+          <h3 style={{ marginTop: amounts.length > 0 ? '1.5rem' : 0 }}>Activity</h3>
           <ActivityFeed activity={activity} />
         </div>
       </div>
