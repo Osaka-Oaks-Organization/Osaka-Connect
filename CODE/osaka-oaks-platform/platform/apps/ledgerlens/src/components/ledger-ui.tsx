@@ -109,6 +109,7 @@ export function SiteNav() {
         <a href="/workspace/documents">Documents</a>
         <a href="/workspace/budget">Budget</a>
         <a href="/workspace/math">Math lab</a>
+        <a href="/workspace/credit">Credit</a>
       </nav>
       <a className="btn btn-primary" href="/workspace">
         Open workspace

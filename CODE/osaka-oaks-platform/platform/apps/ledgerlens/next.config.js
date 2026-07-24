@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
-const path = require('path');
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const isFirebase = process.env.DEPLOY_TARGET === 'firebase';
 
@@ -15,12 +19,11 @@ const nextConfig = {
     '@platform/profile-client',
     '@platform/auth-federal',
     '@platform/va-api',
+    '@platform/credit-score',
+    '@platform/fcra-rules',
   ],
-  eslint: { ignoreDuringBuilds: true },
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../..'),
-    serverComponentsExternalPackages: ['unpdf', 'jszip'],
-  },
+  outputFileTracingRoot: join(__dirname, '../..'),
+  serverExternalPackages: ['unpdf', 'jszip'],
 };
 
-module.exports = nextConfig;
+export default nextConfig;

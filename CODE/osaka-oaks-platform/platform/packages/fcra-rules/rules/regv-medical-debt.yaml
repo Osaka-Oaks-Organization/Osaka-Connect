@@ -1,0 +1,28 @@
+id: reg-v-medical-debt
+citation: "12 C.F.R. Part 1022 (Regulation V) — medical debt reporting"
+title: Medical debt reporting restrictions
+encodability: rule
+kind: eligibility
+assertions:
+  # Historical assertion — in force for a window, then vacated
+  - id: med-debt-2025-window
+    valid_from: "2025-01-01"
+    valid_to: "2025-07-11"
+    knowledge_from: "2025-01-01"
+    knowledge_to: "2025-07-11"
+    note: "Interim medical-debt reporting restriction window"
+    params:
+      medical_debt_reportable: false
+  - id: med-debt-vacatur
+    valid_from: "2025-01-01"
+    valid_to: null
+    knowledge_from: "2025-07-11"
+    knowledge_to: null
+    note: "Vacatur — rule treated as never in force for knowledge after 2025-07-11"
+    params:
+      medical_debt_reportable: true
+      vacated: true
+evidenceNeeded:
+  - tradeline_is_medical
+  - reporting_date
+  - knowledge_as_of

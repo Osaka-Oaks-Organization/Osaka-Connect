@@ -1,0 +1,22 @@
+id: fcra-611-reinvestigation
+citation: "15 U.S.C. §1681i (FCRA §611)"
+title: Reinvestigation of disputed information
+encodability: rule
+kind: deadline
+assertions:
+  - id: 611-a-1-base
+    valid_from: "1971-04-25"
+    valid_to: null
+    knowledge_from: "1971-04-25"
+    knowledge_to: null
+    note: "30-day reinvestigation clock from receipt of dispute"
+    params:
+      business_days: false
+      calendar_days: 30
+      extension_days: 15
+      extension_trigger: "additional_info_during_window"
+      extension_void_if: "item_unverifiable"
+evidenceNeeded:
+  - dispute_received_at
+  - furnisher_notified_at
+  - investigation_completed_at
