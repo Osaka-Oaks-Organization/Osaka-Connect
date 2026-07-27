@@ -6,6 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const isFirebase = process.env.DEPLOY_TARGET === 'firebase';
+const isDocker = process.env.DOCKER_BUILD === 'true';
 
 const nextConfig = {
   ...(isFirebase
@@ -13,6 +14,10 @@ const nextConfig = {
         output: 'export',
         images: { unoptimized: true },
         trailingSlash: true,
+      }
+    : isDocker
+    ? {
+        output: 'standalone',
       }
     : {}),
   transpilePackages: [
