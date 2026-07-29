@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "🔍 Running pre-commit checks..."
+
+# Run lint-staged for code quality
+pnpm lint-staged
+
+# Run security check
+echo "🔒 Scanning for secrets..."
+bash ../scripts/check-secrets.sh || {
+  echo "❌ Secret scan failed! Commit blocked."
+  exit 1
+}
+
+echo "✅ Pre-commit checks passed!"

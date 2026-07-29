@@ -1,0 +1,14 @@
+# nihongo / Nihon Quest — LINE + LIFF
+app_id: nihon_quest
+plane: consumer
+ial: IAL1
+aal: AAL1
+identity:
+  idps:
+    - line
+    - firebase
+  profile_service: true
+  user_key: person_id
+  allow_standalone_consumer: true
+line:
+  liff: true

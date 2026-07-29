@@ -1,0 +1,7 @@
+{
+  "rootDirectory": "platform/apps/ledgerlens",
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm build",
+  "nodeVersion": "24.x"
+}

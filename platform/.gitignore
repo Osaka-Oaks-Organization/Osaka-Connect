@@ -1,0 +1,47 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.*
+.envrc
+
+# Logs
+*.log
+logs/
+
+# Temporary
+tmp/
+temp/
+*.tmp
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build artifacts
+.next/
+**/.next/
+dist/
+build/
+out/
+
+# Turbo
+.turbo/
+**/.turbo/
+
+# Test
+coverage/
+.nyc_output/
+junit.xml
+
+# Cache
+.cache/
+*.tsbuildinfo

@@ -1,0 +1,22 @@
+{
+  "name": "@platform/credit-score",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Directional FICO-proxy estimator from liabilities (Plaid-shaped) + paydown simulator. Not a bureau score.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0",
+    "vitest": "^1.6.0"
+  }
+}

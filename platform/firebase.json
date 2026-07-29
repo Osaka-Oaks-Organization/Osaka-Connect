@@ -1,0 +1,16 @@
+{
+  "hosting": [
+    {
+      "target": "nihongo",
+      "public": "apps/nihongo/out",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "rewrites": [{ "source": "**", "destination": "/index.html" }]
+    },
+    {
+      "target": "nihongo-dev",
+      "public": "apps/nihongo/out",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "rewrites": [{ "source": "**", "destination": "/index.html" }]
+    }
+  ]
+}

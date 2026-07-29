@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm --filter @platform/ledgerlens build",
+  "devCommand": "cd ../.. && pnpm --filter @platform/ledgerlens dev",
+  "outputDirectory": ".next"
+}

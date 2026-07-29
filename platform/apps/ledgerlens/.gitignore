@@ -1,0 +1,27 @@
+.vercel
+.env*
+.next
+out
+dist
+.firebase-parked-api
+
+# Neon CLI context
+.neon
+
+# Astro build artifacts
+.astro
+
+# Build artifacts
+junit.xml
+*.tsbuildinfo
+
+# IDE history
+.history
+
+# Backups and logs
+*.log
+.env.local.backup*
+.env.local.bak
+
+# Stitch MCP
+.stitch-mcp

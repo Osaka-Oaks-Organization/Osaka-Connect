@@ -1,0 +1,4 @@
+# Project: nihongo
+PROJECT_NAME="nihongo"
+PROJECT_TYPE="nextjs"
+DEPLOY_TARGET="vercel"

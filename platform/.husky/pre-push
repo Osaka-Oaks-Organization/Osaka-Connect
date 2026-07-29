@@ -1,0 +1,69 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "🛡️  Running pre-push verification (Layer 1)..."
+echo ""
+
+# Detect if ledgerlens is being pushed
+if git diff --name-only HEAD @{push} 2>/dev/null | grep -q "apps/ledgerlens"; then
+  echo "📦 LedgerLens changes detected - running full verification"
+  echo ""
+  
+  cd apps/ledgerlens || exit 1
+  
+  # Run full verification (lint + type-check + test + build)
+  echo "🔍 Running: pnpm verify"
+  echo "  - ESLint validation"
+  echo "  - TypeScript type checking"
+  echo "  - Unit tests"
+  echo "  - Build verification"
+  echo ""
+  
+  pnpm verify || {
+    echo ""
+    echo "❌ LedgerLens verification failed! Push blocked."
+    echo ""
+    echo "To fix:"
+    echo "  1. Run 'cd apps/ledgerlens && pnpm verify' to see errors"
+    echo "  2. Fix the reported issues"
+    echo "  3. Commit fixes and push again"
+    echo ""
+    echo "To bypass (emergency only):"
+    echo "  git push --no-verify"
+    echo ""
+    exit 1
+  }
+  
+  cd ../..
+  echo ""
+  echo "✅ LedgerLens verification passed!"
+else
+  echo "📝 No LedgerLens changes - running basic checks"
+  echo ""
+  
+  # Type checking
+  echo "📝 Type checking..."
+  pnpm type-check || {
+    echo "❌ Type check failed! Push blocked."
+    exit 1
+  }
+  
+  # Run tests
+  echo "🧪 Running tests..."
+  pnpm test || {
+    echo "❌ Tests failed! Push blocked."
+    exit 1
+  }
+  
+  echo "✅ Basic checks passed!"
+fi
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "✓ Layer 1 Complete (Pre-push verification)"
+echo ""
+echo "Next steps before production:"
+echo "  Layer 2: pnpm verify:prod-build"
+echo "  Layer 3: pnpm deploy:preview → test → pnpm deploy:promote"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo ""

@@ -1,0 +1,4 @@
+# Project: veterans
+PROJECT_NAME="veterans"
+PROJECT_TYPE="nextjs"
+DEPLOY_TARGET="vercel"

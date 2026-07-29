@@ -23,20 +23,30 @@ cursor-config.json
 .DS_Store
 *.log
 
-# Documentation (if auto-generated)
-docs/
+# Large archives / backups (keep local only)
+archive/
+archive/**/*.zip
 
-# Scripts (if local-only)
-*.sh
+# pnpm store (should not live in repo)
+.pnpm-store/
 
-# Local build/test artifacts
-CODE/osaka-oaks-platform/platform/artifacts/
+# Vercel / Firebase local caches
+**/.vercel/
+**/.firebase/
 
-# Local build/test artifacts
-CODE/osaka-oaks-platform/platform/artifacts/
+# Python
+.venv/
+__pycache__/
+*.pyc
 
 # Build / deps / caches (never commit)
 **/node_modules/
 **/.next/
 **/.turbo/
 **/out/
+**/artifacts/
+**/dist/
+
+# Nested standalone repos (own git)
+standalone/
+

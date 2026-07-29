@@ -1,0 +1,19 @@
+.vercel
+.env*
+.next
+out
+.firebase-parked-api
+.data
+localhost.pem
+localhost-key.pem
+*.pem
+
+# Build artifacts
+junit.xml
+*.tsbuildinfo
+
+# IDE history
+.history
+
+# Archives
+*.zip

@@ -1,0 +1,6 @@
+# Marketing / platform home
+app_id: www
+plane: public
+identity:
+  idps: []
+  profile_service: false

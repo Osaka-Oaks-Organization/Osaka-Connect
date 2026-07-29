@@ -1,0 +1,1 @@
+scripts/hub_aliases.sh
