@@ -1,4 +1,0 @@
-# Project: www
-PROJECT_NAME="www"
-PROJECT_TYPE="nextjs"
-DEPLOY_TARGET="vercel"

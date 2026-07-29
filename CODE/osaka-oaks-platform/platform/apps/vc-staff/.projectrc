@@ -1,4 +1,0 @@
-# Project: vc-staff
-PROJECT_NAME="vc-staff"
-PROJECT_TYPE="nextjs"
-DEPLOY_TARGET="vercel"
