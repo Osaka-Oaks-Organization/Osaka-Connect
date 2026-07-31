@@ -6,7 +6,7 @@
  */
 
 import { NextResponse } from 'next/server';
-import { auth } from '@/app/api/auth/[...nextauth]/route';
+import { auth } from '@/auth';
 import { sql } from '@/lib/db';
 
 export const runtime = 'edge';
