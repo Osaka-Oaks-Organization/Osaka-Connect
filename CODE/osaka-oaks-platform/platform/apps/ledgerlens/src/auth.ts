@@ -9,8 +9,17 @@ import { getProfileClient } from '@/infra/profile';
 import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { sql } from '@/lib/db';
 
-// Get Okta configuration from environment variables
-const oktaConfig = oktaConfigFromEnv(process.env);
+// Allow Next.js build/page-data collection without real Okta secrets.
+const oktaConfig = process.env.OKTA_ORG_URL
+  ? oktaConfigFromEnv(process.env)
+  : {
+      orgUrl: 'https://example.okta.com',
+      issuer: 'https://example.okta.com/oauth2/default',
+      clientId: 'build-placeholder',
+      clientSecret: 'build-placeholder',
+      redirectUri: 'http://localhost:3001/api/auth/callback/okta',
+      scopes: ['openid', 'profile', 'email', 'groups'],
+    };
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
