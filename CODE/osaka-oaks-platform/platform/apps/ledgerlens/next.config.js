@@ -29,9 +29,9 @@ const nextConfig = {
     '@platform/credit-score',
     '@platform/fcra-rules',
   ],
+  // Trace from the git repository root so Vercel can resolve `next` correctly
   experimental: {
-    outputFileTracingRoot: join(__dirname, '../..'),
-    serverComponentsExternalPackages: ['unpdf', 'jszip'],
+    outputFileTracingRoot: join(__dirname, '../../../../../'),
   },
 };
 
