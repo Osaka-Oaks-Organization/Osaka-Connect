@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "name": "osaka-ledgerlens",
+  "buildCommand": "cd CODE/osaka-oaks-platform/platform/apps/ledgerlens && npm install && npm run build",
+  "outputDirectory": "CODE/osaka-oaks-platform/platform/apps/ledgerlens/dist",
+  "installCommand": "echo 'Skipping root install'",
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
