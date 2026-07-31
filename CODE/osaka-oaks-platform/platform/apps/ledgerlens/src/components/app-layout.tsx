@@ -1,12 +1,5 @@
 'use client';
 
-import { Navigation } from './navigation';
-
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <Navigation />
-      {children}
-    </>
-  );
+  return <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>;
 }

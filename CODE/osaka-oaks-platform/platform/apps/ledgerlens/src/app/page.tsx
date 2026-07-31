@@ -1,9 +1,8 @@
-import { Navigation } from '@/components/navigation';
+import Link from 'next/link';
 
 export default function LandingPage() {
   return (
     <>
-      <Navigation />
       <section className="hero">
         <div className="hero-copy">
           <h1>LedgerLens</h1>
@@ -12,12 +11,12 @@ export default function LandingPage() {
             quarter, and turn bank PDFs into editable tables with OCR.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href="/workspace">
+            <Link className="btn btn-primary" href="/workspace">
               Start tracking
-            </a>
-            <a className="btn btn-ghost" href="/workspace/documents">
+            </Link>
+            <Link className="btn btn-ghost" href="/workspace/documents">
               Upload a statement
-            </a>
+            </Link>
           </div>
         </div>
         <aside className="hero-aside">

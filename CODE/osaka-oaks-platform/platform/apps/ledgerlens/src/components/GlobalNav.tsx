@@ -3,99 +3,104 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { ThemeToggle } from './theme-toggle';
+
+const marketingLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/features', label: 'Features' },
+  { href: '/about', label: 'About' },
+  { href: '/contact', label: 'Contact' },
+];
+
+const appLinks = [
+  { href: '/workspace', label: 'Workspace' },
+  { href: '/dashboard', label: 'Dashboard' },
+  { href: '/transactions', label: 'Transactions' },
+  { href: '/forecast', label: 'Forecast' },
+  { href: '/settings', label: 'Settings' },
+];
 
 export function GlobalNav() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navItems = [
-    { href: '/', label: 'Home' },
-    { href: '/features', label: 'Features' },
-    { href: '/about', label: 'About' },
-    { href: '/contact', label: 'Contact' },
-  ];
-
   const isActive = (href: string) => {
-    if (href === '/') {
-      return pathname === '/';
-    }
-    return pathname.startsWith(href);
+    if (href === '/') return pathname === '/';
+    return Boolean(pathname?.startsWith(href));
   };
 
+  const linkClass = (href: string) =>
+    `px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+      isActive(href)
+        ? 'bg-primary text-primary-foreground'
+        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+    }`;
+
   return (
-    <nav className="bg-surface-container border-b border-outline-variant sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3">
-            <span className="text-2xl font-bold text-primary">
-              LedgerLens
-            </span>
-          </Link>
+    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8" aria-label="Primary">
+        <Link href="/" className="shrink-0 text-xl font-bold tracking-tight text-foreground">
+          Ledger<span className="text-primary dark:text-primary">Lens</span>
+        </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-6">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`px-3 py-2 rounded-lg transition-colors ${
-                  isActive(item.href)
-                    ? 'bg-primary text-on-primary font-bold'
-                    : 'text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-            
-            <Link
-              href="/login"
-              className="ml-4 bg-primary text-on-primary px-4 py-2 rounded-lg font-bold hover:bg-primary-container transition-colors"
-            >
-              Sign In
+        <div className="hidden items-center gap-1 lg:flex">
+          {marketingLinks.map((item) => (
+            <Link key={item.href} href={item.href} className={linkClass(item.href)}>
+              {item.label}
             </Link>
-          </div>
+          ))}
+          <span className="mx-2 h-5 w-px bg-border" aria-hidden />
+          {appLinks.map((item) => (
+            <Link key={item.href} href={item.href} className={linkClass(item.href)}>
+              {item.label}
+            </Link>
+          ))}
+        </div>
 
-          {/* Mobile Menu Button */}
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <Link
+            href="/login"
+            className="hidden rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:inline-flex"
+          >
+            Sign In
+          </Link>
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg hover:bg-surface-container-high"
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="rounded-md border border-border p-2 text-foreground hover:bg-accent lg:hidden"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav"
             aria-label="Toggle menu"
           >
-            <span className="material-symbols-outlined">
+            <span className="material-symbols-outlined text-base leading-none">
               {mobileMenuOpen ? 'close' : 'menu'}
             </span>
           </button>
         </div>
+      </nav>
 
-        {/* Mobile Navigation */}
-        {mobileMenuOpen && (
-          <div className="md:hidden py-4 space-y-2">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`block px-3 py-2 rounded-lg transition-colors ${
-                  isActive(item.href)
-                    ? 'bg-primary text-on-primary font-bold'
-                    : 'text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
+      {mobileMenuOpen ? (
+        <div id="mobile-nav" className="space-y-1 border-t border-border px-4 py-3 lg:hidden">
+          {[...marketingLinks, ...appLinks].map((item) => (
             <Link
-              href="/login"
+              key={item.href}
+              href={item.href}
               onClick={() => setMobileMenuOpen(false)}
-              className="block bg-primary text-on-primary px-3 py-2 rounded-lg font-bold text-center"
+              className={`block ${linkClass(item.href)}`}
             >
-              Sign In
+              {item.label}
             </Link>
-          </div>
-        )}
-      </div>
-    </nav>
+          ))}
+          <Link
+            href="/login"
+            onClick={() => setMobileMenuOpen(false)}
+            className="mt-2 block rounded-md bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground"
+          >
+            Sign In
+          </Link>
+        </div>
+      ) : null}
+    </header>
   );
 }
