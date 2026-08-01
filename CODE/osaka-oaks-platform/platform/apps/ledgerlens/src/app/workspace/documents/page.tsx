@@ -6,6 +6,7 @@ import {
   WorkspaceShell,
   useLedgerStore,
 } from '@/components/ledger-ui';
+import { TagFilterBar } from '@/components/hashtags';
 import { useDebtStore } from '@/components/debt-store';
 import { draftDebtFromOcr } from '@/domain/debt';
 import {
@@ -45,7 +46,7 @@ type AggregatePayload = {
 };
 
 export default function DocumentsPage() {
-  const { addLine, activity, clearActivity, log } = useLedgerStore();
+  const { addLine, activity, clearActivity, log, lines } = useLedgerStore();
   const { upsertDebt } = useDebtStore();
   const [text, setText] = useState('');
   const [amounts, setAmounts] = useState<AmountHit[]>([]);
@@ -208,10 +209,13 @@ export default function DocumentsPage() {
       category: hit.suggestedFlow ?? 'ocr',
       date: new Date().toISOString().slice(0, 10),
       source: 'ocr',
+      sourceDoc: hit.sourceDoc,
+      tags: ['document', 'ocr', hit.suggestedFlow ?? flow, 'workspace', 'transactions', 'dashboard', 'forecast'],
     });
     log(
       'ocr',
-      `Routed ${formatUsd(Math.abs(hit.amount))} ${formatFrequency(frequency)} → ${formatUsd(monthly)}/mo as ${flow}`,
+      `Routed ${formatUsd(Math.abs(hit.amount))} ${formatFrequency(frequency)} → ${formatUsd(monthly)}/mo as ${flow}` +
+        (hit.sourceDoc ? ` #${hit.sourceDoc.replace(/\s+/g, '-')}` : ''),
     );
   }
 
@@ -255,6 +259,15 @@ export default function DocumentsPage() {
 
   return (
     <WorkspaceShell title="Documents — multi-PDF OCR & parse">
+      <div className="panel" style={{ marginBottom: '1rem' }}>
+        <p className="muted" style={{ marginBottom: '0.75rem' }}>
+          Routing: amounts you add become shared ledger rows with colored hashtags
+          (#document, #income/#expense/#debt, statement filename) and show on{' '}
+          <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
+          <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
+        </p>
+        <TagFilterBar lines={lines} basePath="/transactions" />
+      </div>
       <div className="docs-grid">
         <div className="panel docs-panel">
           <h2>Upload PDFs</h2>

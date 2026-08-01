@@ -11,6 +11,7 @@ import {
   parseRatesFromText,
   tagHitsWithDoc,
 } from '@/domain/pdf-amounts';
+import { classifyStatement } from '@/domain/statement-pipeline';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -118,6 +119,8 @@ export async function POST(req: Request) {
     const hits = tagHitsWithDoc(parseAmountsFromText(text), file.name);
     const rates = tagHitsWithDoc(parseRatesFromText(text), file.name);
     const aggregate = aggregateAmounts(hits);
+    const statementKind = classifyStatement(text);
+    pipeline.push(`classify:${statementKind ?? 'review'}`);
 
     return NextResponse.json({
       ok: true,
@@ -125,6 +128,7 @@ export async function POST(req: Request) {
       pipeline,
       ocrNote,
       pageCount: pageCount || undefined,
+      statementKind,
       text,
       amounts: hits,
       rates,

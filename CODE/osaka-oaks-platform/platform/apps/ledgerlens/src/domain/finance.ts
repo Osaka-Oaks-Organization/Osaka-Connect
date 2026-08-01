@@ -27,6 +27,10 @@ export interface FinanceLine {
   category: string;
   date: string; // ISO date
   source?: 'manual' | 'ocr' | 'import';
+  /** Routing labels shown consistently across workspace views. */
+  tags?: string[];
+  /** Original statement filename when routed from Documents. */
+  sourceDoc?: string;
 }
 
 export interface ActivityEvent {

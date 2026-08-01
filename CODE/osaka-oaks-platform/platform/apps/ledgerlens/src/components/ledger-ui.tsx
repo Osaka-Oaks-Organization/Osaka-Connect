@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -24,9 +25,12 @@ import {
   periodTotals,
   toMonthlyAmount,
 } from '@/domain/finance';
+import { buildRouteTags } from '@/domain/tags';
+import { LineHashtags } from '@/components/hashtags';
 
 const LINES_KEY = 'ledgerlens.lines.v1';
 const ACTIVITY_KEY = 'ledgerlens.activity.v1';
+const LEDGER_EVENT = 'ledgerlens:lines-changed';
 
 function uid(): string {
   return crypto.randomUUID();
@@ -42,20 +46,46 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function broadcastLedgerChange() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(LEDGER_EVENT));
+}
+
 export function useLedgerStore() {
   const [lines, setLines] = useState<FinanceLine[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const skipBroadcast = useRef(true);
 
   useEffect(() => {
-    setLines(loadJson(LINES_KEY, []));
-    setActivity(loadJson(ACTIVITY_KEY, []));
+    const refresh = () => {
+      const nextLines = loadJson<FinanceLine[]>(LINES_KEY, []);
+      const nextActivity = loadJson<ActivityEvent[]>(ACTIVITY_KEY, []);
+      setLines((prev) =>
+        JSON.stringify(prev) === JSON.stringify(nextLines) ? prev : nextLines,
+      );
+      setActivity((prev) =>
+        JSON.stringify(prev) === JSON.stringify(nextActivity) ? prev : nextActivity,
+      );
+    };
+    refresh();
     setHydrated(true);
+    window.addEventListener('storage', refresh);
+    window.addEventListener(LEDGER_EVENT, refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener(LEDGER_EVENT, refresh);
+    };
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(LINES_KEY, JSON.stringify(lines));
+    if (skipBroadcast.current) {
+      skipBroadcast.current = false;
+      return;
+    }
+    broadcastLedgerChange();
   }, [lines, hydrated]);
 
   useEffect(() => {
@@ -72,9 +102,24 @@ export function useLedgerStore() {
 
   const addLine = useCallback(
     (partial: Omit<FinanceLine, 'id'>) => {
-      const line: FinanceLine = { ...partial, id: uid() };
+      const tags = buildRouteTags({
+        flow: partial.flow,
+        category: partial.category,
+        source: partial.source,
+        sourceDoc: partial.sourceDoc,
+        tags: partial.tags,
+      });
+      const line: FinanceLine = {
+        ...partial,
+        id: uid(),
+        tags,
+        sourceDoc: partial.sourceDoc,
+      };
       setLines((prev) => [line, ...prev]);
-      log('entry', `${partial.flow} ${partial.label} ${partial.amount}`);
+      log(
+        'entry',
+        `${partial.flow} ${partial.label} ${partial.amount} ${tags.map((t) => `#${t}`).join(' ')}`,
+      );
       return line;
     },
     [log],
@@ -333,7 +378,10 @@ export function LineTable({
                   <span className={`pill ${l.flow}`}>{l.flow}</span>
                 </td>
                 <td>{l.label}</td>
-                <td>{l.category}</td>
+                <td>
+                  <div>{l.category}</div>
+                  <LineHashtags line={l} />
+                </td>
                 <td>{formatUsd(l.amount)}</td>
                 <td>{formatFrequency(l.frequency ?? 'monthly')}</td>
                 <td>
@@ -357,6 +405,11 @@ export function LineTable({
       </table>
     </div>
   );
+}
+
+/** @deprecated Prefer LineHashtags from @/components/hashtags */
+export function RouteTags({ line }: { line: FinanceLine }) {
+  return <LineHashtags line={line} />;
 }
 
 export function AddLineForm({
@@ -385,6 +438,7 @@ export function AddLineForm({
           category,
           date: new Date().toISOString().slice(0, 10),
           source: 'manual',
+          tags: ['manual', 'workspace', flow, category],
         });
         setLabel('');
         setAmount('');
