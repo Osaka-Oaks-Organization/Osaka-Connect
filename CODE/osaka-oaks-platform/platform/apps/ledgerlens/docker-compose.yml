@@ -1,10 +1,24 @@
-version: '3.8'
-
 services:
-  ledgerlens:
-    build: .
+  calc:
+    build:
+      context: ./calc-service
     ports:
-      - "3000:3000"
+      - "8001:8000"
+    restart: unless-stopped
+
+  ledgerlens:
+    build:
+      context: ../..
+      dockerfile: apps/ledgerlens/Dockerfile
+    ports:
+      - "3000:3001"
     environment:
-      - NODE_ENV=production
+      NODE_ENV: production
+      PORT: "3001"
+      HOSTNAME: 0.0.0.0
+      AUTH_SECRET: docker-dev-secret-change-me
+      DATABASE_URL: postgresql://ledgerlens:ledgerlens@localhost:5432/ledgerlens
+      CALC_SERVICE_URL: http://calc:8000
+    depends_on:
+      - calc
     restart: unless-stopped

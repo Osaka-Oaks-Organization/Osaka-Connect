@@ -1,0 +1,376 @@
+/**
+ * PDF amount parsing + aggregation for OCR / extract pipelines.
+ * Domain-pure (no Adobe / React).
+ */
+
+export type MoneyFlow = 'income' | 'expense' | 'debt';
+
+/** How often this amount recurs (used to normalize to monthly). */
+export type AmountFrequency =
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly';
+
+export const AMOUNT_FREQUENCIES: AmountFrequency[] = [
+  'weekly',
+  'biweekly',
+  'monthly',
+  'quarterly',
+  'yearly',
+];
+
+export type AmountHit = {
+  amount: number;
+  context: string;
+  /** Keyword-based suggestion for ledger flow */
+  suggestedFlow: MoneyFlow | null;
+  confidence: number;
+  /** Suggested or user-selected recurrence */
+  frequency: AmountFrequency;
+  /** Source PDF name when batching uploads */
+  sourceDoc?: string;
+};
+
+export type RateHit = {
+  /** Annual rate as percent, e.g. 19.99 */
+  rate: number;
+  context: string;
+  kind: 'apr' | 'interest' | 'rate';
+  confidence: number;
+  sourceDoc?: string;
+};
+
+export type AmountAggregate = {
+  hits: AmountHit[];
+  total: number;
+  byFlow: Record<MoneyFlow, number>;
+  uniqueAmounts: number[];
+  count: number;
+};
+
+export type DebtCandidate = {
+  sourceDoc: string;
+  name: string;
+  balance: number;
+  aprAnnual: number;
+  minPayment?: number;
+  confidence: number;
+};
+
+/** Always `$xx.yy` (two decimal places). */
+export function formatMoney(n: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n);
+}
+
+/** Always `x.xx%`. */
+export function formatRatePct(rate: number): string {
+  return `${rate.toFixed(2)}%`;
+}
+
+const INCOME_RE =
+  /\b(income|deposit|payroll|salary|wage|refund|credit|payment\s+received|direct\s+deposit|benefit|va\s+comp|compensation|pension)\b/i;
+const EXPENSE_RE =
+  /\b(expense|paid|purchase|fee|charge|debit|rent|utility|utilities|grocery|subscription|premium|insurance|tax|withdrawal|due|invoice|bill)\b/i;
+const DEBT_RE =
+  /\b(loan|debt|mortgage|principal|interest|balance\s+owed|apr|financed|installment|credit\s+card|owed|owing)\b/i;
+
+/** Skip dates, page nums, years, tiny integers without cents that look like IDs. */
+function shouldSkipRaw(raw: string, context: string): boolean {
+  if (/^\d{4}$/.test(raw) && Number(raw) >= 1900 && Number(raw) <= 2100) {
+    return true;
+  }
+  if (/^\d{1,2}$/.test(raw)) return true;
+  if (/\bpage\s+\d+\b/i.test(context) && !/\$/.test(context)) return true;
+  if (/\b(acct|account|ref|confirmation|zip|ssn)\b/i.test(context) && !/\$/.test(context)) {
+    return true;
+  }
+  return false;
+}
+
+function suggestFlow(context: string): {
+  flow: MoneyFlow | null;
+  confidence: number;
+} {
+  const scores: Array<{ flow: MoneyFlow; confidence: number }> = [];
+  if (DEBT_RE.test(context)) scores.push({ flow: 'debt', confidence: 0.8 });
+  if (INCOME_RE.test(context)) scores.push({ flow: 'income', confidence: 0.75 });
+  if (EXPENSE_RE.test(context)) scores.push({ flow: 'expense', confidence: 0.7 });
+  if (!scores.length && /\$/.test(context)) {
+    scores.push({ flow: 'expense', confidence: 0.35 });
+  }
+  if (!scores.length) return { flow: null, confidence: 0.2 };
+  scores.sort((a, b) => b.confidence - a.confidence);
+  return scores[0];
+}
+
+/** Infer recurrence from OCR context words. */
+export function suggestFrequency(context: string): AmountFrequency {
+  if (/\b(bi[-\s]?weekly|every\s+other\s+week|fortnightly|semi[-\s]?monthly)\b/i.test(context)) {
+    return 'biweekly';
+  }
+  if (/\b(per\s+week|weekly|each\s+week|\/\s*wk|a\s+week)\b/i.test(context)) {
+    return 'weekly';
+  }
+  if (/\b(per\s+year|yearly|annually|annual|\/\s*yr|a\s+year)\b/i.test(context)) {
+    return 'yearly';
+  }
+  if (/\b(per\s+quarter|quarterly|\/\s*qtr|each\s+quarter)\b/i.test(context)) {
+    return 'quarterly';
+  }
+  if (/\b(per\s+month|monthly|\/\s*mo|each\s+month|a\s+month)\b/i.test(context)) {
+    return 'monthly';
+  }
+  return 'monthly';
+}
+
+export function formatFrequency(freq: AmountFrequency): string {
+  switch (freq) {
+    case 'weekly':
+      return 'Weekly';
+    case 'biweekly':
+      return 'Biweekly';
+    case 'monthly':
+      return 'Monthly';
+    case 'quarterly':
+      return 'Quarterly';
+    case 'yearly':
+      return 'Yearly';
+  }
+}
+
+/**
+ * Convert a stated amount at `frequency` into a monthly equivalent.
+ * Uses 52/12 weeks and 26/12 biweeks for payroll alignment.
+ */
+export function toMonthlyAmount(
+  amount: number,
+  frequency: AmountFrequency = 'monthly',
+): number {
+  const abs = Math.abs(amount);
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  switch (frequency) {
+    case 'weekly':
+      return round2((abs * 52) / 12);
+    case 'biweekly':
+      return round2((abs * 26) / 12);
+    case 'monthly':
+      return round2(abs);
+    case 'quarterly':
+      return round2(abs / 3);
+    case 'yearly':
+      return round2(abs / 12);
+  }
+}
+
+/**
+ * Parse currency-like amounts with surrounding context + flow hints.
+ * Prefer `$` / `USD` matches; also catch `1,234.56` when nearby finance words.
+ */
+export function parseAmountsFromText(text: string): AmountHit[] {
+  const patterns: RegExp[] = [
+    // $1,234.56 | $1234.56 | $1234 | USD 12.34
+    /(?:USD|US\$|\$)\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|-?\d+(?:\.\d{1,2})?)\b/gi,
+    // 1,234.56 or 1234.56 without currency symbol
+    /(?<![A-Za-z0-9.$])(-?\d{1,3}(?:,\d{3})+\.\d{2}|-?\d+\.\d{2})(?!\d)/g,
+  ];
+
+  const seen = new Set<string>();
+  const out: AmountHit[] = [];
+
+  for (const re of patterns) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const raw = m[1].replace(/,/g, '');
+      const amount = Number(raw);
+      if (!Number.isFinite(amount) || amount === 0) continue;
+      // A bare decimal immediately followed by % is a rate, not currency.
+      if (text.slice(m.index + m[0].length).trimStart().startsWith('%')) continue;
+
+      const start = Math.max(0, m.index - 48);
+      const end = Math.min(text.length, m.index + m[0].length + 48);
+      const context = text.slice(start, end).replace(/\s+/g, ' ').trim();
+
+      if (shouldSkipRaw(raw, context)) continue;
+
+      // Deduplicate same amount + overlapping context window
+      const key = `${amount.toFixed(2)}|${context.slice(0, 60)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const { flow, confidence } = suggestFlow(context);
+      out.push({
+        amount,
+        context,
+        suggestedFlow: flow,
+        confidence,
+        frequency: suggestFrequency(context),
+      });
+    }
+  }
+
+  // Prefer higher confidence / dollar-sign contexts first
+  out.sort((a, b) => b.confidence - a.confidence || Math.abs(b.amount) - Math.abs(a.amount));
+  return out.slice(0, 120);
+}
+
+/**
+ * Parse interest / APR percentages from OCR text (e.g. 19.99% APR).
+ */
+export function parseRatesFromText(text: string): RateHit[] {
+  const patterns: Array<{
+    re: RegExp;
+    kind: RateHit['kind'];
+    confidence: number;
+  }> = [
+    {
+      re: /(\d{1,2}(?:\.\d{1,3})?)\s*%\s*(?:APR|A\.P\.R\.|annual\s+percentage\s+rate)/gi,
+      kind: 'apr',
+      confidence: 0.95,
+    },
+    {
+      re: /(?:APR|A\.P\.R\.|annual\s+percentage\s+rate)\s*(?:of|:)?\s*(\d{1,2}(?:\.\d{1,3})?)\s*%/gi,
+      kind: 'apr',
+      confidence: 0.95,
+    },
+    {
+      re: /(\d{1,2}(?:\.\d{1,3})?)\s*%\s*(?:interest|int\.?|rate)/gi,
+      kind: 'interest',
+      confidence: 0.85,
+    },
+    {
+      re: /(?:interest|int\.?)\s*(?:rate)?\s*(?:of|:)?\s*(\d{1,2}(?:\.\d{1,3})?)\s*%/gi,
+      kind: 'interest',
+      confidence: 0.85,
+    },
+    {
+      re: /(\d{1,2}(?:\.\d{1,3})?)\s*%(?!\s*(?:complete|done|off|full))/gi,
+      kind: 'rate',
+      confidence: 0.4,
+    },
+  ];
+
+  const seen = new Set<string>();
+  const out: RateHit[] = [];
+
+  for (const { re, kind, confidence } of patterns) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const rate = Number(m[1]);
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 99.99) continue;
+
+      const start = Math.max(0, m.index - 40);
+      const end = Math.min(text.length, m.index + m[0].length + 40);
+      const context = text.slice(start, end).replace(/\s+/g, ' ').trim();
+      const key = `${rate.toFixed(3)}|${kind}|${context.slice(0, 40)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      out.push({ rate, context, kind, confidence });
+    }
+  }
+
+  out.sort((a, b) => b.confidence - a.confidence || b.rate - a.rate);
+  return out.slice(0, 40);
+}
+
+export function tagHitsWithDoc<T extends { sourceDoc?: string }>(
+  hits: T[],
+  sourceDoc: string,
+): T[] {
+  return hits.map((h) => ({ ...h, sourceDoc }));
+}
+
+export function aggregateAmounts(hits: AmountHit[]): AmountAggregate {
+  const byFlow: Record<MoneyFlow, number> = {
+    income: 0,
+    expense: 0,
+    debt: 0,
+  };
+  const unique = new Set<number>();
+  let total = 0;
+
+  for (const h of hits) {
+    const abs = Math.abs(h.amount);
+    total += abs;
+    unique.add(Number(abs.toFixed(2)));
+    if (h.suggestedFlow) {
+      byFlow[h.suggestedFlow] += abs;
+    }
+  }
+
+  return {
+    hits,
+    total,
+    byFlow,
+    uniqueAmounts: [...unique].sort((a, b) => b - a),
+    count: hits.length,
+  };
+}
+
+/** Pair balances, APRs and payments only within the same source document. */
+export function extractDebtCandidates(
+  amounts: AmountHit[],
+  rates: RateHit[],
+): DebtCandidate[] {
+  const documents = new Set([
+    ...amounts.map((hit) => hit.sourceDoc ?? 'Document'),
+    ...rates.map((hit) => hit.sourceDoc ?? 'Document'),
+  ]);
+  const candidates: DebtCandidate[] = [];
+
+  for (const sourceDoc of documents) {
+    const docAmounts = amounts.filter(
+      (hit) => (hit.sourceDoc ?? 'Document') === sourceDoc,
+    );
+    const docRates = rates.filter(
+      (hit) => (hit.sourceDoc ?? 'Document') === sourceDoc,
+    );
+    const rate =
+      docRates.find((hit) => hit.kind === 'apr') ??
+      docRates.find((hit) => hit.kind === 'interest') ??
+      docRates[0];
+    if (!rate) continue;
+
+    const balance =
+      docAmounts.find((hit) =>
+        /(?:new|current|outstanding|statement|principal|loan)\s+balance|balance\s+(?:due|owed)/i.test(
+          hit.context,
+        ),
+      ) ?? docAmounts.find((hit) => hit.suggestedFlow === 'debt');
+    if (!balance) continue;
+
+    const payment = docAmounts
+      .filter((hit) =>
+        /(?:minimum|min\.?|monthly|scheduled)\s+payment|payment\s+due/i.test(
+          hit.context,
+        ),
+      )
+      .filter((hit) => hit !== balance)
+      .sort((a, b) => Math.abs(a.amount) - Math.abs(b.amount))[0];
+    candidates.push({
+      sourceDoc,
+      name: sourceDoc.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') || 'Debt account',
+      balance: Math.abs(balance.amount),
+      aprAnnual: rate.rate,
+      minPayment: payment ? Math.abs(payment.amount) : undefined,
+      confidence: Math.min(balance.confidence, rate.confidence),
+    });
+  }
+  return candidates;
+}
+
+/** Merge table cell strings into the extract text for better amount discovery. */
+export function appendTablesToText(text: string, tables: string[][]): string {
+  if (!tables.length) return text;
+  const tableBlob = tables.map((row) => row.join(' | ')).join('\n');
+  return `${text}\n\n[tables]\n${tableBlob}`;
+}

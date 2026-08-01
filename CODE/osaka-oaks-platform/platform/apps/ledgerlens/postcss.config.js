@@ -1,3 +1,6 @@
-export default {
-  plugins: { tailwindcss: { config: './tailwind.config.ts' }, autoprefixer: {} },
-};
+module.exports = {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+}

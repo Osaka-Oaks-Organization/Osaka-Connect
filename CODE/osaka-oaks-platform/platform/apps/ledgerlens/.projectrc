@@ -1,0 +1,4 @@
+# Project: ledgerlens
+PROJECT_NAME="ledgerlens"
+PROJECT_TYPE="nextjs"
+DEPLOY_TARGET="vercel"

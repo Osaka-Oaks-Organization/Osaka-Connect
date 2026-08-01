@@ -40,3 +40,5 @@ CODE/osaka-oaks-platform/platform/artifacts/
 **/.next/
 **/.turbo/
 **/out/
+.vercel
+.env*
