@@ -42,8 +42,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           image: null,
           oktaSub: mapped.external_sub,
           groups: mapped.groups,
-          givenName: mapped.given_name,
-          familyName: mapped.family_name,
+          givenName: mapped.given_name ?? undefined,
+          familyName: mapped.family_name ?? undefined,
         };
       },
     }),
