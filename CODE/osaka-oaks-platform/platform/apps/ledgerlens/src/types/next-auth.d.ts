@@ -8,7 +8,7 @@ declare module 'next-auth' {
     roles?: string[];
     givenName?: string;
     familyName?: string;
-    personId?: string;
+    personId?: string | null;
     displayName?: string | null;
     avatarUri?: string | null;
     profileError?: boolean;
@@ -23,7 +23,7 @@ declare module 'next-auth' {
       roles?: string[];
       givenName?: string;
       familyName?: string;
-      personId?: string;
+      personId?: string | null;
       displayName?: string | null;
       avatarUri?: string | null;
     };
@@ -33,6 +33,7 @@ declare module 'next-auth' {
 declare module 'next-auth/jwt' {
   interface JWT extends DefaultJWT {
     id?: string;
+    personId?: string | null;
     oktaSub?: string;
     groups?: string[];
     roles?: string[];

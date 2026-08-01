@@ -6,6 +6,8 @@ import { auth } from '@/auth';
 import { Providers } from './providers';
 import './globals.css';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'LedgerLens — Osaka Oaks LLC',
   description:
@@ -36,7 +38,7 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <Providers session={session}>
-            <GlobalNav />
+            <GlobalNav initialSession={session} />
             <main id="main" className="flex-1">
               {children}
             </main>

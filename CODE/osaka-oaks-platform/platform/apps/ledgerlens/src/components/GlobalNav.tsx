@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import type { Session } from 'next-auth';
 import { signOut, useSession } from 'next-auth/react';
 import { ThemeToggle } from './theme-toggle';
 
@@ -21,12 +22,16 @@ const appLinks = [
   { href: '/settings', label: 'Settings' },
 ];
 
-export function GlobalNav() {
+export function GlobalNav({ initialSession }: { initialSession?: Session | null }) {
   const pathname = usePathname();
-  const { data: session, status } = useSession();
+  const { data: clientSession, status } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  // Prefer client session once hydrated; fall back to SSR seed to avoid Sign In flash.
+  const seeded = initialSession ?? null;
+  const session = (clientSession as Session | null | undefined) ?? seeded;
   const user = session?.user;
+  const showLoading = status === 'loading' && !user;
   const accountName = user?.displayName || user?.name || user?.email || 'Account';
   const initials = accountName
     .split(/[\s@.]+/)
@@ -70,7 +75,7 @@ export function GlobalNav() {
 
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          {status === 'loading' ? (
+          {showLoading ? (
             <span className="hidden h-9 w-20 animate-pulse rounded-md bg-muted sm:inline-flex" />
           ) : user ? (
             <div className="relative">
@@ -158,7 +163,7 @@ export function GlobalNav() {
             >
               Sign out
             </button>
-          ) : status === 'authenticated' ? null : (
+          ) : showLoading ? null : (
             <Link
               href="/login"
               onClick={() => setMobileMenuOpen(false)}

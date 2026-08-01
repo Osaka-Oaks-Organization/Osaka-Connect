@@ -1,6 +1,9 @@
 /**
- * NextAuth configuration with Okta OIDC + Profile Service integration
- * Includes RBAC via app_grant table
+ * NextAuth configuration with Okta OIDC + Profile Service integration.
+ * Includes RBAC via app_grant table.
+ *
+ * Profile linking runs in the jwt callback (not only signIn) so a Profile/Neon
+ * failure cannot prevent the Auth.js session cookie from being issued.
  */
 
 import NextAuth from 'next-auth';
@@ -9,10 +12,36 @@ import { getProfileClient } from '@/infra/profile';
 import { mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { sql } from '@/lib/db';
 
-const oktaScopes = (process.env.OKTA_SCOPES || 'openid profile email')
-  .split(/\s+/)
-  .filter((s) => s && s !== 'groups')
-  .join(' ') || 'openid profile email';
+const oktaScopes =
+  (process.env.OKTA_SCOPES || 'openid profile email')
+    .split(/\s+/)
+    .filter((s) => s && s !== 'groups')
+    .join(' ') || 'openid profile email';
+
+async function ensureAppGrant(personId: string, roles: string[]) {
+  const existingGrant = await sql<{ grant_id: string; roles: string[] }[]>`
+    SELECT grant_id, roles FROM app_grant
+    WHERE person_id = ${personId}
+    AND app_id = 'ledgerlens'
+    AND org_id IS NULL
+  `;
+
+  if (existingGrant.length === 0) {
+    await sql`
+      INSERT INTO app_grant (person_id, app_id, roles)
+      VALUES (${personId}, 'ledgerlens', ${roles})
+    `;
+    return roles;
+  }
+
+  const mergedRoles = [...new Set([...existingGrant[0].roles, ...roles])];
+  await sql`
+    UPDATE app_grant
+    SET roles = ${mergedRoles}
+    WHERE grant_id = ${existingGrant[0].grant_id}
+  `;
+  return mergedRoles;
+}
 
 /**
  * IMPORTANT: Never fall back to example.okta.com / build-placeholder.
@@ -20,7 +49,6 @@ const oktaScopes = (process.env.OKTA_SCOPES || 'openid profile email')
  * Strip `groups` from scopes — Okta default auth server rejects it with invalid_scope.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  // Use the request host for callback URLs (osakaoaks.org vs *.vercel.app).
   trustHost: true,
   providers: [
     Okta({
@@ -48,180 +76,114 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
-  
+
   callbacks: {
-    /**
-     * Called after successful sign-in
-     * Creates/resolves user in Profile Service and grants roles
-     */
-    async signIn({ user, account, profile }) {
-      try {
-        console.log('[Auth] Sign-in attempt:', {
-          userId: user.id,
-          email: user.email,
-        });
-        
-        // Get Profile Service client
-        const profileClient = getProfileClient();
-        
-        // Map Okta claims
-        const oktaProfile = mapOktaClaims(profile as Record<string, unknown>);
-        
-        console.log('[Auth] Mapped Okta profile:', {
-          external_sub: oktaProfile.external_sub,
-          email: oktaProfile.verified_email,
-          groups: oktaProfile.groups,
-        });
-        
-        // Resolve or create user in Profile Service
-        const resolvedProfile = await profileClient.resolve({
-          idp: 'okta',
-          external_sub: oktaProfile.external_sub,
-          assurance_level: oktaProfile.assurance_level,
-          aal: oktaProfile.aal,
-          verified_email: oktaProfile.verified_email,
-          given_name: oktaProfile.given_name,
-          family_name: oktaProfile.family_name,
-          display_name: oktaProfile.display_name,
-          allow_standalone_consumer: true,
-        });
-
-        console.log('[Auth] Profile Service resolved user:', {
-          person_id: resolvedProfile.person_id,
-          status: resolvedProfile.status,
-        });
-
-        // Store person_id for use in JWT/session
-        user.id = resolvedProfile.person_id;
-        user.personId = resolvedProfile.person_id;
-        user.displayName = resolvedProfile.display_name;
-        user.avatarUri = resolvedProfile.avatar_uri;
-        
-        // Map Okta groups to system roles
-        const roles = systemRolesFromGroups(oktaProfile.groups);
-        
-        // Default to 'user' role if no groups matched
-        if (roles.length === 0) {
-          roles.push('user');
-        }
-        
-        console.log('[Auth] Assigning roles:', roles);
-        
-        // Check if app_grant already exists
-        const existingGrant = await sql<{ grant_id: string; roles: string[] }[]>`
-          SELECT grant_id, roles FROM app_grant
-          WHERE person_id = ${resolvedProfile.person_id}
-          AND app_id = 'ledgerlens'
-          AND org_id IS NULL
-        `;
-        
-        if (existingGrant.length === 0) {
-          // Create new app_grant
-          await sql`
-            INSERT INTO app_grant (person_id, app_id, roles)
-            VALUES (${resolvedProfile.person_id}, 'ledgerlens', ${roles})
-          `;
-          console.log('[Auth] Created new app_grant');
-        } else {
-          // Update existing roles (merge with existing)
-          const currentRoles = existingGrant[0].roles;
-          const mergedRoles = [...new Set([...currentRoles, ...roles])];
-          
-          await sql`
-            UPDATE app_grant
-            SET roles = ${mergedRoles}
-            WHERE grant_id = ${existingGrant[0].grant_id}
-          `;
-          console.log('[Auth] Updated app_grant with merged roles:', mergedRoles);
-        }
-        
-        return true;
-      } catch (error) {
-        console.error('[Auth] Sign-in failed:', error);
-        // Okta authentication succeeded. Do not discard that session just
-        // because Profile Service or Neon is temporarily unavailable.
-        user.profileError = true;
-        return true;
-      }
-    },
-
-    /**
-     * Called whenever a JWT is created or updated
-     * Store person_id and roles in the token
-     */
-    async jwt({ token, user, trigger, session }) {
-      // On initial sign-in, add person_id from user object
+    async jwt({ token, user, account, profile, trigger, session }) {
       if (user) {
-        if (user.personId) token.id = user.personId;
         token.oktaSub = user.oktaSub;
-        token.groups = user.groups;
+        token.groups = user.groups ?? [];
         token.givenName = user.givenName;
         token.familyName = user.familyName;
+        // Prefer Neon person id when already resolved; else keep Okta sub until resolve.
+        if (user.personId) token.personId = user.personId;
         token.displayName = user.displayName ?? user.name ?? null;
         token.avatarUri = user.avatarUri ?? null;
         token.profileError = Boolean(user.profileError);
       }
 
+      // First login only — account/profile are set on the initial OAuth callback.
+      if (account && profile) {
+        try {
+          const oktaProfile = mapOktaClaims(profile as Record<string, unknown>);
+          const profileClient = getProfileClient();
+          const resolved = await profileClient.resolve({
+            idp: 'okta',
+            external_sub: oktaProfile.external_sub,
+            assurance_level: oktaProfile.assurance_level,
+            aal: oktaProfile.aal,
+            verified_email: oktaProfile.verified_email,
+            given_name: oktaProfile.given_name,
+            family_name: oktaProfile.family_name,
+            display_name: oktaProfile.display_name,
+            allow_standalone_consumer: true,
+          });
+
+          token.personId = resolved.person_id;
+          token.id = resolved.person_id;
+          token.displayName = resolved.display_name;
+          token.avatarUri = resolved.avatar_uri;
+          token.oktaSub = oktaProfile.external_sub;
+          token.groups = oktaProfile.groups;
+          token.profileError = false;
+
+          const roles = systemRolesFromGroups(oktaProfile.groups);
+          if (roles.length === 0) roles.push('user');
+
+          try {
+            token.roles = await ensureAppGrant(resolved.person_id, roles);
+          } catch (grantErr) {
+            console.error('[auth] app_grant upsert failed', grantErr);
+            token.roles = roles;
+          }
+        } catch (err) {
+          // Never let Profile Service / Neon kill the session cookie.
+          console.error('[auth] resolveProfile failed', err);
+          token.personId = null;
+          token.profileError = true;
+          token.roles = token.roles ?? ['user'];
+        }
+      }
+
       if (trigger === 'update') {
         if (session?.displayName !== undefined) token.displayName = session.displayName;
         if (session?.avatarUri !== undefined) token.avatarUri = session.avatarUri;
+        if (session?.avatarUrl !== undefined) token.avatarUri = session.avatarUrl;
       }
-      
-      // On every request, refresh roles from database
-      if (token.id) {
+
+      // Refresh roles from Neon when we have a person id (best-effort).
+      if (token.personId) {
         try {
           const grants = await sql<{ roles: string[] }[]>`
             SELECT roles FROM app_grant
-            WHERE person_id = ${token.id as string}
+            WHERE person_id = ${token.personId as string}
             AND app_id = 'ledgerlens'
           `;
-          
-          if (grants.length > 0) {
-            token.roles = grants[0].roles;
-          } else {
-            token.roles = ['user']; // Default role
-          }
+          token.roles = grants.length > 0 ? grants[0].roles : ['user'];
         } catch (error) {
-          console.error('[Auth] Failed to fetch roles:', error);
-          token.roles = ['user'];
+          console.error('[auth] Failed to fetch roles:', error);
+          token.roles = (token.roles as string[] | undefined) ?? ['user'];
         }
       }
-      
+
       return token;
     },
 
-    /**
-     * Called whenever session is checked
-     * Expose person_id and roles to client
-     */
     async session({ session, token }) {
-      if (token?.id) {
-        session.user.id = token.id as string;
-        session.user.oktaSub = token.oktaSub as string;
-        session.user.groups = token.groups as string[];
-        session.user.roles = token.roles as string[];
-        session.user.givenName = token.givenName as string;
-        session.user.familyName = token.familyName as string;
-        session.user.personId = token.id as string;
-        session.user.displayName = (token.displayName as string | null) ?? null;
-        session.user.avatarUri = (token.avatarUri as string | null) ?? null;
-      }
+      const personId = (token.personId as string | null | undefined) ?? null;
+      session.user.id = personId ?? (token.sub as string) ?? session.user.id;
+      session.user.personId = personId;
+      session.user.oktaSub = token.oktaSub as string | undefined;
+      session.user.groups = (token.groups as string[]) ?? [];
+      session.user.roles = (token.roles as string[]) ?? [];
+      session.user.givenName = token.givenName as string | undefined;
+      session.user.familyName = token.familyName as string | undefined;
+      session.user.displayName = (token.displayName as string | null) ?? null;
+      session.user.avatarUri = (token.avatarUri as string | null) ?? null;
       session.profileError = Boolean(token.profileError);
-      
       return session;
     },
   },
-  
+
   pages: {
     signIn: '/login',
     error: '/auth/error',
   },
-  
+
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days
-    updateAge: 24 * 60 * 60, // refresh at most once per day
+    updateAge: 24 * 60 * 60, // silently refresh at most once per day
   },
-  
+
   debug: process.env.NODE_ENV === 'development',
 });
