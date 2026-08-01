@@ -8,9 +8,14 @@ declare module 'next-auth' {
     roles?: string[];
     givenName?: string;
     familyName?: string;
+    personId?: string;
+    displayName?: string | null;
+    avatarUri?: string | null;
+    profileError?: boolean;
   }
 
   interface Session extends DefaultSession {
+    profileError?: boolean;
     user: DefaultSession['user'] & {
       id: string;
       oktaSub?: string;
@@ -18,6 +23,9 @@ declare module 'next-auth' {
       roles?: string[];
       givenName?: string;
       familyName?: string;
+      personId?: string;
+      displayName?: string | null;
+      avatarUri?: string | null;
     };
   }
 }
@@ -30,5 +38,8 @@ declare module 'next-auth/jwt' {
     roles?: string[];
     givenName?: string;
     familyName?: string;
+    displayName?: string | null;
+    avatarUri?: string | null;
+    profileError?: boolean;
   }
 }

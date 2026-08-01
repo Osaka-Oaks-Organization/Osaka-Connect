@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { signOut, useSession } from 'next-auth/react';
 import { ThemeToggle } from './theme-toggle';
 
 const marketingLinks = [
@@ -22,7 +23,17 @@ const appLinks = [
 
 export function GlobalNav() {
   const pathname = usePathname();
+  const { data: session, status } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const user = session?.user;
+  const accountName = user?.displayName || user?.name || user?.email || 'Account';
+  const initials = accountName
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
 
   const isActive = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -59,12 +70,59 @@ export function GlobalNav() {
 
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <Link
-            href="/login"
-            className="hidden rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:inline-flex"
-          >
-            Sign In
-          </Link>
+          {status === 'loading' ? (
+            <span className="hidden h-9 w-20 animate-pulse rounded-md bg-muted sm:inline-flex" />
+          ) : user ? (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((open) => !open)}
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                aria-label={`Account menu for ${accountName}`}
+                aria-haspopup="menu"
+                aria-expanded={accountMenuOpen}
+              >
+                {user.avatarUri ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={user.avatarUri} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  initials || 'U'
+                )}
+              </button>
+              {accountMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 rounded-md border border-border bg-background py-1 shadow-lg"
+                >
+                  <div className="border-b border-border px-4 py-3">
+                    <p className="truncate text-sm font-medium">{accountName}</p>
+                    <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                    {session.profileError ? (
+                      <p className="mt-1 text-xs text-destructive">Profile sync is temporarily unavailable.</p>
+                    ) : null}
+                  </div>
+                  <Link href="/settings" role="menuitem" className="block px-4 py-2 text-sm hover:bg-accent">
+                    Profile settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => signOut({ callbackUrl: '/' })}
+                    className="block w-full px-4 py-2 text-left text-sm hover:bg-accent"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:inline-flex"
+            >
+              Sign In
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((open) => !open)}
@@ -92,13 +150,23 @@ export function GlobalNav() {
               {item.label}
             </Link>
           ))}
-          <Link
-            href="/login"
-            onClick={() => setMobileMenuOpen(false)}
-            className="mt-2 block rounded-md bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground"
-          >
-            Sign In
-          </Link>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => signOut({ callbackUrl: '/' })}
+              className="mt-2 block w-full rounded-md bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground"
+            >
+              Sign out
+            </button>
+          ) : status === 'authenticated' ? null : (
+            <Link
+              href="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="mt-2 block rounded-md bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground"
+            >
+              Sign In
+            </Link>
+          )}
         </div>
       ) : null}
     </header>

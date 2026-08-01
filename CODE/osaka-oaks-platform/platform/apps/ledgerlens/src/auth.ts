@@ -93,6 +93,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Store person_id for use in JWT/session
         user.id = resolvedProfile.person_id;
+        user.personId = resolvedProfile.person_id;
+        user.displayName = resolvedProfile.display_name;
+        user.avatarUri = resolvedProfile.avatar_uri;
         
         // Map Okta groups to system roles
         const roles = systemRolesFromGroups(oktaProfile.groups);
@@ -135,7 +138,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return true;
       } catch (error) {
         console.error('[Auth] Sign-in failed:', error);
-        return false;
+        // Okta authentication succeeded. Do not discard that session just
+        // because Profile Service or Neon is temporarily unavailable.
+        user.profileError = true;
+        return true;
       }
     },
 
@@ -143,14 +149,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
      * Called whenever a JWT is created or updated
      * Store person_id and roles in the token
      */
-    async jwt({ token, user, account, trigger }) {
+    async jwt({ token, user, trigger, session }) {
       // On initial sign-in, add person_id from user object
       if (user) {
-        token.id = user.id;
+        if (user.personId) token.id = user.personId;
         token.oktaSub = user.oktaSub;
         token.groups = user.groups;
         token.givenName = user.givenName;
         token.familyName = user.familyName;
+        token.displayName = user.displayName ?? user.name ?? null;
+        token.avatarUri = user.avatarUri ?? null;
+        token.profileError = Boolean(user.profileError);
+      }
+
+      if (trigger === 'update') {
+        if (session?.displayName !== undefined) token.displayName = session.displayName;
+        if (session?.avatarUri !== undefined) token.avatarUri = session.avatarUri;
       }
       
       // On every request, refresh roles from database
@@ -188,7 +202,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.roles = token.roles as string[];
         session.user.givenName = token.givenName as string;
         session.user.familyName = token.familyName as string;
+        session.user.personId = token.id as string;
+        session.user.displayName = (token.displayName as string | null) ?? null;
+        session.user.avatarUri = (token.avatarUri as string | null) ?? null;
       }
+      session.profileError = Boolean(token.profileError);
       
       return session;
     },
@@ -202,6 +220,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days
+    updateAge: 24 * 60 * 60, // refresh at most once per day
   },
   
   debug: process.env.NODE_ENV === 'development',
