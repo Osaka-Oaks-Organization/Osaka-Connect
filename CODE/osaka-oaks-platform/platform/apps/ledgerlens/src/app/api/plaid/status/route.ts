@@ -25,19 +25,31 @@ export async function GET() {
     webhookUrl: Boolean(process.env.PLAID_WEBHOOK_URL?.trim()),
   };
 
+  // Link + exchange can run without webhooks. Webhooks need a public HTTPS URL.
+  const readyForLink = Boolean(
+    configured.clientId &&
+      configured.secret &&
+      configured.tokenKey &&
+      configured.redirectUri,
+  );
+  const readyForWebhooks = readyForLink && configured.webhookUrl;
+  const ready = readyForLink;
+
   return NextResponse.json({
-    ready: Object.values(configured).every(Boolean),
+    ready,
+    readyForLink,
+    readyForWebhooks,
     environment: plaidEnvName(),
     configured,
     products: plaidProducts().map(String),
     optionalProducts: plaidOptionalProducts().map(String),
     countryCodes: plaidCountryCodes().map(String),
     dashboardChecks: [
-      'Rotate the exposed Sandbox secret and install only the replacement',
+      'Rotate any Sandbox secret that appeared in chat/docs; paste only the new value into .env.local as PLAID_SECRET',
       'Select Personal Financial Management in Link Customization',
-      'Register the exact PLAID_REDIRECT_URI under Allowed redirect URIs',
-      'Register a public HTTPS PLAID_WEBHOOK_URL; localhost is not reachable by Plaid',
-      'Enable Transactions and Liabilities under Team Products',
+      'Register exact PLAID_REDIRECT_URI (http://localhost:3000/plaid/oauth) under Allowed redirect URIs',
+      'Register a public HTTPS PLAID_WEBHOOK_URL (ngrok or Vercel) — localhost is not reachable by Plaid',
+      'Enable Transactions (required) and Liabilities (optional) under Team Products',
     ],
   });
 }

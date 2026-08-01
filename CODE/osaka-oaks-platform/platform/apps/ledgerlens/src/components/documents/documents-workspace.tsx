@@ -167,6 +167,10 @@ export function DocumentsWorkspace() {
   }
 
   async function onUploadFiles(fileList: FileList | File[] | null) {
+    if (!canPersist) {
+      window.location.href = '/login?callbackUrl=/workspace/documents';
+      return;
+    }
     if (!fileList) return;
     const files = Array.from(fileList).filter((f) =>
       f.name.toLowerCase().endsWith('.pdf'),

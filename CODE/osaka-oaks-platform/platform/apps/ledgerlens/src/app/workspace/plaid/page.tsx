@@ -31,6 +31,8 @@ type AccountRow = {
 
 type PlaidReadiness = {
   ready: boolean;
+  readyForLink?: boolean;
+  readyForWebhooks?: boolean;
   environment: string;
   configured: Record<string, boolean>;
   products: string[];
@@ -214,23 +216,41 @@ export default function PlaidWorkspacePage() {
     <WorkspaceShell title="Plaid — bank link (Sandbox)">
       <div className="panel" style={{ marginBottom: '1rem' }}>
         {readiness ? (
-          <details open={!readiness.ready} style={{ marginBottom: '0.75rem' }}>
+          <details
+            open={!readiness.readyForLink}
+            style={{ marginBottom: '0.75rem' }}
+          >
             <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
-              Plaid {readiness.environment} setup: {readiness.ready ? 'code configured' : 'action required'}
+              Plaid {readiness.environment} setup:{' '}
+              {readiness.readyForLink
+                ? readiness.readyForWebhooks
+                  ? 'ready (Link + webhooks)'
+                  : 'Link ready · webhook optional for auto-sync'
+                : 'action required'}
             </summary>
             <p className="muted">
               Required: {readiness.products.join(', ') || 'none'} · Optional:{' '}
               {readiness.optionalProducts.join(', ') || 'none'}
             </p>
-            {!readiness.ready ? (
+            {!readiness.readyForLink ? (
               <ul>
                 {Object.entries(readiness.configured)
-                  .filter(([, present]) => !present)
-                  .map(([name]) => <li key={name}>Missing server setting: {name}</li>)}
+                  .filter(([name, present]) => !present && name !== 'webhookUrl')
+                  .map(([name]) => (
+                    <li key={name}>Missing server setting: {name}</li>
+                  ))}
               </ul>
             ) : null}
+            {!readiness.configured.webhookUrl ? (
+              <p className="muted">
+                Webhook URL empty or localhost — Link still works; use manual
+                Sync, or set a public HTTPS URL (ngrok / Vercel) for auto updates.
+              </p>
+            ) : null}
             <ol>
-              {readiness.dashboardChecks.map((check) => <li key={check}>{check}</li>)}
+              {readiness.dashboardChecks.map((check) => (
+                <li key={check}>{check}</li>
+              ))}
             </ol>
           </details>
         ) : null}

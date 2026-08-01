@@ -12,6 +12,7 @@ import {
   tagHitsWithDoc,
 } from '@/domain/pdf-amounts';
 import { classifyStatement } from '@/domain/statement-pipeline';
+import { requirePersonId } from '@/lib/plaid/session';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,6 +24,11 @@ type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both';
  * POST multipart/form-data: file=<pdf>, mode=auto|local|extract|ocr|both
  */
 export async function POST(req: Request) {
+  const personId = await requirePersonId();
+  if (!personId) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
   const form = await req.formData();
   const file = form.get('file');
   const mode = (String(form.get('mode') ?? 'auto') as Mode) || 'auto';
@@ -35,8 +41,8 @@ export async function POST(req: Request) {
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.length > 20 * 1024 * 1024) {
-    return NextResponse.json({ ok: false, error: 'Max 20MB' }, { status: 400 });
+  if (bytes.length > 25 * 1024 * 1024) {
+    return NextResponse.json({ ok: false, error: 'Max 25MB' }, { status: 400 });
   }
 
   const hasAdobe =
