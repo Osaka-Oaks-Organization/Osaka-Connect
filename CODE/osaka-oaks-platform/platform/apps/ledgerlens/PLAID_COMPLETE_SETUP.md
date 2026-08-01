@@ -57,6 +57,70 @@ ngrok http 3000
 
 **Note**: Only needed if you hit OAuth institutions. Not required for initial testing.
 
+#### ✅ Step 5: Enable Required Products (CRITICAL - BLOCKS EVERYTHING)
+
+**Direct Link**: https://dashboard.plaid.com/settings/team/products
+
+Enable these products for LedgerLens:
+
+| Product | Priority | Why LedgerLens Needs It |
+|---------|----------|-------------------------|
+| **Transactions** | 🔴 Required | Feeds Amount aggregator, imports bank transactions to ledger |
+| **Liabilities** | 🔴 Required | `next_payment_due_date` + `minimum_payment_amount` → calendar due dates |
+| **Balance** | 🔴 Required | Real-time account balances for ledger display |
+| **Auth** | 🟡 Optional | Account/routing numbers (only if you'll move money) |
+| **Investments** | 🟡 Optional | Holdings on dashboard (included in Trial bundle) |
+
+**What You'll See in Dashboard**:
+
+1. **Toggle that just flips on** → ✅ Done! Sandbox access is immediate.
+2. **"Request access" button or form** → Fill it out:
+   - Use case: "Personal financial management / budgeting"
+   - Sandbox access usually activates immediately
+   - Production approval sits pending (6-24 hours)
+3. **Greyed out with plan note** → ❌ Your team is scoped to Account Verification/Signal/Payments bundle. Contact Plaid support to add PFM products (not self-service).
+
+**⚠️ CRITICAL: Dashboard UI Lies - Verify with Curl**
+
+The dashboard sometimes shows products as "enabled" before they're actually provisioned. **This curl is the ground truth**:
+
+```bash
+# Set your credentials (use rotated secret)
+export PLAID_CLIENT_ID="69e397ba200265000d4ebd6c"
+export PLAID_SECRET="<your NEW rotated sandbox secret>"
+
+# Test if products are actually enabled
+curl -s -X POST https://sandbox.plaid.com/link/token/create \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"client_id\": \"$PLAID_CLIENT_ID\",
+    \"secret\": \"$PLAID_SECRET\",
+    \"client_name\": \"LedgerLens\",
+    \"user\": {\"client_user_id\": \"smoke-test-1\"},
+    \"products\": [\"transactions\"],
+    \"optional_products\": [\"liabilities\", \"balance\"],
+    \"country_codes\": [\"US\"],
+    \"language\": \"en\"
+  }" | jq
+```
+
+**Response Meanings**:
+
+| Response | Status | Action |
+|----------|--------|--------|
+| `{"link_token": "link-sandbox-xxx", "expiration": "..."}` | ✅ **SUCCESS** | Products are live! Proceed to testing. |
+| `{"error_code": "PRODUCTS_NOT_SUPPORTED", ...}` | ❌ **BLOCKED** | Product not enabled. Go back to products page, wait 5 min, retry. |
+| `{"error_code": "INVALID_API_KEYS", ...}` | ❌ **AUTH FAIL** | Wrong secret, or using Production secret against sandbox.plaid.com |
+| `{"error_code": "INVALID_PRODUCT", ...}` | ❌ **TYPO** | Product name typo in curl command |
+
+**If You Get `PRODUCTS_NOT_SUPPORTED`**:
+1. Double-check dashboard shows products toggled ON
+2. Wait 5 minutes (provisioning delay)
+3. Re-run curl
+4. Still failing after 15 minutes? File support ticket with request_id from error response
+
+**Success Checkpoint**: Once you get a `link_token` back, you're clear to proceed. Everything else will work.
+
 #### ✅ Step 6: Register Webhook (After Product Verification)
 
 ## 🔐 Environment Setup (5 minutes)

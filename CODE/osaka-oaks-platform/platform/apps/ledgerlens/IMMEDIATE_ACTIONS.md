@@ -88,8 +88,6 @@ curl -s -X POST https://sandbox.plaid.com/link/token/create \
 4. Enter: `http://localhost:3000/plaid/oauth`
 5. Click **Save**
 
-### 4. Enable Required Products (CRITICAL)
-
 **Steps**:
 1. Go to: https://dashboard.plaid.com/settings/team/products
 2. Enable (toggle or request):
