@@ -17,8 +17,8 @@ services:
         OKTA_CLIENT_SECRET: ${OKTA_CLIENT_SECRET}
         OKTA_SCOPES: ${OKTA_SCOPES:-openid profile email}
         AUTH_SECRET: ${AUTH_SECRET:-docker-dev-secret-change-me}
-        AUTH_URL: ${AUTH_URL:-http://localhost:3001}
-        NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3001}
+        AUTH_URL: http://localhost:3000
+        NEXTAUTH_URL: http://localhost:3000
     # Publish on the local URL registered in Okta.
     ports:
       - "3000:3001"
@@ -30,6 +30,9 @@ services:
       HOSTNAME: 0.0.0.0
       AUTH_URL: http://localhost:3000
       NEXTAUTH_URL: http://localhost:3000
+      # Org Authorization Server — avoids /oauth2/default Access Policy no_matching_policy
+      OKTA_ORG_URL: https://integrator-6797994.okta.com
+      OKTA_ISSUER: https://integrator-6797994.okta.com
       OKTA_REDIRECT_URI: http://localhost:3000/api/auth/callback/okta
       OKTA_SCOPES: openid profile email
       CALC_SERVICE_URL: http://calc:8000
