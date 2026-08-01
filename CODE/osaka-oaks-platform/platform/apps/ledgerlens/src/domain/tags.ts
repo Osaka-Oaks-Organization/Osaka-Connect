@@ -124,6 +124,8 @@ export const ROUTED_SURFACES = [
   { href: '/transactions', label: 'Transactions', tag: 'transactions' },
   { href: '/forecast', label: 'Forecast', tag: 'forecast' },
   { href: '/workspace/documents', label: 'Documents', tag: 'document' },
+  { href: '/workspace/credit', label: 'Credit', tag: 'credit' },
+  { href: '/workspace/debt', label: 'Debt', tag: 'debt' },
   { href: '/workspace/plaid', label: 'Banks', tag: 'plaid' },
 ] as const;
 

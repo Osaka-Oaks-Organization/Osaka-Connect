@@ -6,6 +6,7 @@ import { useLedgerStore } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
 import { draftDebtFromOcr } from '@/domain/debt';
 import { parseDescriptor } from '@/domain/descriptor-parser';
+import { ISSUE_LABELS } from '@/domain/credit-report';
 import {
   AMOUNT_FREQUENCIES,
   formatFrequency,
@@ -143,6 +144,7 @@ export function DocumentsWorkspace() {
     parseResult?: WorkspaceDocument['parseResult'];
     descriptors?: WorkspaceDocument['descriptors'];
     prettyJson?: string;
+    creditAnalysis?: WorkspaceDocument['creditAnalysis'];
   }> {
     const body = new FormData();
     body.set('file', file);
@@ -180,6 +182,7 @@ export function DocumentsWorkspace() {
       parseResult?: WorkspaceDocument['parseResult'];
       descriptors?: { records?: WorkspaceDocument['descriptors'] };
       prettyJson?: string;
+      creditAnalysis?: WorkspaceDocument['creditAnalysis'];
     };
     if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
     const locationLabel =
@@ -218,6 +221,7 @@ export function DocumentsWorkspace() {
       parseResult: data.parseResult,
       descriptors: data.descriptors?.records,
       prettyJson: data.prettyJson,
+      creditAnalysis: data.creditAnalysis,
     };
   }
 
@@ -337,6 +341,7 @@ export function DocumentsWorkspace() {
                   prettyJson: result.prettyJson,
                   company,
                   locationLabel,
+                  creditAnalysis: result.creditAnalysis,
                 }
               : d,
           ),
@@ -1204,6 +1209,8 @@ function ReviewTab({
 
       <PartyLocationPanel doc={doc} />
 
+      {doc.creditAnalysis ? <CreditReportSummary analysis={doc.creditAnalysis} /> : null}
+
       {selectedIds.size > 0 ? (
         <div
           className="panel"
@@ -1563,6 +1570,82 @@ function ReviewTab({
 
       {!rows.length ? <p className="muted">No items in this group.</p> : null}
     </div>
+  );
+}
+
+function CreditReportSummary({
+  analysis,
+}: {
+  analysis: NonNullable<WorkspaceDocument['creditAnalysis']>;
+}) {
+  return (
+    <section className="panel" style={{ marginBottom: '1rem' }}>
+      <h3 style={{ marginTop: 0 }}>Credit report overview</h3>
+      <p style={{ fontSize: '1.35rem', marginBottom: '0.25rem' }}>
+        <strong>
+          Estimated range {Math.max(300, analysis.estimate.score - 30)}–
+          {Math.min(850, analysis.estimate.score + 30)}
+        </strong>
+      </p>
+      <p className="muted" style={{ marginTop: 0 }}>
+        {analysis.bureau === 'unknown' ? 'Bureau needs review' : analysis.bureau} ·{' '}
+        {analysis.metrics.totalAccounts} parsed account(s) · confidence{' '}
+        {analysis.metrics.reportCompleteness >= 0.7 ? 'moderate' : 'low'}
+      </p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Factor</th>
+              <th>Health</th>
+              <th>What was parsed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {analysis.estimate.factors.map((factor) => (
+              <tr key={factor.id}>
+                <td>{factor.id.replaceAll('_', ' ')}</td>
+                <td>{Math.round(factor.score)}/100</td>
+                <td className="muted">{factor.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {analysis.potentialIssues.length ? (
+        <div style={{ marginTop: '1rem' }}>
+          <h4>Items requiring factual review</h4>
+          {analysis.potentialIssues.map((issue) => (
+            <details key={issue.id} className="docs-field">
+              <summary>
+                <strong>{ISSUE_LABELS[issue.type]}</strong>
+              </summary>
+              <p>{issue.explanation}</p>
+              <ul>
+                {[
+                  'Do you recognize this account?',
+                  'What exact information is incorrect?',
+                  'What document supports the correction?',
+                ].map((question) => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+              <p className="muted">
+                General information: {issue.citation}.{' '}
+                <a href="https://www.consumerfinance.gov/ask-cfpb/how-do-i-dispute-an-error-on-my-credit-report-en-314/" target="_blank" rel="noreferrer">
+                  CFPB dispute guidance
+                </a>
+              </p>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <p className="muted">No deterministic duplicate candidates were detected. This does not verify that every reported item is accurate.</p>
+      )}
+      <p className="muted" style={{ fontSize: '0.82rem' }}>
+        {analysis.disclaimer}
+      </p>
+    </section>
   );
 }
 

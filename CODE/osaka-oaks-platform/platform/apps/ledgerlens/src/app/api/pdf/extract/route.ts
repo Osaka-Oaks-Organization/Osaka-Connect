@@ -13,6 +13,7 @@ import {
 } from '@/domain/pdf-amounts';
 import { requirePersonId } from '@/lib/plaid/session';
 import { buildParseBundle } from '@/lib/parse-pipeline';
+import { analyzeCreditReport } from '@/domain/credit-report';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -140,6 +141,10 @@ export async function POST(req: Request) {
       ocrNote,
     });
     pipeline.push(`classify:${bundle.meta.documentType}`);
+    const creditAnalysis =
+      bundle.meta.documentType === 'credit_report'
+        ? analyzeCreditReport(text)
+        : undefined;
 
     return NextResponse.json({
       ok: true,
@@ -155,6 +160,7 @@ export async function POST(req: Request) {
       location: bundle.meta.location,
       locationLabel: bundle.locationLabel,
       merchants: bundle.meta.merchants,
+      creditAnalysis,
       text,
       amounts: hits,
       rates,

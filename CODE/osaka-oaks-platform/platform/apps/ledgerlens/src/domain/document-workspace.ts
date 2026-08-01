@@ -1,5 +1,6 @@
 import type { DocumentOwnerMeta, ParserResult } from '@/domain/document-parse';
 import type { DescriptorRecord } from '@/domain/descriptor-parser';
+import type { CreditReportAnalysis } from '@/domain/credit-report';
 import type { AmountHit, RateHit } from '@/domain/pdf-amounts';
 
 export type DocumentStatus =
@@ -62,6 +63,7 @@ export type WorkspaceDocument = {
   company?: string | null;
   /** Mailing / service location line */
   locationLabel?: string | null;
+  creditAnalysis?: CreditReportAnalysis;
 };
 
 export function uid(): string {

@@ -14,7 +14,11 @@ import {
  */
 export interface CreditPort {
   estimate(accounts: LiabilityAccount[]): CreditEstimate;
-  simulate(accounts: LiabilityAccount[], paydownUsd: number): PaydownScenario;
+  simulate(
+    accounts: LiabilityAccount[],
+    paydownUsd: number,
+    options?: { accountId?: string },
+  ): PaydownScenario;
 }
 
 export function createLiabilitiesProxyCreditPort(): CreditPort {

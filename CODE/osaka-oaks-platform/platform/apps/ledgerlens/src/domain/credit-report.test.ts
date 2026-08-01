@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeCreditReport } from './credit-report';
+
+describe('credit report analysis', () => {
+  it('parses a transparent estimate without claiming an official score', () => {
+    const result = analyzeCreditReport(`Experian Credit Report
+
+EXAMPLE BANK
+Account Number: XXXX4821
+Account Type: Revolving credit card
+Balance: $4,700.00
+Credit Limit: $10,000.00
+Payment Status: Current`);
+
+    expect(result.bureau).toBe('experian');
+    expect(result.tradelines).toHaveLength(1);
+    expect(result.metrics.utilizationOverall).toBeCloseTo(0.47);
+    expect(result.estimate.disclaimer).toContain('not a FICO Score');
+  });
+
+  it('labels matching tradelines as a possible duplicate, not a violation', () => {
+    const block = `EXAMPLE BANK\nAccount Number: XXXX4821\nAccount Type: Revolving\nBalance: $100\nCredit Limit: $1,000`;
+    const result = analyzeCreditReport(`Equifax\n\n${block}\n\n${block}`);
+    expect(result.potentialIssues[0]?.type).toBe('duplicate_account');
+    expect(result.potentialIssues[0]?.explanation).toContain('Possible');
+  });
+});

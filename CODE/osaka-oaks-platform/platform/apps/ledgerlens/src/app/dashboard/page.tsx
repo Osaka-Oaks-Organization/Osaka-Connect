@@ -125,8 +125,14 @@ function DashboardBody() {
                     Upload statement
                   </Link>
                   <Link
-                    href="/transactions/new"
+                    href="/workspace/credit"
                     className="block rounded-lg bg-secondary px-4 py-3 text-center text-secondary-foreground hover:bg-secondary/80"
+                  >
+                    Credit health & disputes
+                  </Link>
+                  <Link
+                    href="/transactions/new"
+                    className="block rounded-lg border border-input px-4 py-3 text-center hover:bg-accent"
                   >
                     Add transaction
                   </Link>

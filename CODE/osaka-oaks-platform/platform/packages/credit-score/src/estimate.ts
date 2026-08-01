@@ -151,6 +151,7 @@ export function estimateFromLiabilities(
 export function simulatePaydown(
   accounts: LiabilityAccount[],
   paydownUsd: number,
+  options?: { accountId?: string },
 ): PaydownScenario {
   const before = estimateFromLiabilities(accounts);
   const remaining = Math.max(0, paydownUsd);
@@ -158,7 +159,10 @@ export function simulatePaydown(
 
   let budget = remaining;
   const rev = next
-    .filter((a) => a.kind === 'credit_card' && (a.limit ?? 0) > 0)
+    .filter((a) => {
+      if (options?.accountId) return a.id === options.accountId;
+      return a.kind === 'credit_card' && (a.limit ?? 0) > 0;
+    })
     .sort((a, b) => {
       const ua = a.balance / (a.limit || 1);
       const ub = b.balance / (b.limit || 1);

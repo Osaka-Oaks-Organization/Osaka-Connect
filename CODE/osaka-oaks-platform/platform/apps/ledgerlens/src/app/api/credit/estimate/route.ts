@@ -17,6 +17,7 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => ({}))) as {
       accounts?: LiabilityAccount[];
       paydownUsd?: number;
+      accountId?: string;
       useDemo?: boolean;
     };
 
@@ -29,7 +30,9 @@ export async function POST(req: Request) {
     const estimate = port.estimate(accounts);
     const simulation =
       typeof body.paydownUsd === 'number' && body.paydownUsd > 0
-        ? port.simulate(accounts, body.paydownUsd)
+        ? port.simulate(accounts, body.paydownUsd, {
+            accountId: body.accountId,
+          })
         : undefined;
 
     return NextResponse.json({

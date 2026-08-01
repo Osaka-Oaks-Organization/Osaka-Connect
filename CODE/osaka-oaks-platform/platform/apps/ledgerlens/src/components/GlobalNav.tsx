@@ -24,6 +24,7 @@ const appLinks = [
   { href: '/workspace/documents', label: 'Documents' },
   { href: '/transactions', label: 'Transactions' },
   { href: '/workspace/debt', label: 'Debt' },
+  { href: '/workspace/credit', label: 'Credit' },
   { href: '/workspace/budget', label: 'Budget' },
   { href: '/forecast', label: 'Forecast' },
   { href: '/calendar', label: 'Calendar' },
@@ -32,8 +33,8 @@ const appLinks = [
 const appMobileBottom = [
   { href: '/dashboard', label: 'Overview', icon: 'dashboard' },
   { href: '/workspace/documents', label: 'Docs', icon: 'description' },
+  { href: '/workspace/credit', label: 'Credit', icon: 'credit_score' },
   { href: '/transactions', label: 'Ledger', icon: 'receipt_long' },
-  { href: '/forecast', label: 'Forecast', icon: 'trending_up' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
