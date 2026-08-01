@@ -185,29 +185,9 @@ export function useLedgerStore() {
   };
 }
 
+/** @deprecated Marketing/app dual nav — root layout uses GlobalNav only. */
 export function SiteNav() {
-  return (
-    <header className="nav">
-      <a className="brand" href="/">
-        Ledger<span>Lens</span>
-      </a>
-      <nav className="nav-links">
-        <a href="/#products">Products</a>
-        <a href="/workspace">Track</a>
-        <a href="/calendar">Calendar</a>
-        <a href="/workspace/documents">Documents</a>
-        <a href="/workspace/plaid">Banks</a>
-        <a href="/workspace/debt">Debt payoff</a>
-        <a href="/workspace/budget">Budget</a>
-        <a href="/workspace/math">Math lab</a>
-        <a href="/workspace/credit">Credit</a>
-        <a href="/forecast">Forecast</a>
-      </nav>
-      <a className="btn btn-primary" href="/workspace">
-        Open workspace
-      </a>
-    </header>
-  );
+  return null;
 }
 
 export function WorkspaceShell({
@@ -219,9 +199,8 @@ export function WorkspaceShell({
 }) {
   return (
     <div className="shell">
-      <SiteNav />
-      <main className="workspace">
-        <h1 className="workspace-title">{title}</h1>
+      <main className="workspace pb-16 lg:pb-0">
+        {title ? <h1 className="workspace-title">{title}</h1> : null}
         {children}
       </main>
     </div>
