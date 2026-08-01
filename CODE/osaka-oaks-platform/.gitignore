@@ -21,7 +21,14 @@ ssh_keys/
 # API Keys and Secrets
 secrets/
 *secret*
-*token*
+# Block token FILES but allow link-token DIRECTORIES in API routes
+*.token
+.token
+*_token
+token.json
+auth_token
+!**/link-token/
+!**/create-link/
 *.credentials
 
 # Sensitive data directories
