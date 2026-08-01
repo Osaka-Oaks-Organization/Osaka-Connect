@@ -4,6 +4,7 @@ import { plaidErrorPayload, withPlaidRetry } from '@/lib/plaid/errors';
 import { requirePersonId } from '@/lib/plaid/session';
 import {
   accessTokenFromRow,
+  applyPlaidTransactionUpdates,
   getPlaidItemForPerson,
   markPlaidItemError,
   updatePlaidCursor,
@@ -35,9 +36,9 @@ export async function POST(req: Request) {
     const client = getPlaidClient();
     const accessToken = accessTokenFromRow(row);
     let cursor = row.cursor ?? undefined;
-    const added: unknown[] = [];
-    const modified: unknown[] = [];
-    const removed: unknown[] = [];
+    const added = [];
+    const modified = [];
+    const removed = [];
     let hasMore = true;
 
     while (hasMore) {
@@ -54,6 +55,7 @@ export async function POST(req: Request) {
       cursor = res.data.next_cursor;
     }
 
+    await applyPlaidTransactionUpdates(row.id, added, modified, removed);
     await updatePlaidCursor(itemId, cursor ?? null);
 
     return NextResponse.json({

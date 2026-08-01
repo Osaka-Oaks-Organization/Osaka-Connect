@@ -186,6 +186,70 @@ export async function updatePlaidCursor(itemId: string, cursor: string | null) {
   `;
 }
 
+type SyncedTransaction = {
+  transaction_id: string;
+  account_id: string;
+  name: string;
+  merchant_name?: string | null;
+  amount: number;
+  iso_currency_code?: string | null;
+  date: string;
+  authorized_date?: string | null;
+  pending: boolean;
+  personal_finance_category?: unknown;
+};
+
+/** Persist a complete Transactions Sync page before its cursor is committed. */
+export async function applyPlaidTransactionUpdates(
+  plaidItemId: string,
+  added: SyncedTransaction[],
+  modified: SyncedTransaction[],
+  removed: Array<{ transaction_id: string }>,
+): Promise<void> {
+  for (const transaction of [...added, ...modified]) {
+    await sql`
+      INSERT INTO plaid_transactions (
+        plaid_item_id, transaction_id, account_id, name, merchant_name, amount,
+        iso_currency_code, transaction_date, authorized_date, pending,
+        personal_finance_category, raw, updated_at
+      ) VALUES (
+        ${plaidItemId}::uuid,
+        ${transaction.transaction_id},
+        ${transaction.account_id},
+        ${transaction.name},
+        ${transaction.merchant_name ?? null},
+        ${transaction.amount},
+        ${transaction.iso_currency_code ?? null},
+        ${transaction.date}::date,
+        ${transaction.authorized_date ?? null}::date,
+        ${transaction.pending},
+        ${JSON.stringify(transaction.personal_finance_category ?? null)}::jsonb,
+        ${JSON.stringify(transaction)}::jsonb,
+        NOW()
+      )
+      ON CONFLICT (transaction_id) DO UPDATE SET
+        account_id = EXCLUDED.account_id,
+        name = EXCLUDED.name,
+        merchant_name = EXCLUDED.merchant_name,
+        amount = EXCLUDED.amount,
+        iso_currency_code = EXCLUDED.iso_currency_code,
+        transaction_date = EXCLUDED.transaction_date,
+        authorized_date = EXCLUDED.authorized_date,
+        pending = EXCLUDED.pending,
+        personal_finance_category = EXCLUDED.personal_finance_category,
+        raw = EXCLUDED.raw,
+        updated_at = NOW()
+    `;
+  }
+  for (const transaction of removed) {
+    await sql`
+      DELETE FROM plaid_transactions
+      WHERE plaid_item_id = ${plaidItemId}::uuid
+        AND transaction_id = ${transaction.transaction_id}
+    `;
+  }
+}
+
 export async function markPlaidItemError(
   itemId: string,
   status: string,

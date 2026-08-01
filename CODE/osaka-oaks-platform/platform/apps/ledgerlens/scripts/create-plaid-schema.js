@@ -60,7 +60,29 @@ async function main() {
   await sql`CREATE INDEX IF NOT EXISTS plaid_items_status_idx ON plaid_items(person_id, status)`;
   await sql`CREATE INDEX IF NOT EXISTS plaid_accounts_item_idx ON plaid_accounts(plaid_item_id)`;
 
-  console.log('plaid_items + plaid_accounts ready');
+  await sql`
+    CREATE TABLE IF NOT EXISTS plaid_transactions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      plaid_item_id UUID NOT NULL REFERENCES plaid_items(id) ON DELETE CASCADE,
+      transaction_id TEXT NOT NULL UNIQUE,
+      account_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      merchant_name TEXT,
+      amount NUMERIC(18, 2) NOT NULL,
+      iso_currency_code TEXT,
+      transaction_date DATE NOT NULL,
+      authorized_date DATE,
+      pending BOOLEAN NOT NULL DEFAULT FALSE,
+      personal_finance_category JSONB,
+      raw JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS plaid_transactions_item_date_idx ON plaid_transactions(plaid_item_id, transaction_date DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS plaid_transactions_account_idx ON plaid_transactions(account_id)`;
+
+  console.log('plaid_items + plaid_accounts + plaid_transactions ready');
 }
 
 main().catch((err) => {

@@ -3,6 +3,7 @@ import { getPlaidClient } from '@/lib/plaid/client';
 import { withPlaidRetry } from '@/lib/plaid/errors';
 import {
   accessTokenFromRow,
+  applyPlaidTransactionUpdates,
   getPlaidItemByItemId,
   markPlaidItemError,
   updatePlaidCursor,
@@ -93,6 +94,9 @@ export async function POST(req: Request) {
         const client = getPlaidClient();
         const accessToken = accessTokenFromRow(row);
         let cursor = row.cursor ?? undefined;
+        const added = [];
+        const modified = [];
+        const removed = [];
         let hasMore = true;
         while (hasMore) {
           const res = await withPlaidRetry(() =>
@@ -100,7 +104,11 @@ export async function POST(req: Request) {
           );
           hasMore = res.data.has_more;
           cursor = res.data.next_cursor;
+          added.push(...res.data.added);
+          modified.push(...res.data.modified);
+          removed.push(...res.data.removed);
         }
+        await applyPlaidTransactionUpdates(row.id, added, modified, removed);
         await updatePlaidCursor(itemId, cursor ?? null);
       }
     }

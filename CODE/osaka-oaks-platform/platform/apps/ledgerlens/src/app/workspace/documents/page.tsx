@@ -1,12 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import {
   ActivityFeed,
   WorkspaceShell,
   useLedgerStore,
 } from '@/components/ledger-ui';
 import { TagFilterBar } from '@/components/hashtags';
+import { PlaidLinkButton } from '@/components/plaid-link-button';
 import { useDebtStore } from '@/components/debt-store';
 import { draftDebtFromOcr } from '@/domain/debt';
 import {
@@ -30,6 +32,7 @@ import {
 } from '@/domain/pdf-amounts';
 
 type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both';
+type IngestSource = 'pdf' | 'plaid';
 
 type FileStatus = {
   name: string;
@@ -58,6 +61,7 @@ function ensureLabeled(hit: AmountHit): AmountHit {
 }
 
 export default function DocumentsPage() {
+  const { status: authStatus } = useSession();
   const { addLine, activity, clearActivity, log, lines } = useLedgerStore();
   const { upsertDebt } = useDebtStore();
   const [text, setText] = useState('');
@@ -67,6 +71,7 @@ export default function DocumentsPage() {
   const [pipeline, setPipeline] = useState<string[]>([]);
   const [tables, setTables] = useState<Array<{ sourceDoc: string; rows: string[][] }>>([]);
   const [mode, setMode] = useState<Mode>('auto');
+  const [ingestSource, setIngestSource] = useState<IngestSource>('pdf');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fileStatuses, setFileStatuses] = useState<FileStatus[]>([]);
@@ -76,6 +81,7 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const [added, setAdded] = useState<Set<number>>(new Set());
+  const [plaidLinkedMsg, setPlaidLinkedMsg] = useState<string | null>(null);
   const [reviewPage, setReviewPage] = useState(1);
 
   const liveAggregate = useMemo(() => {
@@ -375,19 +381,92 @@ export default function DocumentsPage() {
 
   return (
     <WorkspaceShell title="Documents — multi-PDF OCR & parse">
-      <div className="panel" style={{ marginBottom: '1rem' }}>
-        <p className="muted" style={{ marginBottom: '0.75rem' }}>
-          After OCR, review lines below — edit the <strong>name</strong>, pick Income /
-          Expense / Debt, then Add or Dismiss. Raw statement text stays collapsed so
-          stakeholders are not reading OCR noise. Added rows sync to{' '}
-          <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
-          <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
+      <section className="panel" aria-labelledby="import-source-title" style={{ marginBottom: '1rem' }}>
+        <h2 id="import-source-title" style={{ marginTop: 0 }}>
+          Add financial data
+        </h2>
+        <p className="muted">
+          Choose the source that is easiest for you. Bank connections import structured
+          accounts and transactions; statement uploads use OCR and require review.
         </p>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(16rem, 1fr))',
+            gap: '0.75rem',
+          }}
+        >
+          <a
+            href="#pdf-upload"
+            className="btn btn-ghost"
+            style={{
+              display: 'block',
+              height: 'auto',
+              padding: '1rem',
+              textAlign: 'left',
+              textDecoration: 'none',
+            }}
+          >
+            <strong>Upload PDF statements</strong>
+            <span className="muted" style={{ display: 'block', marginTop: '0.3rem' }}>
+              Best for statements, bills, debt notices, and documents not available from a bank.
+            </span>
+          </a>
+          <a
+            href="/workspace/plaid"
+            className="btn btn-primary"
+            style={{
+              display: 'block',
+              height: 'auto',
+              padding: '1rem',
+              textAlign: 'left',
+              textDecoration: 'none',
+            }}
+          >
+            <strong>Connect or import with Plaid</strong>
+            <span style={{ display: 'block', marginTop: '0.3rem', opacity: 0.82 }}>
+              Securely link a bank, view balances, and sync named transactions without OCR.
+            </span>
+          </a>
+        </div>
+      </section>
+      <div className="panel" style={{ marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem', gap: '1rem' }}>
+          <p className="muted" style={{ margin: 0, flex: 1 }}>
+            After OCR, review lines below — edit the <strong>name</strong>, pick Income /
+            Expense / Debt, then Add or Dismiss. Raw statement text stays collapsed so
+            stakeholders are not reading OCR noise. Added rows sync to{' '}
+            <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
+            <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
+          </p>
+          <a
+            href="/workspace/plaid"
+            className="btn btn-primary"
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+          >
+            🏦 Import from Bank
+          </a>
+        </div>
         <TagFilterBar lines={lines} basePath="/transactions" />
       </div>
       <div className="docs-grid">
-        <div className="panel docs-panel">
-          <h2>Upload PDFs</h2>
+        <div className="panel docs-panel" id="pdf-upload">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+            <h2 style={{ margin: 0 }}>Upload PDFs</h2>
+            <a
+              href="/workspace/plaid"
+              style={{
+                fontSize: '0.875rem',
+                color: 'var(--primary)',
+                textDecoration: 'none',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+              }}
+            >
+              or import from bank →
+            </a>
+          </div>
           <p className="muted">
             Pipeline: <strong>unpdf</strong> → Adobe OCR (scanned) → Adobe Extract
             → aggregate <strong>$xx.yy</strong> amounts and interest <strong>%</strong>.
