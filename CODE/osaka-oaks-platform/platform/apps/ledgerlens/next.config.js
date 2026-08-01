@@ -35,11 +35,14 @@ const nextConfig = {
     '@platform/credit-score',
     '@platform/fcra-rules',
   ],
-  // Trace only from the pnpm monorepo root. Tracing from the outer workspace
-  // caused Vercel to mistake unrelated Python files for app functions.
-  experimental: {
-    outputFileTracingRoot: join(__dirname, '../..'),
-  },
+  ...(!isVercel
+    ? {
+        // Docker standalone output needs workspace packages included.
+        experimental: {
+          outputFileTracingRoot: join(__dirname, '../..'),
+        },
+      }
+    : {}),
 };
 
 export default nextConfig;
