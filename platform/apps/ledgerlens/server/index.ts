@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import type { DashboardData, Transaction } from '../src/types.js';
 import calendarRouter from './routes/calendar.js';
+import plaidRouter from './routes/plaid.js';
 
 const app = express();
 const port = Number(process.env.API_PORT ?? 3002);
@@ -28,5 +29,6 @@ app.get('/api/transactions/:id', (req, res) => {
 });
 
 app.use('/api/calendar', calendarRouter);
+app.use('/api/plaid', plaidRouter);
 
 app.listen(port, () => console.log(`LedgerLens API listening on http://localhost:${port}`));

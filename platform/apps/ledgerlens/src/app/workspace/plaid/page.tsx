@@ -1,7 +1,7 @@
 'use client';
 
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import { PlaidLinkButton } from '@/components/PlaidLinkButton';
 
 export default function PlaidPage() {
   const { data: session, status } = useSession({
@@ -29,9 +29,7 @@ export default function PlaidPage() {
           </p>
         </div>
 
-        <button className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
-          + Connect Bank Account
-        </button>
+        <PlaidLinkButton />
       </div>
 
       {/* Empty State */}
@@ -44,9 +42,7 @@ export default function PlaidPage() {
           Connect your bank accounts to automatically import transactions, track
           balances, and manage payment due dates.
         </p>
-        <button className="px-6 py-3 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
-          Connect Your First Account
-        </button>
+        <PlaidLinkButton />
       </div>
 
       {/* Features */}

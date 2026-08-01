@@ -34,3 +34,6 @@ dist-ssr
 tsconfig.tsbuildinfo
 .vercel
 .env*
+
+# Uploads
+uploads/
