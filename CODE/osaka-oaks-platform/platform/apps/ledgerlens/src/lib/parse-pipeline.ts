@@ -17,6 +17,7 @@ import {
   fieldsFromRates,
   recordsFromFields,
 } from '../domain/financial-classify';
+import { extractPartyLocation, formatPartyLocationLine } from '../domain/party-location';
 import type { AmountHit, RateHit } from '../domain/pdf-amounts';
 
 export type BuildParseBundleInput = {
@@ -36,6 +37,8 @@ export type ParseBundle = {
   meta: DocumentOwnerMeta;
   result: ParserResult;
   descriptors: ReturnType<typeof parseDescriptors>;
+  /** One-line company · location for Review / Overview */
+  locationLabel: string;
   /** Owner-exportable pretty JSON */
   prettyJson: string;
 };
@@ -43,8 +46,9 @@ export type ParseBundle = {
 export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
   const { documentType, confidence } = classifyDocument(input.text, input.filename);
   const institution = inferInstitution(input.text, input.filename);
+  const party = extractPartyLocation(input.text, input.filename, institution);
 
-  const parsersUsed: ParserId[] = ['classifier', 'regex', 'financial'];
+  const parsersUsed: ParserId[] = ['classifier', 'regex', 'financial', 'key_value'];
   if (input.pipeline.some((p) => p.includes('local'))) parsersUsed.unshift('native_pdf');
   if (input.pipeline.some((p) => p.includes('ocr'))) parsersUsed.push('ocr');
   if (input.pipeline.some((p) => p.includes('extract'))) parsersUsed.push('table');
@@ -76,15 +80,23 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
       severity: 'warn',
     });
   }
+  if (!party.company) {
+    warnings.push({
+      code: 'company_missing',
+      message: 'Company / institution not detected — confirm in Review',
+      severity: 'warn',
+    });
+  }
 
   const descriptorLines = extractDescriptorCandidates(input.text);
   const descriptors = parseDescriptors(descriptorLines);
   if (descriptors.records.length) parsersUsed.push('descriptor', 'dictionary');
 
+  const company = party.company ?? institution;
   const result: ParserResult = {
     documentType,
     confidence,
-    institution,
+    institution: company,
     fields,
     records,
     warnings,
@@ -102,7 +114,22 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     pageCount: input.pageCount ?? null,
     documentType,
     documentTypeConfidence: confidence,
-    institution,
+    institution: company,
+    company,
+    companyConfidence: party.companyConfidence,
+    location: {
+      addressRaw: party.addressRaw,
+      city: party.city,
+      state: party.state,
+      postal: party.postal,
+    },
+    merchants: party.merchants.map((m) => ({
+      name: m.name,
+      location: m.location,
+      storeNumber: m.storeNumber,
+      count: m.count,
+      locationIsMerchantHq: m.locationIsMerchantHq,
+    })),
     parsersUsed: [...new Set(parsersUsed)],
     pipeline: input.pipeline,
   };
@@ -128,6 +155,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     meta,
     result,
     descriptors,
+    locationLabel: formatPartyLocationLine(party),
     prettyJson: toPrettyJson(exportPayload),
   };
 }

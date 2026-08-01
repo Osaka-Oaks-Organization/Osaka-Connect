@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useLedgerStore } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
 import { draftDebtFromOcr } from '@/domain/debt';
+import { parseDescriptor } from '@/domain/descriptor-parser';
 import {
   AMOUNT_FREQUENCIES,
   formatFrequency,
@@ -136,6 +137,8 @@ export function DocumentsWorkspace() {
     ocrNote?: string;
     documentType?: string;
     institution?: string | null;
+    company?: string | null;
+    locationLabel?: string | null;
     meta?: WorkspaceDocument['meta'];
     parseResult?: WorkspaceDocument['parseResult'];
     descriptors?: WorkspaceDocument['descriptors'];
@@ -165,12 +168,41 @@ export function DocumentsWorkspace() {
       tables?: string[][];
       documentType?: string;
       institution?: string | null;
+      company?: string | null;
+      locationLabel?: string | null;
+      location?: {
+        addressRaw: string | null;
+        city: string | null;
+        state: string | null;
+        postal: string | null;
+      };
       meta?: WorkspaceDocument['meta'];
       parseResult?: WorkspaceDocument['parseResult'];
       descriptors?: { records?: WorkspaceDocument['descriptors'] };
       prettyJson?: string;
     };
     if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
+    const locationLabel =
+      data.locationLabel ??
+      (data.meta?.location
+        ? [
+            data.meta.location.addressRaw,
+            [data.meta.location.city, data.meta.location.state, data.meta.location.postal]
+              .filter(Boolean)
+              .join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ') || null
+        : data.location
+          ? [
+              data.location.addressRaw,
+              [data.location.city, data.location.state, data.location.postal]
+                .filter(Boolean)
+                .join(', '),
+            ]
+              .filter(Boolean)
+              .join(' · ') || null
+          : null);
     return {
       text: data.text ?? '',
       amounts: (data.amounts ?? []).map(ensureLabeled),
@@ -180,6 +212,8 @@ export function DocumentsWorkspace() {
       ocrNote: data.ocrNote,
       documentType: data.documentType,
       institution: data.institution,
+      company: data.company ?? data.meta?.company ?? data.institution ?? null,
+      locationLabel,
       meta: data.meta,
       parseResult: data.parseResult,
       descriptors: data.descriptors?.records,
@@ -234,9 +268,51 @@ export function DocumentsWorkspace() {
       );
       try {
         const result = await extractOne(file);
+        const company =
+          result.company ?? result.meta?.company ?? result.institution ?? null;
+        const locationLabel =
+          result.locationLabel ??
+          (result.meta?.location
+            ? [
+                result.meta.location.addressRaw,
+                [
+                  result.meta.location.city,
+                  result.meta.location.state,
+                  result.meta.location.postal,
+                ]
+                  .filter(Boolean)
+                  .join(', '),
+              ]
+                .filter(Boolean)
+                .join(' · ') || null
+            : null);
         const amounts = toWorkspaceAmounts(
           tagHitsWithDoc(result.amounts, file.name).map(ensureLabeled),
-        );
+        ).map((amount) => {
+          const descriptor = parseDescriptor(amount.context);
+          const isStatementField =
+            amount.suggestedFlow === 'debt' ||
+            /balance|interest|principal|credit|payment|fee/i.test(
+              amount.label || amount.context,
+            );
+          return {
+            ...amount,
+            descriptor: {
+              ...descriptor,
+              // Keep statement totals under the document company; leave purchase
+              // lines for descriptor merchant resolution.
+              merchantName:
+                descriptor.merchantName ??
+                (isStatementField ? company : descriptor.merchantName),
+              city: descriptor.city ?? result.meta?.location?.city ?? null,
+              state: descriptor.state ?? result.meta?.location?.state ?? null,
+              locationRaw:
+                descriptor.locationRaw ??
+                result.meta?.location?.addressRaw ??
+                null,
+            },
+          };
+        });
         const rates = collapseRateFields(tagHitsWithDoc(result.rates, file.name));
         const need = amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
         setDocs((prev) =>
@@ -259,6 +335,8 @@ export function DocumentsWorkspace() {
                   parseResult: result.parseResult,
                   descriptors: result.descriptors,
                   prettyJson: result.prettyJson,
+                  company,
+                  locationLabel,
                 }
               : d,
           ),
@@ -338,6 +416,14 @@ export function DocumentsWorkspace() {
           rawContext: amount.context.slice(0, 500),
           reviewStatus: amount.reviewStatus,
           retainedByOwner: Boolean(doc.meta?.retained),
+          merchant: amount.descriptor?.merchantName ?? null,
+          merchantKey: amount.descriptor?.merchantKey ?? null,
+          storeNumber: amount.descriptor?.storeNumber ?? null,
+          city: amount.descriptor?.city ?? null,
+          state: amount.descriptor?.state ?? null,
+          locationRaw: amount.descriptor?.locationRaw ?? null,
+          locationIsMerchantHq: amount.descriptor?.locationIsMerchantHq ?? false,
+          merchantResolvedBy: amount.descriptor?.resolvedBy ?? null,
         },
       });
     });
@@ -384,8 +470,23 @@ export function DocumentsWorkspace() {
   }
 
   function exportMetadata(doc: WorkspaceDocument) {
-    if (!canPersist || !doc.prettyJson) return;
-    const blob = new Blob([doc.prettyJson], {
+    if (!canPersist || !doc.meta) return;
+    const json = JSON.stringify(
+      {
+        schema: 'com.osakaoaks.ledgerlens.document-export.v1',
+        meta: doc.meta,
+        result: doc.parseResult ?? null,
+        review: {
+          status: doc.status,
+          amounts: doc.amounts,
+          rates: doc.rates,
+        },
+        descriptors: doc.descriptors ?? [],
+      },
+      null,
+      2,
+    );
+    const blob = new Blob([json], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -780,7 +881,7 @@ export function DocumentsWorkspace() {
               <button
                 type="button"
                 className="btn btn-ghost"
-                disabled={!canPersist || !selected.prettyJson}
+                disabled={!canPersist || !selected.meta}
                 onClick={() => exportMetadata(selected)}
               >
                 Export metadata JSON
@@ -818,6 +919,83 @@ export function DocumentsWorkspace() {
   );
 }
 
+function PartyLocationPanel({ doc }: { doc: WorkspaceDocument }) {
+  const company =
+    doc.company ??
+    doc.meta?.company ??
+    doc.meta?.institution ??
+    inferInstitution(doc.text);
+  const location =
+    doc.locationLabel ??
+    (doc.meta?.location
+      ? [
+          doc.meta.location.addressRaw,
+          [doc.meta.location.city, doc.meta.location.state, doc.meta.location.postal]
+            .filter(Boolean)
+            .join(', '),
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
+      : null);
+  const merchants = doc.meta?.merchants ?? [];
+
+  return (
+    <div
+      className="panel"
+      style={{ marginBottom: '0.85rem', padding: '0.85rem 1rem' }}
+    >
+      <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
+        Company &amp; location
+      </h3>
+      <dl
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.5rem 1rem',
+          margin: 0,
+        }}
+      >
+        <div>
+          <dt className="muted">Company / merchant</dt>
+          <dd style={{ margin: 0, fontWeight: 600 }}>
+            {company ?? 'Needs identification'}
+          </dd>
+        </div>
+        <div>
+          <dt className="muted">Location</dt>
+          <dd style={{ margin: 0, fontWeight: 600 }}>
+            {location ?? 'Needs identification'}
+          </dd>
+        </div>
+      </dl>
+      {merchants.length > 0 ? (
+        <div style={{ marginTop: '0.65rem' }}>
+          <p className="muted" style={{ margin: '0 0 0.35rem' }}>
+            Merchants in this document
+          </p>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+            {merchants.slice(0, 8).map((m) => (
+              <li key={`${m.name}-${m.location ?? ''}-${m.count}`}>
+                <strong>{m.name}</strong>
+                {m.location ? (
+                  <span className="muted"> · {m.location}</span>
+                ) : null}
+                {m.count > 1 ? (
+                  <span className="muted"> · ×{m.count}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="muted" style={{ margin: '0.5rem 0 0' }}>
+          Expand a row below to confirm per-line merchant and city/state.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OverviewTab({
   doc,
   onCreateDebt,
@@ -827,7 +1005,23 @@ function OverviewTab({
   onCreateDebt: () => void;
   canPersist: boolean;
 }) {
-  const institution = doc.meta?.institution ?? inferInstitution(doc.text);
+  const company =
+    doc.company ??
+    doc.meta?.company ??
+    doc.meta?.institution ??
+    inferInstitution(doc.text);
+  const location =
+    doc.locationLabel ??
+    (doc.meta?.location
+      ? [
+          doc.meta.location.addressRaw,
+          [doc.meta.location.city, doc.meta.location.state, doc.meta.location.postal]
+            .filter(Boolean)
+            .join(', '),
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
+      : null);
   const balance =
     doc.amounts.find((a) => a.suggestedFlow === 'debt') ??
     [...doc.amounts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
@@ -846,8 +1040,12 @@ function OverviewTab({
         }}
       >
         <div>
-          <dt className="muted">Institution</dt>
-          <dd style={{ margin: 0 }}>{institution ?? '—'}</dd>
+          <dt className="muted">Company / merchant</dt>
+          <dd style={{ margin: 0 }}>{company ?? '—'}</dd>
+        </div>
+        <div>
+          <dt className="muted">Location</dt>
+          <dd style={{ margin: 0 }}>{location ?? '—'}</dd>
         </div>
         <div>
           <dt className="muted">Document type</dt>
@@ -1004,6 +1202,8 @@ function ReviewTab({
         ))}
       </div>
 
+      <PartyLocationPanel doc={doc} />
+
       {selectedIds.size > 0 ? (
         <div
           className="panel"
@@ -1155,13 +1355,26 @@ function ReviewTab({
                 }}
               >
                 <strong style={{ display: 'block' }}>
-                  {amount.label || 'Amount'}
+                  {amount.descriptor?.merchantName || amount.label || 'Merchant needs review'}
                 </strong>
                 <span>
+                  {amount.descriptor?.merchantName && amount.label
+                    ? `${amount.label} · `
+                    : ''}
                   {formatUsd(Math.abs(amount.amount))}
                   {amount.suggestedFlow ? ` · ${amount.suggestedFlow}` : ' · untyped'}
                   {' · '}
                   {Math.round(amount.confidence * 100)}%
+                </span>
+                <span className="muted" style={{ display: 'block', fontSize: '0.82rem' }}>
+                  {[amount.descriptor?.storeNumber
+                    ? `Store #${amount.descriptor.storeNumber}`
+                    : null,
+                  amount.descriptor?.city,
+                  amount.descriptor?.state]
+                    .filter(Boolean)
+                    .join(' · ') || 'Location needs review'}
+                  {amount.descriptor?.locationIsMerchantHq ? ' · merchant HQ / remote' : ''}
                 </span>
               </button>
             </div>
@@ -1231,6 +1444,99 @@ function ReviewTab({
                       style={{ width: '100%' }}
                     />
                   </label>
+                  <label style={{ flex: 1, minWidth: '12rem' }}>
+                    Company / merchant{' '}
+                    <input
+                      value={amount.descriptor?.merchantName ?? ''}
+                      placeholder="e.g. H-E-B, Apple, Navy Federal"
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            merchantName: e.target.value || null,
+                            resolvedBy: 'user',
+                            confidence: 1,
+                            needsReview: false,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '100%' }}
+                    />
+                  </label>
+                  <label>
+                    Store # {' '}
+                    <input
+                      value={amount.descriptor?.storeNumber ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            storeNumber: e.target.value || null,
+                            resolvedBy: 'user',
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '7rem' }}
+                    />
+                  </label>
+                  <label>
+                    City{' '}
+                    <input
+                      value={amount.descriptor?.city ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            city: e.target.value || null,
+                            resolvedBy: 'user',
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    State{' '}
+                    <input
+                      value={amount.descriptor?.state ?? ''}
+                      maxLength={2}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            state: e.target.value.toUpperCase() || null,
+                            resolvedBy: 'user',
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '4rem' }}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={amount.descriptor?.locationIsMerchantHq ?? false}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            locationIsMerchantHq: e.target.checked,
+                            resolvedBy: 'user',
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                    />{' '}
+                    Remote / merchant HQ
+                  </label>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <button
@@ -1273,6 +1579,8 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
             <thead>
               <tr>
                 <th>Description</th>
+                <th>Merchant</th>
+                <th>Location</th>
                 <th>Type</th>
                 <th>Amount</th>
                 <th>Frequency</th>
@@ -1283,6 +1591,10 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
               {rows.map((a) => (
                 <tr key={a.id}>
                   <td>{a.label}</td>
+                  <td>{a.descriptor?.merchantName ?? '—'}</td>
+                  <td>
+                    {[a.descriptor?.city, a.descriptor?.state].filter(Boolean).join(', ') || '—'}
+                  </td>
                   <td style={{ textTransform: 'capitalize' }}>
                     {a.suggestedFlow ?? '—'}
                   </td>
@@ -1336,7 +1648,31 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
       ? `Pipeline: ${doc.pipeline.join(' → ')}`
       : 'Native text extraction attempted',
     doc.classifiedAs ? `Classified as ${doc.classifiedAs}` : null,
-    doc.meta?.institution ? `Institution ${doc.meta.institution}` : null,
+    doc.company || doc.meta?.company
+      ? `Company ${doc.company ?? doc.meta?.company}`
+      : doc.meta?.institution
+        ? `Institution ${doc.meta.institution}`
+        : null,
+    doc.locationLabel || doc.meta?.location?.addressRaw || doc.meta?.location?.city
+      ? `Location ${
+          doc.locationLabel ??
+          [
+            doc.meta?.location?.addressRaw,
+            [
+              doc.meta?.location?.city,
+              doc.meta?.location?.state,
+              doc.meta?.location?.postal,
+            ]
+              .filter(Boolean)
+              .join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        }`
+      : null,
+    doc.meta?.merchants?.length
+      ? `${doc.meta.merchants.length} merchant(s) from descriptors`
+      : null,
     doc.meta?.parsersUsed?.length
       ? `Parsers: ${doc.meta.parsersUsed.join(', ')}`
       : null,

@@ -25,6 +25,8 @@ export type QueueFilter = 'queue' | 'review' | 'completed';
 export type WorkspaceAmount = AmountHit & {
   id: string;
   reviewStatus: ReviewStatus;
+  /** Merchant/company and location parsed from the source transaction descriptor. */
+  descriptor?: DescriptorRecord;
   /** Prevent a confirmed extraction from being posted to the ledger twice. */
   posted?: boolean;
 };
@@ -56,6 +58,10 @@ export type WorkspaceDocument = {
   descriptors?: DescriptorRecord[];
   /** Pretty JSON export for Processing tab. */
   prettyJson?: string;
+  /** Company / institution on the statement */
+  company?: string | null;
+  /** Mailing / service location line */
+  locationLabel?: string | null;
 };
 
 export function uid(): string {

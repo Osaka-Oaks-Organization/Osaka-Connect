@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
+import { DocumentInstitutionCard } from '@/components/DocumentInstitutionCard';
 import { useRouter } from 'next/navigation';
 
 interface Document {

@@ -1,5 +1,6 @@
 import { BaseParser, DocumentType, FinancialDocument, ParserResult, ParserType } from './base-parser';
 import { readFile } from 'fs/promises';
+import { extractFullInstitutionInfo } from './institution-extractor';
 
 /**
  * Document Classification Parser
@@ -37,6 +38,9 @@ export class DocumentClassifier extends BaseParser {
       
       const classification = this.classify(filename, lowerPreview);
       
+      // Extract institution and location information
+      const institutionInfo = extractFullInstitutionInfo(preview);
+      
       return {
         documentType: classification.type,
         confidence: classification.confidence,
@@ -52,7 +56,11 @@ export class DocumentClassifier extends BaseParser {
         metadata: {
           parserType: this.type,
           processingTime: Date.now() - startTime,
-          institution: classification.institution,
+          institution: institutionInfo?.name || classification.institution,
+          institutionNormalized: institutionInfo?.normalizedName,
+          location: institutionInfo?.location,
+          contact: institutionInfo?.contact,
+          identifiers: institutionInfo?.identifiers,
           classificationMethod: classification.method,
         },
       };

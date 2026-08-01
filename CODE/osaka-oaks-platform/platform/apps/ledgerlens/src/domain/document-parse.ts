@@ -68,6 +68,24 @@ export type DocumentOwnerMeta = {
   documentType: DocumentType;
   documentTypeConfidence: number;
   institution: string | null;
+  /** Company / merchant issuer on the document */
+  company: string | null;
+  companyConfidence: number;
+  /** Mailing or service location */
+  location: {
+    addressRaw: string | null;
+    city: string | null;
+    state: string | null;
+    postal: string | null;
+  };
+  /** Merchants found in transaction descriptors */
+  merchants: Array<{
+    name: string;
+    location: string | null;
+    storeNumber: string | null;
+    count: number;
+    locationIsMerchantHq: boolean;
+  }>;
   parsersUsed: ParserId[];
   pipeline: string[];
 };

@@ -37,8 +37,34 @@ describe('buildParseBundle', () => {
     expect(bundle.meta.personId).toBe('person-owner-1');
     expect(bundle.meta.retained).toBe(true);
     expect(bundle.meta.documentType).toBe('loan_statement');
+    expect(bundle.meta.company).toBe('Navy Federal Credit Union');
+    expect(bundle.locationLabel).toContain('Navy Federal');
     expect(bundle.result.records.some((record) => record.recordType === 'debt_balance')).toBe(true);
     expect(JSON.parse(bundle.prettyJson).meta.personId).toBe('person-owner-1');
     expect(bundle.prettyJson).toContain('\n  "meta"');
+  });
+
+  it('extracts mailing city/state/ZIP into meta.location', () => {
+    const bundle = buildParseBundle({
+      personId: 'person-owner-1',
+      filename: '2026 06 13 STMSSCM.pdf',
+      byteLength: 800,
+      text: [
+        'Navy Federal Credit Union',
+        'P.O. BOX 3000',
+        'MERRIFIELD VA 22119-3000',
+        'Share Statement',
+        'Principal Balance $1,747.85',
+      ].join('\n'),
+      amounts: [],
+      rates: [],
+      pipeline: ['local:unpdf'],
+    });
+
+    expect(bundle.meta.company).toBe('Navy Federal Credit Union');
+    expect(bundle.meta.location.city?.toUpperCase()).toBe('MERRIFIELD');
+    expect(bundle.meta.location.state).toBe('VA');
+    expect(bundle.meta.location.postal).toMatch(/^22119/);
+    expect(bundle.locationLabel).toMatch(/Navy Federal/i);
   });
 });
