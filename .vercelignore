@@ -1,0 +1,5 @@
+.DS_Store
+.neon
+CODE/osaka-oaks-platform/pyproject.toml
+CODE/osaka-oaks-platform/uv.lock
+CODE/osaka-oaks-platform/platform/apps/ledgerlens/scripts/check-constraints.js
