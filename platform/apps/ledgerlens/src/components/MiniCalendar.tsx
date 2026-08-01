@@ -1,5 +1,9 @@
+'use client';
+
 import { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths } from 'date-fns';
+import { apiClient } from '@/lib/api-client';
 
 interface CalendarItem {
   id: string;
@@ -17,30 +21,32 @@ export function MiniCalendar() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   useEffect(() => {
-    fetchItems();
-  }, [currentMonth]);
+    if (status !== 'loading') {
+      fetchItems();
+    }
+  }, [currentMonth, session, status]);
 
   async function fetchItems() {
+    if (!session?.user?.personId) {
+      setError('Please sign in to view calendar');
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
+      setError(null);
       const start = startOfMonth(currentMonth).toISOString();
       const end = endOfMonth(currentMonth).toISOString();
       
-      const response = await fetch(
-        `http://localhost:3002/api/calendar/items?start=${start}&end=${end}`,
-        {
-          headers: {
-            'x-user-id': 'demo-user',
-          },
-        }
+      const data = await apiClient.get<{ items: CalendarItem[] }>(
+        `/calendar/items?start=${start}&end=${end}`
       );
       
-      if (response.ok) {
-        const data = await response.json();
-        setItems(data.items || []);
-      }
-    } catch (error) {
-      console.error('Failed to fetch calendar items:', error);
+      setItems(data.items || []);
+    } catch (err) {
+      console.error('Failed to fetch calendar items:', err);
+      setError('Failed to load calendar');
     } finally {
       setLoading(false);
     }
