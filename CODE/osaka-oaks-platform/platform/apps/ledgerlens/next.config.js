@@ -6,6 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const isFirebase = process.env.DEPLOY_TARGET === 'firebase';
+const isVercel = process.env.VERCEL === '1';
 
 const nextConfig = {
   ...(isFirebase
@@ -14,10 +15,12 @@ const nextConfig = {
         images: { unoptimized: true },
         trailingSlash: true,
       }
-    : {
+    : !isVercel
+      ? {
         // Standalone output for Docker / self-hosting
         output: 'standalone',
-      }),
+        }
+      : {}),
   eslint: {
     ignoreDuringBuilds: true,
   },
