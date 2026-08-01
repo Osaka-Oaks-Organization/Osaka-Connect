@@ -25,11 +25,9 @@ function uid() {
 }
 
 function saveLocal(items: CalendarItem[], allowed: boolean) {
-  if (!allowed) {
-    localStorage.removeItem(STORAGE_KEY);
-    return;
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  void items;
+  void allowed;
+  localStorage.removeItem(STORAGE_KEY);
   window.dispatchEvent(new Event(EVENT));
 }
 

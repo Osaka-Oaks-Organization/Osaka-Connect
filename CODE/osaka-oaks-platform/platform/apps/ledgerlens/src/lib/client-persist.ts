@@ -25,6 +25,11 @@ export function clearClientPersistedData(): void {
       localStorage.removeItem(key);
     }
   }
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('ledgerlens.') || key.startsWith('ledgerlens:')) {
+      sessionStorage.removeItem(key);
+    }
+  }
   window.dispatchEvent(new Event(LEDGER_EVENT));
   window.dispatchEvent(new Event(CALENDAR_EVENT));
 }
