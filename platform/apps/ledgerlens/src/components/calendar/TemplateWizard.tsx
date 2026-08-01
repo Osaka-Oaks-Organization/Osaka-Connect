@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { format, addDays } from 'date-fns';
 import type { CalendarTemplate, CalendarTemplateItem } from '@/types/calendar';
+import { apiClient } from '@/lib/api-client';
 
 interface Props {
   onClose: () => void;
@@ -31,12 +33,11 @@ export function TemplateWizard({ onClose, onApply }: Props) {
   async function fetchTemplates() {
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:3002/api/calendar/templates');
-
-      if (response.ok) {
-        const data = await response.json();
-        setTemplates(data.templates || []);
-      }
+      const data = await apiClient.get<{ templates: CalendarTemplate[] }>(
+        '/calendar/templates',
+        { requireAuth: false } // Templates are public
+      );
+      setTemplates(data.templates || []);
     } catch (err) {
       console.error('Failed to fetch templates:', err);
     } finally {
@@ -57,27 +58,16 @@ export function TemplateWizard({ onClose, onApply }: Props) {
       setApplying(true);
       setError(null);
 
-      const response = await fetch(
-        `http://localhost:3002/api/calendar/templates/${selectedTemplate}/apply`,
+      await apiClient.post(
+        `/calendar/templates/${selectedTemplate}/apply`,
         {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': 'demo-user', // TODO: Replace with actual user ID
+          startDate,
+          options: {
+            includeReminders: true,
+            skipWeekends: false,
           },
-          body: JSON.stringify({
-            startDate,
-            options: {
-              includeReminders: true,
-              skipWeekends: false,
-            },
-          }),
         }
       );
-
-      if (!response.ok) {
-        throw new Error('Failed to apply template');
-      }
 
       onApply();
     } catch (err) {

@@ -1,64 +1,64 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { format, isAfter, isBefore, startOfToday } from 'date-fns';
 import type { CalendarItem } from '@/types/calendar';
+import { apiClient } from '@/lib/api-client';
 
 interface Props {
   onItemClick: (item: CalendarItem) => void;
 }
 
 export function TaskList({ onItemClick }: Props) {
+  const { data: session, status } = useSession();
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'overdue' | 'today' | 'upcoming'>('all');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchItems();
-  }, []);
+    if (status !== 'loading') {
+      fetchItems();
+    }
+  }, [session, status]);
 
   async function fetchItems() {
+    if (!session?.user?.personId) {
+      setError('Please sign in to view your tasks');
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:3002/api/calendar/items', {
-        headers: {
-          'x-user-id': 'demo-user', // TODO: Replace with actual user ID
-        },
-      });
+      setError(null);
 
-      if (response.ok) {
-        const data = await response.json();
-        // Filter for tasks and deadlines only
-        const taskItems = (data.items || []).filter(
-          (item: CalendarItem) =>
-            item.type === 'task' || item.type === 'deadline' || item.type === 'due_date'
-        );
-        setItems(taskItems);
-      }
-    } catch (error) {
-      console.error('Failed to fetch tasks:', error);
+      const data = await apiClient.get<{ items: CalendarItem[] }>('/calendar/items');
+
+      // Filter for tasks and deadlines only
+      const taskItems = (data.items || []).filter(
+        (item: CalendarItem) =>
+          item.type === 'task' || item.type === 'deadline' || item.type === 'due_date'
+      );
+      setItems(taskItems);
+    } catch (err) {
+      console.error('Failed to fetch tasks:', err);
+      setError('Failed to load tasks');
     } finally {
       setLoading(false);
     }
   }
 
   async function handleComplete(item: CalendarItem) {
-    try {
-      const response = await fetch(
-        `http://localhost:3002/api/calendar/items/${item.id}/complete`,
-        {
-          method: 'POST',
-          headers: {
-            'x-user-id': 'demo-user',
-          },
-        }
-      );
+    if (!session?.user?.personId) return;
 
-      if (response.ok) {
-        fetchItems(); // Refresh list
-      }
-    } catch (error) {
-      console.error('Failed to complete task:', error);
+    try {
+      await apiClient.post(`/calendar/items/${item.id}/complete`);
+      fetchItems(); // Refresh list
+    } catch (err) {
+      console.error('Failed to complete task:', err);
+      setError('Failed to complete task');
     }
   }
 

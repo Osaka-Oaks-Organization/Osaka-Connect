@@ -62,7 +62,8 @@ function ensureLabeled(hit: AmountHit): AmountHit {
 
 export default function DocumentsPage() {
   const { status: authStatus } = useSession();
-  const { addLine, activity, clearActivity, log, lines } = useLedgerStore();
+  const { addLine, activity, clearActivity, log, lines, canPersist } =
+    useLedgerStore();
   const { upsertDebt } = useDebtStore();
   const [text, setText] = useState('');
   const [amounts, setAmounts] = useState<AmountHit[]>([]);
@@ -381,6 +382,12 @@ export default function DocumentsPage() {
 
   return (
     <WorkspaceShell title="Documents — multi-PDF OCR & parse">
+      {!canPersist ? (
+        <p className="panel muted" role="status" style={{ marginBottom: '1rem' }}>
+          <a href="/login">Sign in</a> to save lines, debts, or documents. Guests see
+          empty totals — nothing is cached in this browser.
+        </p>
+      ) : null}
       <section className="panel" aria-labelledby="import-source-title" style={{ marginBottom: '1rem' }}>
         <h2 id="import-source-title" style={{ marginTop: 0 }}>
           Add financial data

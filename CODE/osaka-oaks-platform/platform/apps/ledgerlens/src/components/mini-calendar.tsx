@@ -15,6 +15,7 @@ import {
   type CalendarItemType,
 } from '@/domain/calendar';
 import { colorForTag, formatHashtag, slugifyTag } from '@/domain/tags';
+import { isAuthenticatedStatus } from '@/lib/client-persist';
 
 const STORAGE_KEY = 'ledgerlens.calendar.v1';
 const EVENT = 'ledgerlens:calendar-changed';
@@ -23,7 +24,11 @@ function uid() {
   return crypto.randomUUID();
 }
 
-function saveLocal(items: CalendarItem[]) {
+function saveLocal(items: CalendarItem[], allowed: boolean) {
+  if (!allowed) {
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   window.dispatchEvent(new Event(EVENT));
 }
@@ -46,30 +51,32 @@ function typeColor(type: CalendarItemType): string {
 export function useCalendarStore() {
   const { data: session, status } = useSession();
   const personId = session?.user?.personId ?? session?.user?.id ?? null;
+  const canPersist = isAuthenticatedStatus(status) && Boolean(personId);
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (status === 'authenticated' && personId) {
+    if (status === 'loading') return;
+    if (canPersist) {
       try {
         const res = await fetch('/api/calendar/items', { cache: 'no-store' });
         if (res.ok) {
           const data = (await res.json()) as { items?: CalendarItem[] };
           const remote = data.items ?? [];
           setItems(remote);
-          saveLocal(remote);
+          saveLocal(remote, true);
           setHydrated(true);
           return;
         }
       } catch {
-        // fall through to local
+        // keep empty — do not restore anonymous browser drafts
       }
     }
-    // Calendar data is account-owned; never display anonymous or another user's
-    // browser-local drafts when there is no authenticated profile.
+    // Calendar data is account-owned; never display anonymous local drafts.
+    localStorage.removeItem(STORAGE_KEY);
     setItems([]);
     setHydrated(true);
-  }, [personId, status]);
+  }, [canPersist, status]);
 
   useEffect(() => {
     void refresh();
@@ -84,6 +91,7 @@ export function useCalendarStore() {
 
   const upsert = useCallback(
     async (partial: Omit<CalendarItem, 'id'> & { id?: string }) => {
+      if (!canPersist) return null;
       const isUpdate = Boolean(partial.id);
       const item: CalendarItem = {
         ...partial,
@@ -98,42 +106,39 @@ export function useCalendarStore() {
 
       setItems((prev) => {
         const next = [item, ...prev.filter((i) => i.id !== item.id)];
-        saveLocal(next);
+        saveLocal(next, true);
         return next;
       });
 
-      if (status === 'authenticated' && personId) {
-        try {
-          await fetch('/api/calendar/items', {
-            method: isUpdate ? 'PATCH' : 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(item),
-          });
-        } catch (err) {
-          console.error('[calendar] persist failed', err);
-        }
+      try {
+        await fetch('/api/calendar/items', {
+          method: isUpdate ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+      } catch (err) {
+        console.error('[calendar] persist failed', err);
       }
       return item;
     },
-    [personId, status],
+    [personId, canPersist],
   );
 
   const remove = useCallback(
     async (id: string) => {
+      if (!canPersist) return;
       setItems((prev) => {
         const next = prev.filter((i) => i.id !== id);
-        saveLocal(next);
+        saveLocal(next, true);
         return next;
       });
-      if (status === 'authenticated' && personId) {
-        try {
-          await fetch(`/api/calendar/items/${id}`, { method: 'DELETE' });
-        } catch (err) {
-          console.error('[calendar] delete failed', err);
-        }
+      try {
+        await fetch(`/api/calendar/items/${id}`, { method: 'DELETE' });
+      } catch (err) {
+        console.error('[calendar] delete failed', err);
       }
     },
-    [personId, status],
+    [canPersist],
   );
 
   const complete = useCallback(

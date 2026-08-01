@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { format } from 'date-fns';
 import type { CalendarItem, CalendarItemType } from '@/types/calendar';
+import { apiClient } from '@/lib/api-client';
 
 interface Props {
   item: CalendarItem | null;
@@ -62,23 +64,10 @@ export function CalendarItemDialog({ item, onClose, onSave }: Props) {
         direction: formData.direction || undefined,
       };
 
-      const url = item
-        ? `http://localhost:3002/api/calendar/items/${item.id}`
-        : 'http://localhost:3002/api/calendar/items';
-
-      const method = item ? 'PATCH' : 'POST';
-
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': 'demo-user', // TODO: Replace with actual user ID
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to save item');
+      if (item) {
+        await apiClient.patch(`/calendar/items/${item.id}`, payload);
+      } else {
+        await apiClient.post('/calendar/items', payload);
       }
 
       onSave();
@@ -94,20 +83,7 @@ export function CalendarItemDialog({ item, onClose, onSave }: Props) {
 
     try {
       setSaving(true);
-      const response = await fetch(
-        `http://localhost:3002/api/calendar/items/${item.id}`,
-        {
-          method: 'DELETE',
-          headers: {
-            'x-user-id': 'demo-user',
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to delete item');
-      }
-
+      await apiClient.delete(`/calendar/items/${item.id}`);
       onSave();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');

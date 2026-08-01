@@ -5,7 +5,13 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import type { Session } from 'next-auth';
 import { signOut, useSession } from 'next-auth/react';
+import { clearClientPersistedData } from '@/lib/client-persist';
 import { ThemeToggle } from './theme-toggle';
+
+function handleSignOut() {
+  clearClientPersistedData();
+  void signOut({ callbackUrl: '/' });
+}
 
 const marketingLinks = [
   { href: '/', label: 'Home' },
@@ -120,7 +126,7 @@ export function GlobalNav({ initialSession }: { initialSession?: Session | null 
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => signOut({ callbackUrl: '/' })}
+                    onClick={handleSignOut}
                     className="block w-full px-4 py-2 text-left text-sm hover:bg-accent"
                   >
                     Sign out
@@ -166,7 +172,7 @@ export function GlobalNav({ initialSession }: { initialSession?: Session | null 
           {user ? (
             <button
               type="button"
-              onClick={() => signOut({ callbackUrl: '/' })}
+              onClick={handleSignOut}
               className="mt-2 block w-full rounded-md bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground"
             >
               Sign out

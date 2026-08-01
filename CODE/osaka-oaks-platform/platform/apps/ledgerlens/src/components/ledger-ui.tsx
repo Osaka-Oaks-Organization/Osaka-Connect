@@ -27,6 +27,8 @@ import {
 } from '@/domain/finance';
 import { buildRouteTags } from '@/domain/tags';
 import { LineHashtags } from '@/components/hashtags';
+import { isAuthenticatedStatus } from '@/lib/client-persist';
+import { useSession } from 'next-auth/react';
 
 const LINES_KEY = 'ledgerlens.lines.v1';
 const ACTIVITY_KEY = 'ledgerlens.activity.v1';
@@ -52,13 +54,22 @@ function broadcastLedgerChange() {
 }
 
 export function useLedgerStore() {
+  const { status } = useSession();
+  const canPersist = isAuthenticatedStatus(status);
   const [lines, setLines] = useState<FinanceLine[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const skipBroadcast = useRef(true);
 
   useEffect(() => {
+    if (status === 'loading') return;
+
     const refresh = () => {
+      if (!isAuthenticatedStatus(status)) {
+        setLines([]);
+        setActivity([]);
+        return;
+      }
       const nextLines = loadJson<FinanceLine[]>(LINES_KEY, []);
       const nextActivity = loadJson<ActivityEvent[]>(ACTIVITY_KEY, []);
       setLines((prev) =>
@@ -68,6 +79,17 @@ export function useLedgerStore() {
         JSON.stringify(prev) === JSON.stringify(nextActivity) ? prev : nextActivity,
       );
     };
+
+    if (!canPersist) {
+      localStorage.removeItem(LINES_KEY);
+      localStorage.removeItem(ACTIVITY_KEY);
+      setLines([]);
+      setActivity([]);
+      skipBroadcast.current = true;
+      setHydrated(true);
+      return;
+    }
+
     refresh();
     setHydrated(true);
     window.addEventListener('storage', refresh);
@@ -76,32 +98,37 @@ export function useLedgerStore() {
       window.removeEventListener('storage', refresh);
       window.removeEventListener(LEDGER_EVENT, refresh);
     };
-  }, []);
+  }, [status, canPersist]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !canPersist) return;
     localStorage.setItem(LINES_KEY, JSON.stringify(lines));
     if (skipBroadcast.current) {
       skipBroadcast.current = false;
       return;
     }
     broadcastLedgerChange();
-  }, [lines, hydrated]);
+  }, [lines, hydrated, canPersist]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !canPersist) return;
     localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activity.slice(0, 200)));
-  }, [activity, hydrated]);
+  }, [activity, hydrated, canPersist]);
 
-  const log = useCallback((kind: string, summary: string) => {
-    setActivity((a) => [
-      { id: uid(), at: new Date().toISOString(), kind, summary },
-      ...a,
-    ]);
-  }, []);
+  const log = useCallback(
+    (kind: string, summary: string) => {
+      if (!canPersist) return;
+      setActivity((a) => [
+        { id: uid(), at: new Date().toISOString(), kind, summary },
+        ...a,
+      ]);
+    },
+    [canPersist],
+  );
 
   const addLine = useCallback(
     (partial: Omit<FinanceLine, 'id'>) => {
+      if (!canPersist) return null;
       const tags = buildRouteTags({
         flow: partial.flow,
         category: partial.category,
@@ -122,27 +149,40 @@ export function useLedgerStore() {
       );
       return line;
     },
-    [log],
+    [log, canPersist],
   );
 
   const removeLine = useCallback(
     (id: string) => {
+      if (!canPersist) return;
       setLines((prev) => prev.filter((l) => l.id !== id));
       log('delete', `Removed ${id.slice(0, 8)}`);
     },
-    [log],
+    [log, canPersist],
   );
 
   const clearAll = useCallback(() => {
+    if (!canPersist) return;
     setLines([]);
     log('clear', 'Cleared all lines');
-  }, [log]);
+  }, [log, canPersist]);
 
   const clearActivity = useCallback(() => {
+    if (!canPersist) return;
     setActivity([]);
-  }, []);
+  }, [canPersist]);
 
-  return { lines, activity, hydrated, addLine, removeLine, clearAll, clearActivity, log };
+  return {
+    lines,
+    activity,
+    hydrated,
+    canPersist,
+    addLine,
+    removeLine,
+    clearAll,
+    clearActivity,
+    log,
+  };
 }
 
 export function SiteNav() {
