@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import type { DashboardData, Transaction } from '../src/types.js';
+import calendarRouter from './routes/calendar.js';
 
 const app = express();
 const port = Number(process.env.API_PORT ?? 3002);
@@ -25,5 +26,7 @@ app.get('/api/transactions/:id', (req, res) => {
   if (!transaction) return res.status(404).json({ message: 'Transaction not found' });
   return res.json(transaction);
 });
+
+app.use('/api/calendar', calendarRouter);
 
 app.listen(port, () => console.log(`LedgerLens API listening on http://localhost:${port}`));

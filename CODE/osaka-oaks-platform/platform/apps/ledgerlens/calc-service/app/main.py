@@ -11,8 +11,9 @@ from .calculations import (
     forecast_net,
     summary,
 )
+from .statements import classify_page, triage_text
 
-app = FastAPI(title="LedgerLens Calc Service", version="1.0.0")
+app = FastAPI(title="LedgerLens Calc Service", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -71,3 +72,24 @@ def post_amortize(body: AmortizeRequest) -> dict[str, Any]:
         body.payment,
         body.maxPeriods,
     )
+
+
+class ClassifyRequest(BaseModel):
+    text: str = ""
+    pages: list[str] = Field(default_factory=list)
+
+
+@app.post("/v1/statements/classify")
+def post_classify(body: ClassifyRequest) -> dict[str, Any]:
+    """Stage-1 fingerprint classify for statement pages (no PDF bytes yet)."""
+    pages = body.pages or ([body.text] if body.text else [])
+    results = []
+    for i, page_text in enumerate(pages):
+        info = triage_text(page_text)
+        results.append({"page": i, **info})
+    kinds = [r["kind"] for r in results if r.get("kind")]
+    return {
+        "pages": results,
+        "primaryKind": kinds[0] if kinds else None,
+        "tags": list({f"#{k}" for k in kinds if isinstance(k, str)}),
+    }

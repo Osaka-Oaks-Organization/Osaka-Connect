@@ -24,6 +24,11 @@ export const AMOUNT_FREQUENCIES: AmountFrequency[] = [
 export type AmountHit = {
   amount: number;
   context: string;
+  /**
+   * Human-readable payee / line name for stakeholder review.
+   * Prefer this over raw OCR context when displaying or saving.
+   */
+  label: string;
   /** Keyword-based suggestion for ledger flow */
   suggestedFlow: MoneyFlow | null;
   confidence: number;
@@ -31,6 +36,11 @@ export type AmountHit = {
   frequency: AmountFrequency;
   /** Source PDF name when batching uploads */
   sourceDoc?: string;
+  /**
+   * Likely statement noise (page headers, account numbers, repeated totals)
+   * — hide from default review, still available under "Show all".
+   */
+  noise?: boolean;
 };
 
 export type RateHit = {
@@ -92,6 +102,67 @@ function shouldSkipRaw(raw: string, context: string): boolean {
     return true;
   }
   return false;
+}
+
+const STATEMENT_FIELD_RE =
+  /\b((?:new|previous|current|outstanding|statement|ending|beginning|principal|loan|credit)\s+balance|balance\s+(?:due|owed|forward)|(?:minimum|min\.?|monthly|scheduled|total)\s+payment(?:\s+due)?|payment\s+due(?:\s+date)?|amount\s+due|past\s+due|interest\s+(?:charged|paid|this\s+period)|finance\s+charge|purchases?(?:\s+this\s+period)?|credits?(?:\s+this\s+period)?|payments?\s+(?:received|this\s+period)|cash\s+advances?|fees?\s+(?:charged|this\s+period)|available\s+credit|credit\s+limit|total\s+(?:fees|interest|purchases|payments|credits)|payroll(?:\s+deposit)?|direct\s+deposit|rent|mortgage)\b/i;
+
+const INSTITUTION_RE =
+  /\b(NFCU|Navy\s+Federal(?:\s+Credit\s+Union)?|Chase|Amex|American\s+Express|Capital\s+One|Citi(?:bank)?|Bank\s+of\s+America|Wells\s+Fargo|USAA|Discover|Synchrony|SoFi|Ally|PNC|TD\s+Bank|Truist|Fidelity|Vanguard|Schwab)\b/i;
+
+const NOISE_CONTEXT_RE =
+  /\b(access\s+no\.?|member\s+no\.?|po\s+box|mark\s+['']?x['']?\s+to\s+change|address.?order|page\s+\d+|statement\s+period|od\s+\d{2}\/\d{2})\b/i;
+
+/**
+ * Turn a messy OCR window into a short payee / line label stakeholders can edit.
+ */
+export function labelForHit(
+  context: string,
+  amount: number,
+  sourceDoc?: string,
+): string {
+  const field = context.match(STATEMENT_FIELD_RE)?.[1];
+  if (field) {
+    return field
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  const institution = context.match(INSTITUTION_RE)?.[1];
+  if (institution) {
+    return `${institution.replace(/\s+/g, ' ').trim()} · ${formatMoney(Math.abs(amount))}`;
+  }
+
+  // Drop account/date noise, keep alphabetic tokens that look like a merchant.
+  const cleaned = context
+    .replace(/\$?-?\d[\d,]*(?:\.\d{2})?/g, ' ')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
+    .replace(/\b(access|acct|account|member|ref|no\.?|od|po|box|stmsscm)\b/gi, ' ')
+    .replace(/[^A-Za-z\s&'-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const words = cleaned
+    .split(' ')
+    .filter((w) => w.length > 1)
+    .slice(0, 6);
+  if (words.length >= 2) {
+    return words.map((w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+  }
+
+  if (sourceDoc) {
+    return sourceDoc.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim() || 'Statement line';
+  }
+  return `Amount ${formatMoney(Math.abs(amount))}`;
+}
+
+export function isNoiseHit(context: string, confidence: number): boolean {
+  if (confidence >= 0.7) return false;
+  if (STATEMENT_FIELD_RE.test(context)) return false;
+  if (NOISE_CONTEXT_RE.test(context) && !/\$/.test(context.slice(0, 20))) return true;
+  if (NOISE_CONTEXT_RE.test(context) && confidence < 0.55) return true;
+  return confidence < 0.4;
 }
 
 function suggestFlow(context: string): {
@@ -206,19 +277,30 @@ export function parseAmountsFromText(text: string): AmountHit[] {
       seen.add(key);
 
       const { flow, confidence } = suggestFlow(context);
+      const noise = isNoiseHit(context, confidence);
       out.push({
         amount,
         context,
+        label: labelForHit(context, amount),
         suggestedFlow: flow,
         confidence,
         frequency: suggestFrequency(context),
+        noise,
       });
     }
   }
 
-  // Prefer higher confidence / dollar-sign contexts first
-  out.sort((a, b) => b.confidence - a.confidence || Math.abs(b.amount) - Math.abs(a.amount));
-  return out.slice(0, 120);
+  // Prefer higher confidence / dollar-sign contexts first; push noise down
+  out.sort(
+    (a, b) =>
+      Number(Boolean(a.noise)) - Number(Boolean(b.noise)) ||
+      b.confidence - a.confidence ||
+      Math.abs(b.amount) - Math.abs(a.amount),
+  );
+  return out.slice(0, 120).map((hit) => ({
+    ...hit,
+    label: hit.label || labelForHit(hit.context, hit.amount, hit.sourceDoc),
+  }));
 }
 
 /**
@@ -282,11 +364,21 @@ export function parseRatesFromText(text: string): RateHit[] {
   return out.slice(0, 40);
 }
 
-export function tagHitsWithDoc<T extends { sourceDoc?: string }>(
+export function tagHitsWithDoc<T extends AmountHit | RateHit>(
   hits: T[],
   sourceDoc: string,
 ): T[] {
-  return hits.map((h) => ({ ...h, sourceDoc }));
+  return hits.map((h) => {
+    if ('amount' in h) {
+      const hit = h as AmountHit;
+      return {
+        ...hit,
+        sourceDoc,
+        label: labelForHit(hit.context, hit.amount, sourceDoc),
+      } as T;
+    }
+    return { ...h, sourceDoc };
+  });
 }
 
 export function aggregateAmounts(hits: AmountHit[]): AmountAggregate {
@@ -358,7 +450,10 @@ export function extractDebtCandidates(
       .sort((a, b) => Math.abs(a.amount) - Math.abs(b.amount))[0];
     candidates.push({
       sourceDoc,
-      name: sourceDoc.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') || 'Debt account',
+      name:
+        labelForHit(balance.context, balance.amount, sourceDoc) ||
+        sourceDoc.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') ||
+        'Debt account',
       balance: Math.abs(balance.amount),
       aprAnnual: rate.rate,
       minPayment: payment ? Math.abs(payment.amount) : undefined,

@@ -21,6 +21,7 @@ import {
   aggregateAmounts,
   extractDebtCandidates,
   formatRatePct,
+  labelForHit,
   parseAmountsFromText,
   parseRatesFromText,
   tagHitsWithDoc,
@@ -45,6 +46,16 @@ type AggregatePayload = {
   uniqueAmounts: number[];
 };
 
+type ReviewFilter = 'review' | 'all' | 'income' | 'expense' | 'debt' | 'dismissed';
+
+function ensureLabeled(hit: AmountHit): AmountHit {
+  if (hit.label?.trim()) return hit;
+  return {
+    ...hit,
+    label: labelForHit(hit.context, hit.amount, hit.sourceDoc),
+  };
+}
+
 export default function DocumentsPage() {
   const { addLine, activity, clearActivity, log, lines } = useLedgerStore();
   const { upsertDebt } = useDebtStore();
@@ -60,11 +71,45 @@ export default function DocumentsPage() {
   const [fileStatuses, setFileStatuses] = useState<FileStatus[]>([]);
   const [defaultFrequency, setDefaultFrequency] =
     useState<AmountFrequency>('monthly');
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('review');
+  const [search, setSearch] = useState('');
+  const [dismissed, setDismissed] = useState<Set<number>>(new Set());
+  const [added, setAdded] = useState<Set<number>>(new Set());
 
   const liveAggregate = useMemo(() => {
     if (amounts.length) return aggregateAmounts(amounts);
     return aggregateAmounts(parseAmountsFromText(text));
   }, [amounts, text]);
+
+  const reviewRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return amounts
+      .map((hit, index) => ({ hit: ensureLabeled(hit), index }))
+      .filter(({ hit, index }) => {
+        const isDismissed = dismissed.has(index);
+        if (reviewFilter === 'dismissed') return isDismissed;
+        if (isDismissed) return false;
+        if (reviewFilter === 'income') return hit.suggestedFlow === 'income';
+        if (reviewFilter === 'expense') return hit.suggestedFlow === 'expense';
+        if (reviewFilter === 'debt') return hit.suggestedFlow === 'debt';
+        if (reviewFilter === 'review') {
+          return !hit.noise || Boolean(hit.suggestedFlow);
+        }
+        return true;
+      })
+      .filter(({ hit }) => {
+        if (!q) return true;
+        return (
+          hit.label.toLowerCase().includes(q) ||
+          hit.context.toLowerCase().includes(q) ||
+          formatUsd(hit.amount).includes(q) ||
+          (hit.sourceDoc ?? '').toLowerCase().includes(q)
+        );
+      });
+  }, [amounts, dismissed, reviewFilter, search]);
+
+  const noiseCount = amounts.filter((h) => h.noise).length;
+  const keptCount = amounts.length - dismissed.size;
 
   async function extractOne(file: File): Promise<{
     text: string;
@@ -104,7 +149,7 @@ export default function DocumentsPage() {
     }
     return {
       text: data.text ?? '',
-      amounts: data.amounts ?? [],
+      amounts: (data.amounts ?? []).map(ensureLabeled),
       rates: data.rates ?? parseRatesFromText(data.text ?? ''),
       aggregate: data.aggregate,
       pipeline: data.pipeline ?? [],
@@ -126,6 +171,10 @@ export default function DocumentsPage() {
     setBusy(true);
     setError(null);
     setFileStatuses(files.map((f) => ({ name: f.name, status: 'queued' })));
+    setDismissed(new Set());
+    setAdded(new Set());
+    setReviewFilter('review');
+    setSearch('');
 
     const mergedText: string[] = [];
     const mergedAmounts: AmountHit[] = [];
@@ -176,7 +225,7 @@ export default function DocumentsPage() {
     }
 
     setText(mergedText.join('\n\n'));
-    setAmounts(mergedAmounts);
+    setAmounts(mergedAmounts.map(ensureLabeled));
     setRates(mergedRates);
     setAggregate(aggregateAmounts(mergedAmounts));
     setPipeline(pipelines);
@@ -191,6 +240,48 @@ export default function DocumentsPage() {
     setAggregate(null);
   }
 
+  function setHitLabel(index: number, label: string) {
+    setAmounts((prev) =>
+      prev.map((hit, i) => (i === index ? { ...hit, label } : hit)),
+    );
+  }
+
+  function setHitFlow(index: number, flow: MoneyFlow | null) {
+    setAmounts((prev) =>
+      prev.map((hit, i) =>
+        i === index
+          ? {
+              ...hit,
+              suggestedFlow: flow,
+              confidence: flow ? Math.max(hit.confidence, 0.7) : hit.confidence,
+              noise: false,
+            }
+          : hit,
+      ),
+    );
+    setAggregate(null);
+  }
+
+  function dismissHit(index: number) {
+    setDismissed((prev) => new Set(prev).add(index));
+  }
+
+  function restoreHit(index: number) {
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      next.delete(index);
+      return next;
+    });
+  }
+
+  function dismissNoise() {
+    const next = new Set(dismissed);
+    amounts.forEach((hit, i) => {
+      if (hit.noise && !hit.suggestedFlow) next.add(i);
+    });
+    setDismissed(next);
+  }
+
   function applyDefaultFrequencyToAll() {
     setAmounts((prev) =>
       prev.map((hit) => ({ ...hit, frequency: defaultFrequency })),
@@ -198,13 +289,17 @@ export default function DocumentsPage() {
     setAggregate(null);
   }
 
-  function addAmount(hit: AmountHit, flow: MoneyFlow) {
+  function addAmount(hit: AmountHit, flow: MoneyFlow, index?: number) {
     const frequency = hit.frequency ?? defaultFrequency;
     const monthly = toMonthlyAmount(hit.amount, frequency);
+    const label =
+      hit.label?.trim() ||
+      labelForHit(hit.context, hit.amount, hit.sourceDoc) ||
+      'OCR amount';
     addLine({
       flow,
       frequency,
-      label: hit.context.slice(0, 80) || 'OCR amount',
+      label: label.slice(0, 80),
       amount: Math.abs(hit.amount),
       category: hit.suggestedFlow ?? 'ocr',
       date: new Date().toISOString().slice(0, 10),
@@ -212,22 +307,30 @@ export default function DocumentsPage() {
       sourceDoc: hit.sourceDoc,
       tags: ['document', 'ocr', hit.suggestedFlow ?? flow, 'workspace', 'transactions', 'dashboard', 'forecast'],
     });
+    if (index != null) {
+      setAdded((prev) => new Set(prev).add(index));
+      dismissHit(index);
+    }
     log(
       'ocr',
-      `Routed ${formatUsd(Math.abs(hit.amount))} ${formatFrequency(frequency)} → ${formatUsd(monthly)}/mo as ${flow}` +
+      `Routed ${label}: ${formatUsd(Math.abs(hit.amount))} ${formatFrequency(frequency)} → ${formatUsd(monthly)}/mo as ${flow}` +
         (hit.sourceDoc ? ` #${hit.sourceDoc.replace(/\s+/g, '-')}` : ''),
     );
   }
 
   function addSuggested() {
-    for (const hit of amounts) {
-      if (hit.suggestedFlow) addAmount(hit, hit.suggestedFlow);
-    }
+    amounts.forEach((hit, index) => {
+      if (dismissed.has(index) || !hit.suggestedFlow || hit.noise) return;
+      addAmount(hit, hit.suggestedFlow, index);
+    });
   }
 
   function createDebtFromHits(balanceHit: AmountHit, rateHit: RateHit) {
     const debt = draftDebtFromOcr({
-      name: balanceHit.context.slice(0, 60) || rateHit.context.slice(0, 60),
+      name:
+        balanceHit.label?.slice(0, 60) ||
+        labelForHit(balanceHit.context, balanceHit.amount, balanceHit.sourceDoc).slice(0, 60) ||
+        rateHit.context.slice(0, 60),
       balance: Math.abs(balanceHit.amount),
       aprAnnual: rateHit.rate,
       sourceDoc: balanceHit.sourceDoc ?? rateHit.sourceDoc,
@@ -247,7 +350,8 @@ export default function DocumentsPage() {
   };
 
   const topDebtBalance =
-    amounts.find((a) => a.suggestedFlow === 'debt') ?? amounts[0];
+    amounts.find((a, i) => !dismissed.has(i) && a.suggestedFlow === 'debt') ??
+    amounts.find((_, i) => !dismissed.has(i));
   const topApr =
     rates.find((r) => r.kind === 'apr') ??
     rates.find((r) => r.kind === 'interest') ??
@@ -261,8 +365,9 @@ export default function DocumentsPage() {
     <WorkspaceShell title="Documents — multi-PDF OCR & parse">
       <div className="panel" style={{ marginBottom: '1rem' }}>
         <p className="muted" style={{ marginBottom: '0.75rem' }}>
-          Routing: amounts you add become shared ledger rows with colored hashtags
-          (#document, #income/#expense/#debt, statement filename) and show on{' '}
+          After OCR, review lines below — edit the <strong>name</strong>, pick Income /
+          Expense / Debt, then Add or Dismiss. Raw statement text stays collapsed so
+          stakeholders are not reading OCR noise. Added rows sync to{' '}
           <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
           <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
         </p>
@@ -323,18 +428,30 @@ export default function DocumentsPage() {
           {pipeline.length ? (
             <p className="muted">Steps: {pipeline.join(' | ')}</p>
           ) : null}
-          <h3>Extracted text</h3>
-          <textarea
-            value={text}
-            onChange={(e) => {
-              const next = e.target.value;
-              setText(next);
-              setAmounts(parseAmountsFromText(next));
-              setRates(parseRatesFromText(next));
-              setAggregate(null);
-            }}
-            placeholder="Parsed text appears here — edit to re-run amount and rate aggregators."
-          />
+
+          <details style={{ marginTop: '1rem' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+              Raw OCR text {text ? `(${text.length.toLocaleString()} chars)` : ''}
+            </summary>
+            <p className="muted" style={{ fontSize: '0.85rem' }}>
+              Advanced: edit text to re-run parsers. Stakeholders normally stay on the
+              review queue to the right.
+            </p>
+            <textarea
+              value={text}
+              onChange={(e) => {
+                const next = e.target.value;
+                setText(next);
+                setAmounts(parseAmountsFromText(next).map(ensureLabeled));
+                setRates(parseRatesFromText(next));
+                setAggregate(null);
+                setDismissed(new Set());
+                setAdded(new Set());
+              }}
+              placeholder="Parsed text appears here — edit to re-run amount and rate aggregators."
+            />
+          </details>
+
           {tables.length ? (
             <div style={{ marginTop: '1rem' }}>
               <h3>Extracted tables</h3>
@@ -409,9 +526,11 @@ export default function DocumentsPage() {
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   marginBottom: '0.5rem',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
                 }}
               >
-                <h2 style={{ margin: 0 }}>Amount aggregator ($xx.yy)</h2>
+                <h2 style={{ margin: 0 }}>Review queue</h2>
                 <button
                   type="button"
                   onClick={() => {
@@ -420,6 +539,8 @@ export default function DocumentsPage() {
                     setText('');
                     setFileStatuses([]);
                     setTables([]);
+                    setDismissed(new Set());
+                    setAdded(new Set());
                     log('clear', 'Cleared amount aggregator');
                   }}
                   className="btn btn-ghost"
@@ -433,11 +554,39 @@ export default function DocumentsPage() {
                 </button>
               </div>
               <p className="muted">
-                {display.count} hits · sum {formatUsd(display.total)} · income{' '}
-                {formatUsd(display.byFlow.income)} · expense{' '}
-                {formatUsd(display.byFlow.expense)} · debt{' '}
-                {formatUsd(display.byFlow.debt)}
+                {keptCount} open · {dismissed.size} dismissed · {added.size} added ·{' '}
+                {noiseCount} likely noise · OCR found {display.count} · sum{' '}
+                {formatUsd(display.total)}
               </p>
+
+              <div className="cta-row" style={{ marginBottom: '0.75rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, amount, company…"
+                  aria-label="Search review queue"
+                  style={{ minWidth: '12rem', flex: '1 1 12rem' }}
+                />
+                <select
+                  value={reviewFilter}
+                  onChange={(e) => setReviewFilter(e.target.value as ReviewFilter)}
+                  aria-label="Filter review queue"
+                >
+                  <option value="review">Needs review (hide noise)</option>
+                  <option value="all">Show all hits</option>
+                  <option value="income">Income only</option>
+                  <option value="expense">Expense only</option>
+                  <option value="debt">Debt only</option>
+                  <option value="dismissed">Dismissed</option>
+                </select>
+                {noiseCount > 0 ? (
+                  <button type="button" className="btn btn-ghost" onClick={dismissNoise}>
+                    Dismiss {noiseCount} noise
+                  </button>
+                ) : null}
+              </div>
+
               <div className="cta-row" style={{ marginBottom: '0.75rem', gap: '0.5rem' }}>
                 <label className="muted" htmlFor="default-freq">
                   Default frequency
@@ -460,93 +609,153 @@ export default function DocumentsPage() {
                   className="btn btn-ghost"
                   onClick={applyDefaultFrequencyToAll}
                 >
-                  Apply to all hits
+                  Apply to all
                 </button>
+                {amounts.some((a) => a.suggestedFlow && !a.noise) ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={addSuggested}
+                  >
+                    Add all suggested
+                  </button>
+                ) : null}
               </div>
-              {amounts.some((a) => a.suggestedFlow) ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ marginBottom: '0.75rem' }}
-                  onClick={addSuggested}
-                >
-                  Add all suggested flows
-                </button>
-              ) : null}
-              <ol className="amount-list">
-                {amounts.map((a, i) => {
-                  const freq = a.frequency ?? defaultFrequency;
-                  const monthly = toMonthlyAmount(a.amount, freq);
-                  return (
-                    <li key={`${a.amount}-${i}`}>
-                      <strong>{formatUsd(a.amount)}</strong>
-                      {a.suggestedFlow ? (
-                        <span className="muted">
-                          {' '}
-                          · suggested {a.suggestedFlow} (
-                          {Math.round((a.confidence ?? 0) * 100)}%)
-                        </span>
-                      ) : null}
-                      {a.sourceDoc ? (
-                        <span className="muted"> · {a.sourceDoc}</span>
-                      ) : null}
-                      <div className="muted" style={{ fontSize: '0.9em' }}>
-                        {a.context}
-                      </div>
-                      <div
-                        className="cta-row"
-                        style={{ marginTop: '0.35rem', alignItems: 'center' }}
-                      >
-                        <label className="muted" htmlFor={`freq-${i}`}>
-                          Frequency
-                        </label>
-                        <select
-                          id={`freq-${i}`}
-                          value={freq}
-                          onChange={(e) =>
-                            setHitFrequency(
-                              i,
-                              e.target.value as AmountFrequency,
-                            )
-                          }
-                        >
-                          {AMOUNT_FREQUENCIES.map((f) => (
-                            <option key={f} value={f}>
-                              {formatFrequency(f)}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="muted">
-                          → {formatUsd(monthly)}/mo
-                        </span>
-                      </div>
-                      <div className="cta-row" style={{ marginTop: '0.35rem' }}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          onClick={() => addAmount(a, 'income')}
-                        >
-                          + Income
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          onClick={() => addAmount(a, 'expense')}
-                        >
-                          + Expense
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          onClick={() => addAmount(a, 'debt')}
-                        >
-                          + Debt
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+
+              <div className="table-scroll review-queue">
+                <table className="actuarial-table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Name / company</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Freq</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviewRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="muted">
+                          {reviewFilter === 'dismissed'
+                            ? 'No dismissed lines.'
+                            : 'Nothing in this filter — try “Show all hits” or clear search.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      reviewRows.map(({ hit: a, index: i }) => {
+                        const freq = a.frequency ?? defaultFrequency;
+                        const monthly = toMonthlyAmount(a.amount, freq);
+                        const isDismissed = dismissed.has(i);
+                        return (
+                          <tr key={`${a.amount}-${i}`} style={{ opacity: isDismissed ? 0.55 : 1 }}>
+                            <td style={{ minWidth: '11rem' }}>
+                              <input
+                                value={a.label}
+                                onChange={(e) => setHitLabel(i, e.target.value)}
+                                aria-label={`Label for ${formatUsd(a.amount)}`}
+                                style={{ width: '100%', marginBottom: '0.25rem' }}
+                                disabled={isDismissed}
+                              />
+                              <details>
+                                <summary className="muted" style={{ fontSize: '0.75rem', cursor: 'pointer' }}>
+                                  OCR snippet{a.sourceDoc ? ` · ${a.sourceDoc}` : ''}
+                                  {a.noise ? ' · noise?' : ''}
+                                </summary>
+                                <div className="muted" style={{ fontSize: '0.8rem', maxWidth: '18rem' }}>
+                                  {a.context}
+                                </div>
+                              </details>
+                            </td>
+                            <td>
+                              <strong>{formatUsd(a.amount)}</strong>
+                              <div className="muted" style={{ fontSize: '0.75rem' }}>
+                                → {formatUsd(monthly)}/mo
+                              </div>
+                            </td>
+                            <td>
+                              <select
+                                value={a.suggestedFlow ?? ''}
+                                onChange={(e) =>
+                                  setHitFlow(
+                                    i,
+                                    (e.target.value || null) as MoneyFlow | null,
+                                  )
+                                }
+                                disabled={isDismissed}
+                                aria-label="Flow type"
+                              >
+                                <option value="">—</option>
+                                <option value="income">Income</option>
+                                <option value="expense">Expense</option>
+                                <option value="debt">Debt</option>
+                              </select>
+                              <div className="muted" style={{ fontSize: '0.7rem' }}>
+                                {Math.round((a.confidence ?? 0) * 100)}%
+                              </div>
+                            </td>
+                            <td>
+                              <select
+                                value={freq}
+                                onChange={(e) =>
+                                  setHitFrequency(i, e.target.value as AmountFrequency)
+                                }
+                                disabled={isDismissed}
+                                aria-label="Frequency"
+                              >
+                                {AMOUNT_FREQUENCIES.map((f) => (
+                                  <option key={f} value={f}>
+                                    {formatFrequency(f)}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              {isDismissed ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  onClick={() => restoreHit(i)}
+                                >
+                                  Restore
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    style={{ marginRight: '0.35rem' }}
+                                    disabled={!a.suggestedFlow}
+                                    onClick={() =>
+                                      a.suggestedFlow &&
+                                      addAmount(a, a.suggestedFlow, i)
+                                    }
+                                    title={
+                                      a.suggestedFlow
+                                        ? `Add as ${a.suggestedFlow}`
+                                        : 'Pick a type first'
+                                    }
+                                  >
+                                    Add
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    style={{ color: 'var(--danger)' }}
+                                    onClick={() => dismissHit(i)}
+                                  >
+                                    Dismiss
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </>
           ) : null}
           <div

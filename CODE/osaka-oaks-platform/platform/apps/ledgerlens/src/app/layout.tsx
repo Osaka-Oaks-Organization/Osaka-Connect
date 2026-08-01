@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ThemeProvider } from '@/components/theme-provider';
 import { GlobalNav } from '@/components/GlobalNav';
 import { SiteFooter } from '@/components/SiteFooter';
+import { MiniCalendar } from '@/components/mini-calendar';
 import { auth } from '@/auth';
 import { Providers } from './providers';
 import './globals.css';
@@ -42,6 +43,7 @@ export default async function RootLayout({
             <main id="main" className="flex-1">
               {children}
             </main>
+            <MiniCalendar />
             <SiteFooter />
           </Providers>
         </ThemeProvider>

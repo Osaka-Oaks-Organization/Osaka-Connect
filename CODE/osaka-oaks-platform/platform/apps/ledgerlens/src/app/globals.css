@@ -518,6 +518,32 @@ textarea {
   overflow-y: auto;
 }
 
+.review-queue {
+  max-height: min(70vh, 560px);
+  border: 1px solid var(--fog);
+  border-radius: 8px;
+}
+
+.review-queue th {
+  position: sticky;
+  top: 0;
+  background: var(--panel, var(--background));
+  z-index: 1;
+}
+
+.review-queue td,
+.review-queue th {
+  vertical-align: top;
+  padding: 0.5rem 0.4rem;
+  font-size: 0.85rem;
+}
+
+.review-queue input,
+.review-queue select {
+  font: inherit;
+  font-size: 0.85rem;
+}
+
 .actuarial-table {
   width: 100%;
   border-collapse: collapse;
