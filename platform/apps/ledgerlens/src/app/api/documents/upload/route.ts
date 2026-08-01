@@ -48,16 +48,24 @@ export async function POST(request: NextRequest) {
         filename: file.name,
         filepath: filepath,
         uploadedAt: new Date().toISOString(),
-        status: 'pending' as const,
+        status: 'uploaded' as const,
         pageCount: undefined,
         size: file.size,
-        type: file.type,
+        mimeType: file.type,
+        uploadedBy: session.user.personId,
       };
 
       uploadedDocuments.push(document);
 
-      // TODO: Queue for processing (OCR, extraction, etc.)
-      // This would typically call your PDF parser service
+      // Queue for processing
+      // In production, this would be an async job queue (Bull, BullMQ, etc.)
+      // For now, we'll process inline for testing
+      try {
+        await processDocument(document);
+      } catch (parseError) {
+        console.error(`Failed to parse document ${document.id}:`, parseError);
+        // Continue with other documents even if one fails
+      }
     }
 
     return NextResponse.json({
@@ -71,4 +79,29 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+/**
+ * Process document through parser pipeline
+ * 
+ * TODO: Move to async job queue for production
+ * This is a placeholder that would call the parser system:
+ * 
+ * import { parseDocument } from '@/server/lib/parsers';
+ * const result = await parseDocument(document);
+ * await saveParseResult(document.id, result);
+ */
+async function processDocument(document: any) {
+  // Placeholder for parser integration
+  // In production:
+  // 1. Import parseDocument from server/lib/parsers
+  // 2. Run classification + parsing
+  // 3. Save results to database (documents, document_fields, document_financial_records)
+  // 4. Update document status to 'parsed' or 'error'
+  
+  console.log(`Queued document ${document.id} for parsing`);
+  
+  // Future implementation:
+  // const result = await parseDocument(document);
+  // await db.saveParseResult(document.id, result);
 }
