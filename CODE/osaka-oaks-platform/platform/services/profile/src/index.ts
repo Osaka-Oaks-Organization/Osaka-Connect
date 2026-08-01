@@ -4,7 +4,7 @@ import { createMemoryStore } from './store/memory.js';
 import { createPostgresStore } from './store/postgres.js';
 
 const port = Number(process.env.PORT ?? 8787);
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.PROFILE_DATABASE_URL ?? process.env.DATABASE_URL;
 const serviceToken = process.env.PROFILE_SERVICE_TOKEN;
 
 const store = databaseUrl

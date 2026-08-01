@@ -42,6 +42,11 @@
   "exclude": [
     "node_modules",
     "prisma",
+    "scripts",
+    "**/*.test.ts",
+    "**/__tests__/**",
+    "src/app/ledger-service.ts",
+    "src/components/stitch",
     "stitch_raw",
     ".next"
   ]

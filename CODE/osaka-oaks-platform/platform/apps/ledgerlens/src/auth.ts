@@ -4,55 +4,49 @@
  */
 
 import NextAuth from 'next-auth';
-import type { OIDCConfig } from 'next-auth/providers/index';
+import Okta from 'next-auth/providers/okta';
 import { getProfileClient } from '@/infra/profile';
-import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
+import { mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { sql } from '@/lib/db';
 
-// Allow Next.js build/page-data collection without real Okta secrets.
-const oktaConfig = process.env.OKTA_ORG_URL
-  ? oktaConfigFromEnv(process.env)
-  : {
-      orgUrl: 'https://example.okta.com',
-      issuer: 'https://example.okta.com/oauth2/default',
-      clientId: 'build-placeholder',
-      clientSecret: 'build-placeholder',
-      redirectUri: 'http://localhost:3001/api/auth/callback/okta',
-      scopes: ['openid', 'profile', 'email', 'groups'],
-    };
+const oktaScopes = (process.env.OKTA_SCOPES || 'openid profile email')
+  .split(/\s+/)
+  .filter((s) => s && s !== 'groups')
+  .join(' ') || 'openid profile email';
 
+/**
+ * IMPORTANT: Never fall back to example.okta.com / build-placeholder.
+ * Use the official Okta provider so Auth.js includes required `state` + PKCE.
+ * Strip `groups` from scopes — Okta default auth server rejects it with invalid_scope.
+ */
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  // Use the request host for callback URLs (osakaoaks.org vs *.vercel.app).
+  trustHost: true,
   providers: [
-    // Okta OIDC Provider
-    {
-      id: 'okta',
-      name: 'Okta',
-      type: 'oidc',
-      issuer: oktaConfig.issuer,
-      clientId: oktaConfig.clientId,
-      clientSecret: oktaConfig.clientSecret,
+    Okta({
+      clientId: process.env.OKTA_CLIENT_ID,
+      clientSecret: process.env.OKTA_CLIENT_SECRET,
+      issuer: process.env.OKTA_ISSUER,
+      checks: ['pkce', 'state'],
       authorization: {
         params: {
-          scope: oktaConfig.scopes.join(' '),
+          scope: oktaScopes,
         },
       },
       profile(profile) {
-        // Map Okta claims to standardized format
-        const mapped = mapOktaClaims(profile);
-        
+        const mapped = mapOktaClaims(profile as Record<string, unknown>);
         return {
           id: mapped.external_sub,
           email: mapped.verified_email,
           name: mapped.display_name,
           image: null,
-          // Store additional Okta data
           oktaSub: mapped.external_sub,
           groups: mapped.groups,
           givenName: mapped.given_name,
           familyName: mapped.family_name,
         };
       },
-    } as OIDCConfig<any>,
+    }),
   ],
   
   callbacks: {
@@ -111,8 +105,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         console.log('[Auth] Assigning roles:', roles);
         
         // Check if app_grant already exists
-        const existingGrant = await sql<{ id: string; roles: string[] }[]>`
-          SELECT id, roles FROM app_grant
+        const existingGrant = await sql<{ grant_id: string; roles: string[] }[]>`
+          SELECT grant_id, roles FROM app_grant
           WHERE person_id = ${resolvedProfile.person_id}
           AND app_id = 'ledgerlens'
           AND org_id IS NULL
@@ -133,7 +127,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           await sql`
             UPDATE app_grant
             SET roles = ${mergedRoles}
-            WHERE id = ${existingGrant[0].id}
+            WHERE grant_id = ${existingGrant[0].grant_id}
           `;
           console.log('[Auth] Updated app_grant with merged roles:', mergedRoles);
         }
@@ -212,4 +206,3 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   
   debug: process.env.NODE_ENV === 'development',
 });
-

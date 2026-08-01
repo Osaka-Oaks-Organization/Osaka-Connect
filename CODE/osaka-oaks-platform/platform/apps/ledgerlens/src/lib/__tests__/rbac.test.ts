@@ -21,12 +21,12 @@ let testAdminId: string;
 describe('RBAC - Role-Based Access Control', () => {
   beforeAll(async () => {
     // Create test user (regular user)
-    const [user] = await sql<{ id: string }[]>`
+    const [user] = await sql<{ person_id: string }[]>`
       INSERT INTO person (status)
       VALUES ('active')
-      RETURNING id
+      RETURNING person_id
     `;
-    testUserId = user.id;
+    testUserId = user.person_id;
     
     await sql`
       INSERT INTO profile (person_id, display_name)
@@ -39,12 +39,12 @@ describe('RBAC - Role-Based Access Control', () => {
     `;
     
     // Create test admin
-    const [admin] = await sql<{ id: string }[]>`
+    const [admin] = await sql<{ person_id: string }[]>`
       INSERT INTO person (status)
       VALUES ('active')
-      RETURNING id
+      RETURNING person_id
     `;
-    testAdminId = admin.id;
+    testAdminId = admin.person_id;
     
     await sql`
       INSERT INTO profile (person_id, display_name)
@@ -59,7 +59,7 @@ describe('RBAC - Role-Based Access Control', () => {
   
   afterAll(async () => {
     // Clean up test data
-    await sql`DELETE FROM person WHERE id IN (${testUserId}, ${testAdminId})`;
+    await sql`DELETE FROM person WHERE person_id IN (${testUserId}, ${testAdminId})`;
   });
   
   describe('userHasRole', () => {
@@ -104,15 +104,15 @@ describe('RBAC - Role-Based Access Control', () => {
     });
     
     it('should return empty array for user without grants', async () => {
-      const [newUser] = await sql<{ id: string }[]>`
-        INSERT INTO person (status) VALUES ('active') RETURNING id
+      const [newUser] = await sql<{ person_id: string }[]>`
+        INSERT INTO person (status) VALUES ('active') RETURNING person_id
       `;
       
       try {
-        const roles = await getUserRoles(newUser.id, 'ledgerlens');
+        const roles = await getUserRoles(newUser.person_id, 'ledgerlens');
         expect(roles).toEqual([]);
       } finally {
-        await sql`DELETE FROM person WHERE id = ${newUser.id}`;
+        await sql`DELETE FROM person WHERE person_id = ${newUser.person_id}`;
       }
     });
   });
@@ -149,99 +149,99 @@ describe('RBAC - Role-Based Access Control', () => {
   
   describe('Multiple Roles', () => {
     it('should support users with multiple roles', async () => {
-      const [multiRoleUser] = await sql<{ id: string }[]>`
-        INSERT INTO person (status) VALUES ('active') RETURNING id
+      const [multiRoleUser] = await sql<{ person_id: string }[]>`
+        INSERT INTO person (status) VALUES ('active') RETURNING person_id
       `;
       
       try {
         await sql`
           INSERT INTO app_grant (person_id, app_id, roles)
-          VALUES (${multiRoleUser.id}, 'ledgerlens', ARRAY['user', 'support-readonly', 'moderator'])
+          VALUES (${multiRoleUser.person_id}, 'ledgerlens', ARRAY['user', 'support-readonly', 'moderator'])
         `;
         
-        const roles = await getUserRoles(multiRoleUser.id, 'ledgerlens');
+        const roles = await getUserRoles(multiRoleUser.person_id, 'ledgerlens');
         
         expect(roles).toContain('user');
         expect(roles).toContain('support-readonly');
         expect(roles).toContain('moderator');
         expect(roles.length).toBe(3);
         
-        expect(await userHasRole(multiRoleUser.id, 'ledgerlens', 'user')).toBe(true);
-        expect(await userHasRole(multiRoleUser.id, 'ledgerlens', 'support-readonly')).toBe(true);
-        expect(await userHasRole(multiRoleUser.id, 'ledgerlens', 'moderator')).toBe(true);
-        expect(await userHasRole(multiRoleUser.id, 'ledgerlens', 'admin')).toBe(false);
+        expect(await userHasRole(multiRoleUser.person_id, 'ledgerlens', 'user')).toBe(true);
+        expect(await userHasRole(multiRoleUser.person_id, 'ledgerlens', 'support-readonly')).toBe(true);
+        expect(await userHasRole(multiRoleUser.person_id, 'ledgerlens', 'moderator')).toBe(true);
+        expect(await userHasRole(multiRoleUser.person_id, 'ledgerlens', 'admin')).toBe(false);
       } finally {
-        await sql`DELETE FROM person WHERE id = ${multiRoleUser.id}`;
+        await sql`DELETE FROM person WHERE person_id = ${multiRoleUser.person_id}`;
       }
     });
   });
   
   describe('App Isolation', () => {
     it('should isolate roles per app', async () => {
-      const [crossAppUser] = await sql<{ id: string }[]>`
-        INSERT INTO person (status) VALUES ('active') RETURNING id
+      const [crossAppUser] = await sql<{ person_id: string }[]>`
+        INSERT INTO person (status) VALUES ('active') RETURNING person_id
       `;
       
       try {
         // Grant admin in ledgerlens
         await sql`
           INSERT INTO app_grant (person_id, app_id, roles)
-          VALUES (${crossAppUser.id}, 'ledgerlens', ARRAY['admin'])
+          VALUES (${crossAppUser.person_id}, 'ledgerlens', ARRAY['admin'])
         `;
         
-        // Grant only user in another app
+        // Grant only user in another supported app
         await sql`
           INSERT INTO app_grant (person_id, app_id, roles)
-          VALUES (${crossAppUser.id}, 'other-app', ARRAY['user'])
+          VALUES (${crossAppUser.person_id}, 'nihon_quest', ARRAY['user'])
         `;
         
         // Should be admin in ledgerlens
-        expect(await userHasRole(crossAppUser.id, 'ledgerlens', 'admin')).toBe(true);
-        expect(await userHasRole(crossAppUser.id, 'ledgerlens', 'user')).toBe(false);
+        expect(await userHasRole(crossAppUser.person_id, 'ledgerlens', 'admin')).toBe(true);
+        expect(await userHasRole(crossAppUser.person_id, 'ledgerlens', 'user')).toBe(false);
         
-        // Should only be user in other-app
-        expect(await userHasRole(crossAppUser.id, 'other-app', 'user')).toBe(true);
-        expect(await userHasRole(crossAppUser.id, 'other-app', 'admin')).toBe(false);
+        // Should only be user in the other app
+        expect(await userHasRole(crossAppUser.person_id, 'nihon_quest', 'user')).toBe(true);
+        expect(await userHasRole(crossAppUser.person_id, 'nihon_quest', 'admin')).toBe(false);
       } finally {
-        await sql`DELETE FROM person WHERE id = ${crossAppUser.id}`;
+        await sql`DELETE FROM person WHERE person_id = ${crossAppUser.person_id}`;
       }
     });
   });
   
   describe('Role Updates', () => {
     it('should reflect role changes immediately', async () => {
-      const [dynamicUser] = await sql<{ id: string }[]>`
-        INSERT INTO person (status) VALUES ('active') RETURNING id
+      const [dynamicUser] = await sql<{ person_id: string }[]>`
+        INSERT INTO person (status) VALUES ('active') RETURNING person_id
       `;
       
       try {
         // Start with user role
         await sql`
           INSERT INTO app_grant (person_id, app_id, roles)
-          VALUES (${dynamicUser.id}, 'ledgerlens', ARRAY['user'])
+          VALUES (${dynamicUser.person_id}, 'ledgerlens', ARRAY['user'])
         `;
         
-        expect(await isAdmin(dynamicUser.id)).toBe(false);
+        expect(await isAdmin(dynamicUser.person_id)).toBe(false);
         
         // Promote to admin
         await sql`
           UPDATE app_grant
           SET roles = ARRAY['admin', 'user']
-          WHERE person_id = ${dynamicUser.id} AND app_id = 'ledgerlens'
+          WHERE person_id = ${dynamicUser.person_id} AND app_id = 'ledgerlens'
         `;
         
-        expect(await isAdmin(dynamicUser.id)).toBe(true);
+        expect(await isAdmin(dynamicUser.person_id)).toBe(true);
         
         // Demote back to user
         await sql`
           UPDATE app_grant
           SET roles = ARRAY['user']
-          WHERE person_id = ${dynamicUser.id} AND app_id = 'ledgerlens'
+          WHERE person_id = ${dynamicUser.person_id} AND app_id = 'ledgerlens'
         `;
         
-        expect(await isAdmin(dynamicUser.id)).toBe(false);
+        expect(await isAdmin(dynamicUser.person_id)).toBe(false);
       } finally {
-        await sql`DELETE FROM person WHERE id = ${dynamicUser.id}`;
+        await sql`DELETE FROM person WHERE person_id = ${dynamicUser.person_id}`;
       }
     });
   });

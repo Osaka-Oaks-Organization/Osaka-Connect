@@ -14,9 +14,24 @@ COPY --from=deps /app /app
 COPY apps/ledgerlens ./apps/ledgerlens
 COPY packages ./packages
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+ARG OKTA_ORG_URL
+ARG OKTA_ISSUER
+ARG OKTA_CLIENT_ID
+ARG OKTA_CLIENT_SECRET
+ARG OKTA_SCOPES="openid profile email"
+ARG AUTH_SECRET=docker-dev-secret-change-me
+ARG AUTH_URL=http://localhost:3000
+ARG NEXTAUTH_URL=http://localhost:3000
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DOCKER_BUILD=1
-ENV AUTH_SECRET=docker-dev-secret-change-me
+ENV AUTH_SECRET=$AUTH_SECRET
+ENV AUTH_URL=$AUTH_URL
+ENV NEXTAUTH_URL=$NEXTAUTH_URL
+ENV OKTA_ORG_URL=$OKTA_ORG_URL
+ENV OKTA_ISSUER=$OKTA_ISSUER
+ENV OKTA_CLIENT_ID=$OKTA_CLIENT_ID
+ENV OKTA_CLIENT_SECRET=$OKTA_CLIENT_SECRET
+ENV OKTA_SCOPES=$OKTA_SCOPES
 ENV DATABASE_URL=postgresql://ledgerlens:ledgerlens@localhost:5432/ledgerlens
 WORKDIR /app/apps/ledgerlens
 RUN pnpm exec next build

@@ -74,9 +74,9 @@ export async function GET(req: Request) {
     `;
     
     const recentUsers = await sql<{ person_id: string; display_name: string; created_at: string }[]>`
-      SELECT p.id as person_id, pr.display_name, p.created_at
+      SELECT p.person_id, pr.display_name, p.created_at
       FROM person p
-      JOIN profile pr ON pr.person_id = p.id
+      JOIN profile pr ON pr.person_id = p.person_id
       WHERE p.status = 'active'
       ORDER BY p.created_at DESC
       LIMIT 10

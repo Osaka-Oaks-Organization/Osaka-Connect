@@ -10,15 +10,30 @@ services:
     build:
       context: ../..
       dockerfile: apps/ledgerlens/Dockerfile
+      args:
+        OKTA_ORG_URL: ${OKTA_ORG_URL}
+        OKTA_ISSUER: ${OKTA_ISSUER}
+        OKTA_CLIENT_ID: ${OKTA_CLIENT_ID}
+        OKTA_CLIENT_SECRET: ${OKTA_CLIENT_SECRET}
+        OKTA_SCOPES: ${OKTA_SCOPES:-openid profile email}
+        AUTH_SECRET: ${AUTH_SECRET:-docker-dev-secret-change-me}
+        AUTH_URL: ${AUTH_URL:-http://localhost:3001}
+        NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3001}
+    # Use 3001 to match Okta LedgerLens Web sign-in redirect URI
     ports:
-      - "3000:3001"
+      - "3001:3001"
+    env_file:
+      - .env
     environment:
       NODE_ENV: production
       PORT: "3001"
       HOSTNAME: 0.0.0.0
-      AUTH_SECRET: docker-dev-secret-change-me
-      DATABASE_URL: postgresql://ledgerlens:ledgerlens@localhost:5432/ledgerlens
+      AUTH_URL: http://localhost:3001
+      NEXTAUTH_URL: http://localhost:3001
+      OKTA_REDIRECT_URI: http://localhost:3001/api/auth/callback/okta
+      OKTA_SCOPES: openid profile email
       CALC_SERVICE_URL: http://calc:8000
+      PROFILE_SERVICE_URL: ${PROFILE_SERVICE_URL:-https://profile-eight-mocha.vercel.app}
     depends_on:
       - calc
     restart: unless-stopped

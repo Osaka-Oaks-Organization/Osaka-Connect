@@ -32,12 +32,10 @@ const nextConfig = {
     '@platform/credit-score',
     '@platform/fcra-rules',
   ],
-  // Trace from monorepo/git roots so packaging resolves workspace deps
+  // Trace only from the pnpm monorepo root. Tracing from the outer workspace
+  // caused Vercel to mistake unrelated Python files for app functions.
   experimental: {
-    outputFileTracingRoot: join(
-      __dirname,
-      process.env.DOCKER_BUILD === '1' ? '../..' : '../../../../../',
-    ),
+    outputFileTracingRoot: join(__dirname, '../..'),
   },
 };
 

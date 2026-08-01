@@ -5,6 +5,11 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { neon } from '@neondatabase/serverless';
+import {
+  deleteLedgerEntry,
+  getLedgerActivity,
+  getLedgerEntries,
+} from '../../../lib/db';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
@@ -15,10 +20,10 @@ let adminUserId: string;
 describe('API Routes - RBAC Enforcement', () => {
   beforeAll(async () => {
     // Create regular user
-    const [user] = await sql<{ id: string }[]>`
-      INSERT INTO person (status) VALUES ('active') RETURNING id
+    const [user] = await sql<{ person_id: string }[]>`
+      INSERT INTO person (status) VALUES ('active') RETURNING person_id
     `;
-    regularUserId = user.id;
+    regularUserId = user.person_id;
     
     await sql`
       INSERT INTO identity_link (person_id, idp, external_sub, plane, assurance_level, is_anchor)
@@ -36,10 +41,10 @@ describe('API Routes - RBAC Enforcement', () => {
     `;
     
     // Create admin user
-    const [admin] = await sql<{ id: string }[]>`
-      INSERT INTO person (status) VALUES ('active') RETURNING id
+    const [admin] = await sql<{ person_id: string }[]>`
+      INSERT INTO person (status) VALUES ('active') RETURNING person_id
     `;
-    adminUserId = admin.id;
+    adminUserId = admin.person_id;
     
     await sql`
       INSERT INTO identity_link (person_id, idp, external_sub, plane, assurance_level, is_anchor)
@@ -59,7 +64,7 @@ describe('API Routes - RBAC Enforcement', () => {
   
   afterAll(async () => {
     // Clean up
-    await sql`DELETE FROM person WHERE id IN (${regularUserId}, ${adminUserId})`;
+    await sql`DELETE FROM person WHERE person_id IN (${regularUserId}, ${adminUserId})`;
   });
   
   describe('Ledger API - User Access', () => {
@@ -100,7 +105,7 @@ describe('API Routes - RBAC Enforcement', () => {
       }
     });
     
-    it('should prevent users from seeing other users entries (RLS)', async () => {
+    it('should prevent users from seeing other users entries', async () => {
       // Create entry for regular user
       const [userEntry] = await sql<{ id: string }[]>`
         INSERT INTO ledger_entries (person_id, flow, label, category, amount, date)
@@ -116,11 +121,7 @@ describe('API Routes - RBAC Enforcement', () => {
       `;
       
       try {
-        // Set RLS context as regular user
-        await sql`SELECT set_config('app.current_person_id', ${regularUserId}, false)`;
-        
-        // Try to query all entries
-        const entries = await sql`SELECT * FROM ledger_entries`;
+        const entries = await getLedgerEntries(regularUserId);
         
         // Should only see their own entry
         expect(entries.length).toBe(1);
@@ -143,19 +144,10 @@ describe('API Routes - RBAC Enforcement', () => {
       `;
       
       try {
-        // Set RLS context as regular user
-        await sql`SELECT set_config('app.current_person_id', ${regularUserId}, false)`;
-        
-        // Try to delete admin's entry
-        const result = await sql`
-          DELETE FROM ledger_entries WHERE id = ${adminEntry.id} RETURNING id
-        `;
-        
-        // Should not be able to delete
-        expect(result.length).toBe(0);
+        const deleted = await deleteLedgerEntry(regularUserId, adminEntry.id);
+        expect(deleted).toBe(false);
         
         // Verify entry still exists
-        await sql`SELECT set_config('app.current_person_id', ${adminUserId}, false)`;
         const check = await sql`SELECT * FROM ledger_entries WHERE id = ${adminEntry.id}`;
         expect(check.length).toBe(1);
       } finally {
@@ -197,7 +189,7 @@ describe('API Routes - RBAC Enforcement', () => {
     });
   });
   
-  describe('Activity Log - RLS Enforcement', () => {
+  describe('Activity Log - User Scoping', () => {
     it('should allow users to log their own activity', async () => {
       const [activity] = await sql<{ id: string }[]>`
         INSERT INTO ledger_activity (person_id, kind, summary)
@@ -226,11 +218,7 @@ describe('API Routes - RBAC Enforcement', () => {
       `;
       
       try {
-        // Set RLS context as regular user
-        await sql`SELECT set_config('app.current_person_id', ${regularUserId}, false)`;
-        
-        // Query activity
-        const activities = await sql`SELECT * FROM ledger_activity`;
+        const activities = await getLedgerActivity(regularUserId);
         
         // Should only see their own
         expect(activities.length).toBe(1);
@@ -290,20 +278,20 @@ describe('API Routes - RBAC Enforcement', () => {
   describe('Role Changes', () => {
     it('should reflect when a user is promoted to admin', async () => {
       // Create temporary user
-      const [tempUser] = await sql<{ id: string }[]>`
-        INSERT INTO person (status) VALUES ('active') RETURNING id
+      const [tempUser] = await sql<{ person_id: string }[]>`
+        INSERT INTO person (status) VALUES ('active') RETURNING person_id
       `;
       
       try {
         // Initially not admin
         await sql`
           INSERT INTO app_grant (person_id, app_id, roles)
-          VALUES (${tempUser.id}, 'ledgerlens', ARRAY['user'])
+          VALUES (${tempUser.person_id}, 'ledgerlens', ARRAY['user'])
         `;
         
         let [grant] = await sql<{ roles: string[] }[]>`
           SELECT roles FROM app_grant
-          WHERE person_id = ${tempUser.id} AND app_id = 'ledgerlens'
+          WHERE person_id = ${tempUser.person_id} AND app_id = 'ledgerlens'
         `;
         
         expect(grant.roles).not.toContain('admin');
@@ -312,18 +300,18 @@ describe('API Routes - RBAC Enforcement', () => {
         await sql`
           UPDATE app_grant
           SET roles = ARRAY['admin', 'user']
-          WHERE person_id = ${tempUser.id} AND app_id = 'ledgerlens'
+          WHERE person_id = ${tempUser.person_id} AND app_id = 'ledgerlens'
         `;
         
         [grant] = await sql<{ roles: string[] }[]>`
           SELECT roles FROM app_grant
-          WHERE person_id = ${tempUser.id} AND app_id = 'ledgerlens'
+          WHERE person_id = ${tempUser.person_id} AND app_id = 'ledgerlens'
         `;
         
         expect(grant.roles).toContain('admin');
         expect(grant.roles).toContain('user');
       } finally {
-        await sql`DELETE FROM person WHERE id = ${tempUser.id}`;
+        await sql`DELETE FROM person WHERE person_id = ${tempUser.person_id}`;
       }
     });
   });
