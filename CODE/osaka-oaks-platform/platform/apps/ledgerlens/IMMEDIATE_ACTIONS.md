@@ -50,7 +50,36 @@ Sandbox Secret: 371375ff2e9868571639ac2e0c95db
 5. Enter: `https://abc123.ngrok.io/api/plaid/webhook`
 6. Click **Save**
 
-### 3. Add Redirect URI (Optional but Recommended)
+### 3. Enable Required Products (BLOCKS EVERYTHING)
+
+**Direct Link**: https://dashboard.plaid.com/settings/team/products
+
+**Enable These**:
+- ✅ **Transactions** (Required)
+- ✅ **Liabilities** (Required)  
+- ✅ **Balance** (Required)
+- 🔵 **Auth** (Optional)
+
+**Verify** (this is the ground truth, not the dashboard UI):
+```bash
+curl -s -X POST https://sandbox.plaid.com/link/token/create \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"client_id\": \"69e397ba200265000d4ebd6c\",
+    \"secret\": \"YOUR_NEW_SECRET\",
+    \"client_name\": \"LedgerLens\",
+    \"user\": {\"client_user_id\": \"test\"},
+    \"products\": [\"transactions\"],
+    \"optional_products\": [\"liabilities\", \"balance\"],
+    \"country_codes\": [\"US\"],
+    \"language\": \"en\"
+  }" | jq
+```
+
+✅ **Success**: `{"link_token": "link-sandbox-..."}`  
+❌ **Blocked**: `PRODUCTS_NOT_SUPPORTED` (wait 5 min, retry)
+
+### 4. Add Redirect URI (Optional)
 
 **Steps**:
 1. Go to: https://dashboard.plaid.com/developers/api
@@ -59,16 +88,35 @@ Sandbox Secret: 371375ff2e9868571639ac2e0c95db
 4. Enter: `http://localhost:3000/plaid/oauth`
 5. Click **Save**
 
-### 4. Verify Products
+### 4. Enable Required Products (CRITICAL)
 
 **Steps**:
 1. Go to: https://dashboard.plaid.com/settings/team/products
-2. Confirm enabled:
-   - ✅ Transactions
-   - ✅ Liabilities
-   - ✅ Balance
-   - ✅ Identity
-3. If "Account Verification" or "Signal" appear instead, file a support ticket
+2. Enable (toggle or request):
+   - ✅ **Transactions** (Required - feeds ledger)
+   - ✅ **Liabilities** (Required - payment due dates)
+   - ✅ **Balance** (Required - account balances)
+   - 🔵 **Auth** (Optional - if moving money)
+   - 🔵 **Investments** (Optional - holdings)
+
+**Verify it worked** (this is the ground truth):
+```bash
+curl -s -X POST https://sandbox.plaid.com/link/token/create \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"client_id\": \"69e397ba200265000d4ebd6c\",
+    \"secret\": \"YOUR_SECRET\",
+    \"client_name\": \"LedgerLens\",
+    \"user\": {\"client_user_id\": \"test\"},
+    \"products\": [\"transactions\"],
+    \"optional_products\": [\"liabilities\", \"balance\"],
+    \"country_codes\": [\"US\"],
+    \"language\": \"en\"
+  }" | jq
+```
+
+✅ **Success**: Returns `{"link_token": "link-sandbox-...", ...}`  
+❌ **Failed**: `PRODUCTS_NOT_SUPPORTED` = products not enabled yet
 
 ---
 

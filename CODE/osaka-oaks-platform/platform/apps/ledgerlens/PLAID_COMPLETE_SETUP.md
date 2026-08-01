@@ -57,21 +57,7 @@ ngrok http 3000
 
 **Note**: Only needed if you hit OAuth institutions. Not required for initial testing.
 
-#### ✅ Step 5: Verify Products Enabled
-Check: **Settings → Team → All products**
-
-Required enabled:
-- ✅ Transactions
-- ✅ Liabilities
-- ✅ Balance
-- ✅ Identity
-
-Optional but useful:
-- ✅ Auth
-- ✅ Investments
-- ✅ Assets
-
-If **Account Verification** or **Signal** appear instead, you're on the wrong product set. File a support ticket.
+#### ✅ Step 6: Register Webhook (After Product Verification)
 
 ## 🔐 Environment Setup (5 minutes)
 

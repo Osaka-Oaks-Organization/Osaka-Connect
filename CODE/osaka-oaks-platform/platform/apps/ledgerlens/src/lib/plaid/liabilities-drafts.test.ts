@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftsFromLiabilities } from './liabilities-to-calendar';
+import { draftsFromLiabilities } from './liabilities-drafts';
 
 describe('draftsFromLiabilities', () => {
   it('maps credit next due + minimum payment', () => {

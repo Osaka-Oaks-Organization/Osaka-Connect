@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     );
 
     const drafts = draftsFromLiabilities(
-      res.data.liabilities ?? {},
+      (res.data.liabilities ?? {}) as Parameters<typeof draftsFromLiabilities>[0],
       (res.data.accounts ?? []).map((a) => ({
         account_id: a.account_id,
         name: a.name,
