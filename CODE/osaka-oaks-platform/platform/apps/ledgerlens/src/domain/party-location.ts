@@ -31,7 +31,7 @@ export type PartyLocationInfo = {
 
 const COMPANY_PATTERNS: Array<{ re: RegExp; name: string; confidence: number }> = [
   { re: /\bNavy\s+Federal(?:\s+Credit\s+Union)?\b/i, name: 'Navy Federal Credit Union', confidence: 0.95 },
-  { re: /\bNFCU\b/, name: 'Navy Federal Credit Union', confidence: 0.9 },
+  { re: /\bNFCU\b/i, name: 'Navy Federal Credit Union', confidence: 0.9 },
   { re: /\bChase\b(?:\s+Bank)?/i, name: 'Chase', confidence: 0.9 },
   { re: /\bBank\s+of\s+America\b/i, name: 'Bank of America', confidence: 0.9 },
   { re: /\bWells\s+Fargo\b/i, name: 'Wells Fargo', confidence: 0.9 },
