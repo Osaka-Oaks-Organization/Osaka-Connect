@@ -6,7 +6,7 @@ import { usePlaidLink, type PlaidLinkOnSuccess } from 'react-plaid-link';
 import { LINK_TOKEN_KEY, readStoredLinkToken } from '@/components/plaid-link-button';
 
 /**
- * OAuth landing — re-opens Link with the same link_token from localStorage.
+ * OAuth landing — re-opens Link with the same tab-scoped link_token.
  * Must match PLAID_REDIRECT_URI and Plaid Allowed redirect URIs.
  */
 export default function PlaidOAuthPage() {
@@ -36,7 +36,7 @@ export default function PlaidOAuthPage() {
         alert(data.error ?? 'Exchange failed');
         return;
       }
-      localStorage.removeItem(LINK_TOKEN_KEY);
+      sessionStorage.removeItem(LINK_TOKEN_KEY);
       router.replace('/workspace/plaid?linked=1');
     },
     [router],

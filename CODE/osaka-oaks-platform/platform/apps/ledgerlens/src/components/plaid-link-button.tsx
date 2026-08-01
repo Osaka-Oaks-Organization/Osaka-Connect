@@ -72,7 +72,7 @@ function PlaidLinkInner({
           error?: string;
         };
         if (!res.ok) throw new Error(data.error ?? 'Exchange failed');
-        localStorage.removeItem(LINK_TOKEN_KEY);
+        sessionStorage.removeItem(LINK_TOKEN_KEY);
         onLinked?.(data.item_id ?? data.item?.item_id ?? '');
       } catch (err) {
         console.error('[plaid exchange]', err);
@@ -124,7 +124,7 @@ export function PlaidLinkButton({
     setError(null);
     try {
       const t = await fetchLinkToken(updateItemId);
-      localStorage.setItem(LINK_TOKEN_KEY, t);
+      sessionStorage.setItem(LINK_TOKEN_KEY, t);
       setToken(t);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Link token error');
@@ -167,7 +167,7 @@ export function PlaidLinkButton({
 
 export function readStoredLinkToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(LINK_TOKEN_KEY);
+  return sessionStorage.getItem(LINK_TOKEN_KEY);
 }
 
 export { LINK_TOKEN_KEY };

@@ -9,6 +9,17 @@ const isFirebase = process.env.DEPLOY_TARGET === 'firebase';
 const isVercel = process.env.VERCEL === '1';
 
 const nextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/api/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+          { key: 'Pragma', value: 'no-cache' },
+        ],
+      },
+    ];
+  },
   ...(isFirebase
     ? {
         output: 'export',

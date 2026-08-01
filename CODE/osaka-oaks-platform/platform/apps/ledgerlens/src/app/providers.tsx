@@ -1,7 +1,17 @@
 'use client';
 
 import type { Session } from 'next-auth';
-import { SessionProvider } from 'next-auth/react';
+import { SessionProvider, useSession } from 'next-auth/react';
+import { useEffect } from 'react';
+import { clearClientPersistedData } from '@/lib/client-persist';
+
+function PrivacyReset() {
+  const { status } = useSession();
+  useEffect(() => {
+    if (status === 'unauthenticated') clearClientPersistedData();
+  }, [status]);
+  return null;
+}
 
 export function Providers({
   children,
@@ -16,6 +26,7 @@ export function Providers({
   // browser already has a valid session cookie.
   return (
     <SessionProvider session={session ?? undefined} refetchOnWindowFocus={false}>
+      <PrivacyReset />
       {children}
     </SessionProvider>
   );
