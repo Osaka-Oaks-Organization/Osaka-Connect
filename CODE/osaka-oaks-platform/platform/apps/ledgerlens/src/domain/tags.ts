@@ -120,6 +120,7 @@ export function filterLinesByTag(lines: FinanceLine[], tag: string | null | unde
 export const ROUTED_SURFACES = [
   { href: '/workspace', label: 'Workspace', tag: 'workspace' },
   { href: '/dashboard', label: 'Dashboard', tag: 'dashboard' },
+  { href: '/calendar', label: 'Calendar', tag: 'calendar' },
   { href: '/transactions', label: 'Transactions', tag: 'transactions' },
   { href: '/forecast', label: 'Forecast', tag: 'forecast' },
   { href: '/workspace/documents', label: 'Documents', tag: 'document' },

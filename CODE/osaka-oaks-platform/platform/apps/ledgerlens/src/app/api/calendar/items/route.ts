@@ -2,45 +2,17 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { sql } from '@/lib/db';
 import type { CalendarItem } from '@/domain/calendar';
+import { mapCalendarRow } from '@/lib/calendar/map';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-function mapRow(row: Record<string, unknown>): CalendarItem {
-  const dueAt = (row.due_at as string | null) ?? null;
-  const startAt = (row.start_at as string | null) ?? null;
-  const occursOn =
-    (dueAt ?? startAt ?? new Date().toISOString()).slice(0, 10);
-  return {
-    id: String(row.id),
-    personId: String(row.person_id),
-    type: row.type as CalendarItem['type'],
-    title: String(row.title),
-    description: (row.description as string | null) ?? null,
-    occursOn,
-    startAt,
-    endAt: (row.end_at as string | null) ?? null,
-    dueAt,
-    allDay: Boolean(row.all_day),
-    status: row.status as CalendarItem['status'],
-    priority: Number(row.priority ?? 0),
-    location: (row.location as string | null) ?? null,
-    source: String(row.source ?? 'manual'),
-    sourceId: (row.source_id as string | null) ?? null,
-    tags: (row.tags as string[]) ?? [],
-    amountCents:
-      row.amount_cents == null ? null : Number(row.amount_cents),
-    direction: (row.direction as CalendarItem['direction']) ?? null,
-    createdAt: row.created_at as string | undefined,
-    updatedAt: row.updated_at as string | undefined,
-  };
-}
 
 async function requirePersonId(): Promise<string | null> {
   const session = await auth();
   return session?.user?.personId ?? session?.user?.id ?? null;
 }
 
+/** GET ?from=&to= or ?start=&end= — range query scoped to session person. */
 export async function GET(req: Request) {
   const personId = await requirePersonId();
   if (!personId) {
@@ -48,12 +20,13 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const from = searchParams.get('from');
-  const to = searchParams.get('to');
+  const from = searchParams.get('from') ?? searchParams.get('start');
+  const to = searchParams.get('to') ?? searchParams.get('end');
 
   try {
-    const rows = from && to
-      ? await sql`
+    const rows =
+      from && to
+        ? await sql`
           SELECT * FROM calendar_items
           WHERE person_id = ${personId}
             AND (
@@ -62,13 +35,15 @@ export async function GET(req: Request) {
             )
           ORDER BY COALESCE(due_at, start_at) ASC
         `
-      : await sql`
+        : await sql`
           SELECT * FROM calendar_items
           WHERE person_id = ${personId}
           ORDER BY COALESCE(due_at, start_at) ASC
           LIMIT 500
         `;
-    return NextResponse.json({ items: rows.map((r) => mapRow(r as Record<string, unknown>)) });
+    return NextResponse.json({
+      items: rows.map((r) => mapCalendarRow(r as Record<string, unknown>)),
+    });
   } catch (err) {
     console.error('[calendar GET]', err);
     return NextResponse.json(
@@ -92,11 +67,9 @@ export async function POST(req: Request) {
     const occursOn = body.occursOn ?? new Date().toISOString().slice(0, 10);
     const type = body.type ?? 'deadline';
     const dueAt =
-      body.dueAt ??
-      (type === 'event' ? null : `${occursOn}T23:59:00.000Z`);
+      body.dueAt ?? (type === 'event' ? null : `${occursOn}T23:59:00.000Z`);
     const startAt =
-      body.startAt ??
-      (type === 'event' ? `${occursOn}T09:00:00.000Z` : null);
+      body.startAt ?? (type === 'event' ? `${occursOn}T09:00:00.000Z` : null);
 
     if (!dueAt && !startAt) {
       return NextResponse.json({ error: 'date required' }, { status: 400 });
@@ -107,8 +80,8 @@ export async function POST(req: Request) {
       ? await sql`
           INSERT INTO calendar_items (
             id, person_id, type, title, description, start_at, end_at, due_at,
-            all_day, status, priority, location, source, source_id, tags,
-            amount_cents, direction
+            all_day, status, priority, location, meeting_url, source, source_id,
+            tags, amount_cents, direction, recurrence_rule
           ) VALUES (
             ${id}::uuid,
             ${personId},
@@ -122,19 +95,21 @@ export async function POST(req: Request) {
             ${body.status ?? 'pending'},
             ${body.priority ?? 0},
             ${body.location ?? null},
+            ${body.meetingUrl ?? null},
             ${body.source ?? 'manual'},
             ${body.sourceId ?? null},
             ${body.tags ?? []},
             ${body.amountCents ?? null},
-            ${body.direction ?? null}
+            ${body.direction ?? null},
+            ${body.recurrenceRule ?? null}
           )
           RETURNING *
         `
       : await sql`
           INSERT INTO calendar_items (
             person_id, type, title, description, start_at, end_at, due_at,
-            all_day, status, priority, location, source, source_id, tags,
-            amount_cents, direction
+            all_day, status, priority, location, meeting_url, source, source_id,
+            tags, amount_cents, direction, recurrence_rule
           ) VALUES (
             ${personId},
             ${type},
@@ -147,15 +122,20 @@ export async function POST(req: Request) {
             ${body.status ?? 'pending'},
             ${body.priority ?? 0},
             ${body.location ?? null},
+            ${body.meetingUrl ?? null},
             ${body.source ?? 'manual'},
             ${body.sourceId ?? null},
             ${body.tags ?? []},
             ${body.amountCents ?? null},
-            ${body.direction ?? null}
+            ${body.direction ?? null},
+            ${body.recurrenceRule ?? null}
           )
           RETURNING *
         `;
-    return NextResponse.json({ item: mapRow(row as Record<string, unknown>) }, { status: 201 });
+    return NextResponse.json(
+      { item: mapCalendarRow(row as Record<string, unknown>) },
+      { status: 201 },
+    );
   } catch (err) {
     console.error('[calendar POST]', err);
     return NextResponse.json({ error: 'Failed to create item' }, { status: 500 });
@@ -178,14 +158,16 @@ export async function PATCH(req: Request) {
       UPDATE calendar_items SET
         type = COALESCE(${body.type ?? null}, type),
         title = COALESCE(${body.title ?? null}, title),
-        description = COALESCE(${body.description ?? null}, description),
-        start_at = COALESCE(${body.startAt ?? null}, start_at),
-        end_at = COALESCE(${body.endAt ?? null}, end_at),
-        due_at = COALESCE(${body.dueAt ?? null}, due_at),
+        description = CASE WHEN ${body.description !== undefined} THEN ${body.description ?? null} ELSE description END,
+        start_at = CASE WHEN ${body.startAt !== undefined} THEN ${body.startAt ?? null} ELSE start_at END,
+        end_at = CASE WHEN ${body.endAt !== undefined} THEN ${body.endAt ?? null} ELSE end_at END,
+        due_at = CASE WHEN ${body.dueAt !== undefined} THEN ${body.dueAt ?? null} ELSE due_at END,
         all_day = COALESCE(${body.allDay ?? null}, all_day),
         status = COALESCE(${body.status ?? null}, status),
         priority = COALESCE(${body.priority ?? null}, priority),
-        location = COALESCE(${body.location ?? null}, location),
+        location = CASE WHEN ${body.location !== undefined} THEN ${body.location ?? null} ELSE location END,
+        meeting_url = COALESCE(${body.meetingUrl ?? null}, meeting_url),
+        recurrence_rule = COALESCE(${body.recurrenceRule ?? null}, recurrence_rule),
         tags = COALESCE(${body.tags ?? null}, tags),
         amount_cents = COALESCE(${body.amountCents ?? null}, amount_cents),
         direction = COALESCE(${body.direction ?? null}, direction),
@@ -202,7 +184,7 @@ export async function PATCH(req: Request) {
     if (!row) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    return NextResponse.json({ item: mapRow(row as Record<string, unknown>) });
+    return NextResponse.json({ item: mapCalendarRow(row as Record<string, unknown>) });
   } catch (err) {
     console.error('[calendar PATCH]', err);
     return NextResponse.json({ error: 'Failed to update item' }, { status: 500 });

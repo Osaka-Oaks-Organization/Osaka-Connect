@@ -43,7 +43,7 @@ export default async function RootLayout({
             <main id="main" className="flex-1">
               {children}
             </main>
-            <MiniCalendar />
+            {session?.user ? <MiniCalendar /> : null}
             <SiteFooter />
           </Providers>
         </ThemeProvider>

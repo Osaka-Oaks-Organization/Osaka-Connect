@@ -23,16 +23,6 @@ function uid() {
   return crypto.randomUUID();
 }
 
-function loadLocal(): CalendarItem[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as CalendarItem[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 function saveLocal(items: CalendarItem[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   window.dispatchEvent(new Event(EVENT));
@@ -60,21 +50,14 @@ export function useCalendarStore() {
   const [hydrated, setHydrated] = useState(false);
 
   const refresh = useCallback(async () => {
-    const local = loadLocal();
     if (status === 'authenticated' && personId) {
       try {
         const res = await fetch('/api/calendar/items', { cache: 'no-store' });
         if (res.ok) {
           const data = (await res.json()) as { items?: CalendarItem[] };
           const remote = data.items ?? [];
-          // Prefer remote when signed in; keep local-only drafts merged by id
-          const remoteIds = new Set(remote.map((i) => i.id));
-          const merged = [
-            ...remote,
-            ...local.filter((i) => !remoteIds.has(i.id) && !i.personId),
-          ];
-          setItems(merged);
-          saveLocal(merged);
+          setItems(remote);
+          saveLocal(remote);
           setHydrated(true);
           return;
         }
@@ -82,7 +65,9 @@ export function useCalendarStore() {
         // fall through to local
       }
     }
-    setItems(local);
+    // Calendar data is account-owned; never display anonymous or another user's
+    // browser-local drafts when there is no authenticated profile.
+    setItems([]);
     setHydrated(true);
   }, [personId, status]);
 
@@ -256,13 +241,21 @@ export function MiniCalendar() {
             ›
           </button>
         </div>
-        <button
-          type="button"
-          className="text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => setOpen(false)}
-        >
-          Hide
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href="/calendar"
+            className="text-xs text-muted-foreground hover:text-foreground underline"
+          >
+            Open
+          </a>
+          <button
+            type="button"
+            className="text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setOpen(false)}
+          >
+            Hide
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-7 gap-0.5 px-2 pt-2 text-center text-[10px] text-muted-foreground">

@@ -134,6 +134,39 @@ export default function PlaidWorkspacePage() {
     }
   }
 
+  async function syncLiabilitiesToCalendar(itemId: string) {
+    setBusy(true);
+    setSyncMsg(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/plaid/liabilities/sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ item_id: itemId }),
+      });
+      const data = (await res.json()) as {
+        upserted?: number;
+        found?: number;
+        error?: string;
+        error_code?: string;
+        hint?: string;
+      };
+      if (!res.ok) {
+        throw new Error(
+          [data.error_code, data.error, data.hint].filter(Boolean).join(' — ') ||
+            'Liabilities sync failed',
+        );
+      }
+      setSyncMsg(
+        `Calendar: ${data.upserted ?? 0} liability due date(s) from ${data.found ?? 0} account(s). Open /calendar to review.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Liabilities sync failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function unlink(itemId: string) {
     if (!confirm('Disconnect this bank from LedgerLens?')) return;
     setBusy(true);
@@ -231,6 +264,18 @@ export default function PlaidWorkspacePage() {
                   >
                     Sync transactions
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={busy}
+                    onClick={() => void syncLiabilitiesToCalendar(item.item_id)}
+                    title="Requires Liabilities enabled under Settings → Team → Products"
+                  >
+                    Sync dues → calendar
+                  </button>
+                  <a className="btn btn-ghost" href="/calendar">
+                    Open calendar
+                  </a>
                   {item.status === 'login_required' ? (
                     <PlaidLinkButton
                       updateItemId={item.item_id}

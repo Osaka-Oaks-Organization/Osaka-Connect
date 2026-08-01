@@ -28,7 +28,6 @@ const PRODUCT_MAP: Record<string, Products> = {
   liabilities: Products.Liabilities,
   investments: Products.Investments,
   income: Products.IncomeVerification,
-  balance: Products.Balance,
   statements: Products.Statements,
 };
 
@@ -47,13 +46,17 @@ export function plaidProducts(): Products[] {
 }
 
 /**
- * Optional products (liabilities / investments / identity / auth).
- * Institutions that lack them still complete Link.
+ * Optional products — institutions that lack them still complete Link.
+ * Balance is deliberately absent: Plaid says it is not a Link product and is
+ * automatically available through /accounts/balance/get on initialized Items.
+ * Auth stays off until LedgerLens supports money movement.
+ * Enable in Dashboard: Settings → Team → Products
+ * https://dashboard.plaid.com/settings/team/products
  */
 export function plaidOptionalProducts(): Products[] {
   return parseProductList(
     process.env.PLAID_OPTIONAL_PRODUCTS,
-    'liabilities,investments,auth,identity',
+    'liabilities,investments',
   );
 }
 

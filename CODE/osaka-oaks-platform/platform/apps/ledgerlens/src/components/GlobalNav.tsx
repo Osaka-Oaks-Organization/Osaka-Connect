@@ -17,7 +17,9 @@ const marketingLinks = [
 const appLinks = [
   { href: '/workspace', label: 'Workspace' },
   { href: '/dashboard', label: 'Dashboard' },
+  { href: '/calendar', label: 'Calendar' },
   { href: '/transactions', label: 'Transactions' },
+  { href: '/calendar', label: 'Calendar' },
   { href: '/forecast', label: 'Forecast' },
   { href: '/settings', label: 'Settings' },
 ];

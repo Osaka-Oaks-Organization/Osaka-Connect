@@ -386,86 +386,138 @@ export default function DocumentsPage() {
           Add financial data
         </h2>
         <p className="muted">
-          Choose the source that is easiest for you. Bank connections import structured
-          accounts and transactions; statement uploads use OCR and require review.
+          Choose a source. Bank Link imports structured accounts and transactions; PDF
+          upload uses OCR and the review queue below.
         </p>
         <div
+          role="tablist"
+          aria-label="Data source"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(16rem, 1fr))',
             gap: '0.75rem',
+            marginBottom: ingestSource === 'plaid' ? '1rem' : 0,
           }}
         >
-          <a
-            href="#pdf-upload"
-            className="btn btn-ghost"
+          <button
+            type="button"
+            role="tab"
+            aria-selected={ingestSource === 'pdf'}
+            className={ingestSource === 'pdf' ? 'btn btn-primary' : 'btn btn-ghost'}
+            onClick={() => setIngestSource('pdf')}
             style={{
               display: 'block',
               height: 'auto',
               padding: '1rem',
               textAlign: 'left',
-              textDecoration: 'none',
             }}
           >
             <strong>Upload PDF statements</strong>
-            <span className="muted" style={{ display: 'block', marginTop: '0.3rem' }}>
-              Best for statements, bills, debt notices, and documents not available from a bank.
+            <span
+              className={ingestSource === 'pdf' ? undefined : 'muted'}
+              style={{ display: 'block', marginTop: '0.3rem', opacity: ingestSource === 'pdf' ? 0.9 : 1 }}
+            >
+              Best for statements, bills, and documents not available from a bank.
             </span>
-          </a>
-          <a
-            href="/workspace/plaid"
-            className="btn btn-primary"
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={ingestSource === 'plaid'}
+            className={ingestSource === 'plaid' ? 'btn btn-primary' : 'btn btn-ghost'}
+            onClick={() => setIngestSource('plaid')}
             style={{
               display: 'block',
               height: 'auto',
               padding: '1rem',
               textAlign: 'left',
-              textDecoration: 'none',
             }}
           >
-            <strong>Connect or import with Plaid</strong>
-            <span style={{ display: 'block', marginTop: '0.3rem', opacity: 0.82 }}>
-              Securely link a bank, view balances, and sync named transactions without OCR.
+            <strong>Connect bank with Plaid</strong>
+            <span
+              style={{ display: 'block', marginTop: '0.3rem', opacity: 0.85 }}
+            >
+              Link a bank, then sync balances and named transactions — no OCR.
             </span>
-          </a>
+          </button>
         </div>
+
+        {ingestSource === 'plaid' ? (
+          <div
+            id="plaid-connect"
+            style={{
+              borderTop: '1px solid var(--fog)',
+              paddingTop: '1rem',
+            }}
+          >
+            {authStatus !== 'authenticated' ? (
+              <p>
+                <a href="/login">Sign in</a> to connect a bank account with Plaid.
+              </p>
+            ) : (
+              <div className="cta-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <PlaidLinkButton
+                  label="Connect bank with Plaid"
+                  onLinked={(itemId) => {
+                    setPlaidLinkedMsg(
+                      itemId
+                        ? `Bank linked. Sync balances and transactions in Banks.`
+                        : 'Bank linked. Open Banks to sync.',
+                    );
+                    log('plaid', 'Linked bank from Documents via Plaid Link');
+                  }}
+                />
+                <a className="btn btn-ghost" href="/workspace/plaid">
+                  Open bank workspace
+                </a>
+              </div>
+            )}
+            {plaidLinkedMsg ? (
+              <p className="muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                {plaidLinkedMsg}{' '}
+                <a href="/workspace/plaid">Manage linked banks →</a>
+              </p>
+            ) : (
+              <p className="muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                Sandbox login: <code>user_good</code> / <code>pass_good</code>
+                {authStatus === 'authenticated' ? (
+                  <>
+                    {' '}
+                    · Full tools (smoke test, sync, re-auth) live on{' '}
+                    <a href="/workspace/plaid">Banks</a>.
+                  </>
+                ) : null}
+              </p>
+            )}
+          </div>
+        ) : null}
       </section>
       <div className="panel" style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem', gap: '1rem' }}>
-          <p className="muted" style={{ margin: 0, flex: 1 }}>
-            After OCR, review lines below — edit the <strong>name</strong>, pick Income /
-            Expense / Debt, then Add or Dismiss. Raw statement text stays collapsed so
-            stakeholders are not reading OCR noise. Added rows sync to{' '}
-            <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
-            <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
-          </p>
-          <a
-            href="/workspace/plaid"
-            className="btn btn-primary"
-            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-          >
-            🏦 Import from Bank
-          </a>
-        </div>
+        <p className="muted" style={{ marginBottom: '0.75rem' }}>
+          After OCR, review lines below — edit the <strong>name</strong>, pick Income /
+          Expense / Debt, then Add or Dismiss. Raw statement text stays collapsed so
+          stakeholders are not reading OCR noise. Added rows sync to{' '}
+          <a href="/workspace">Workspace</a>, <a href="/dashboard">Dashboard</a>,{' '}
+          <a href="/transactions">Transactions</a>, and <a href="/forecast">Forecast</a>.
+          Prefer bank data? Use <button type="button" className="btn btn-ghost" style={{ padding: '0 0.25rem', verticalAlign: 'baseline' }} onClick={() => setIngestSource('plaid')}>Connect bank with Plaid</button> above.
+        </p>
         <TagFilterBar lines={lines} basePath="/transactions" />
       </div>
       <div className="docs-grid">
         <div className="panel docs-panel" id="pdf-upload">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0 }}>Upload PDFs</h2>
-            <a
-              href="/workspace/plaid"
-              style={{
-                fontSize: '0.875rem',
-                color: 'var(--primary)',
-                textDecoration: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ fontSize: '0.875rem' }}
+              onClick={() => {
+                setIngestSource('plaid');
+                document.getElementById('import-source-title')?.scrollIntoView({ behavior: 'smooth' });
               }}
             >
-              or import from bank →
-            </a>
+              or connect bank (Plaid) →
+            </button>
           </div>
           <p className="muted">
             Pipeline: <strong>unpdf</strong> → Adobe OCR (scanned) → Adobe Extract

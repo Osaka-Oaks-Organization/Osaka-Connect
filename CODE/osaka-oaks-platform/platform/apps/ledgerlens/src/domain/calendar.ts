@@ -28,6 +28,8 @@ export interface CalendarItem {
   status: CalendarItemStatus;
   priority: number;
   location?: string | null;
+  meetingUrl?: string | null;
+  recurrenceRule?: string | null;
   source: string;
   sourceId?: string | null;
   tags: string[];
@@ -35,6 +37,29 @@ export interface CalendarItem {
   direction?: CalendarDirection | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export const CALENDAR_TYPES: CalendarItemType[] = [
+  'event',
+  'task',
+  'deadline',
+  'reminder',
+  'milestone',
+];
+
+export function typeLabel(type: CalendarItemType): string {
+  switch (type) {
+    case 'event':
+      return 'Event';
+    case 'task':
+      return 'Task';
+    case 'deadline':
+      return 'Deadline';
+    case 'reminder':
+      return 'Reminder';
+    case 'milestone':
+      return 'Milestone';
+  }
 }
 
 export function civilDate(d: Date = new Date()): string {

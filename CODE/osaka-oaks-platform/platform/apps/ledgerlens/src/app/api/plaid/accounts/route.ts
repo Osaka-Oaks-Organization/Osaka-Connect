@@ -12,7 +12,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** GET ?item_id=… — balances + auth numbers (masked). */
+/** GET ?item_id=… — real-time balances. Auth numbers are not fetched or exposed. */
 export async function GET(req: Request) {
   const personId = await requirePersonId();
   if (!personId) {
@@ -32,14 +32,9 @@ export async function GET(req: Request) {
     const accessToken = accessTokenFromRow(row);
     const client = getPlaidClient();
 
-    const [balance, auth] = await Promise.all([
-      withPlaidRetry(() =>
-        client.accountsBalanceGet({ access_token: accessToken }),
-      ),
-      withPlaidRetry(() => client.authGet({ access_token: accessToken })).catch(
-        () => null,
-      ),
-    ]);
+    const balance = await withPlaidRetry(() =>
+      client.accountsBalanceGet({ access_token: accessToken }),
+    );
 
     await upsertPlaidAccounts(
       row.id,
@@ -57,7 +52,6 @@ export async function GET(req: Request) {
       item_id: itemId,
       environment: row.environment,
       accounts: balance.data.accounts,
-      numbers: auth?.data.numbers ?? null,
       institution_name: row.institution_name,
     });
   } catch (err) {
