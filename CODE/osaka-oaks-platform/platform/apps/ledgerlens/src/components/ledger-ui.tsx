@@ -48,6 +48,7 @@ type ApiLedgerEntry = {
     frequency?: AmountFrequency;
     tags?: string[];
     sourceDoc?: string;
+    [key: string]: unknown;
   };
 };
 
@@ -63,6 +64,7 @@ function entryToLine(entry: ApiLedgerEntry): FinanceLine {
     frequency: entry.metadata?.frequency ?? 'monthly',
     tags: entry.metadata?.tags ?? [],
     sourceDoc: entry.metadata?.sourceDoc,
+    metadata: entry.metadata,
   };
 }
 
@@ -164,6 +166,7 @@ export function useLedgerStore() {
               date: partial.date,
               source: partial.source ?? 'manual',
               metadata: {
+                ...(partial.metadata ?? {}),
                 frequency: partial.frequency ?? 'monthly',
                 tags,
                 sourceDoc: partial.sourceDoc,

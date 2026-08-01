@@ -1,3 +1,5 @@
+import type { DocumentOwnerMeta, ParserResult } from '@/domain/document-parse';
+import type { DescriptorRecord } from '@/domain/descriptor-parser';
 import type { AmountHit, RateHit } from '@/domain/pdf-amounts';
 
 export type DocumentStatus =
@@ -48,6 +50,12 @@ export type WorkspaceDocument = {
   tables: string[][];
   ocrNote?: string;
   classifiedAs?: string;
+  /** Owner-retained parse envelope (person-scoped). */
+  meta?: DocumentOwnerMeta;
+  parseResult?: ParserResult;
+  descriptors?: DescriptorRecord[];
+  /** Pretty JSON export for Processing tab. */
+  prettyJson?: string;
 };
 
 export function uid(): string {

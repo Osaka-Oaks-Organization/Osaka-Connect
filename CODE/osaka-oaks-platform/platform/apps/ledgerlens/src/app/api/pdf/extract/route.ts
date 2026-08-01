@@ -11,8 +11,8 @@ import {
   parseRatesFromText,
   tagHitsWithDoc,
 } from '@/domain/pdf-amounts';
-import { classifyStatement } from '@/domain/statement-pipeline';
 import { requirePersonId } from '@/lib/plaid/session';
+import { buildParseBundle } from '@/lib/parse-pipeline';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -125,8 +125,21 @@ export async function POST(req: Request) {
     const hits = tagHitsWithDoc(parseAmountsFromText(text), file.name);
     const rates = tagHitsWithDoc(parseRatesFromText(text), file.name);
     const aggregate = aggregateAmounts(hits);
-    const statementKind = classifyStatement(text);
-    pipeline.push(`classify:${statementKind ?? 'review'}`);
+    pipeline.push('financial:classify');
+
+    const bundle = buildParseBundle({
+      personId,
+      filename: file.name,
+      mimeType: file.type || 'application/pdf',
+      byteLength: bytes.length,
+      pageCount: pageCount || null,
+      text,
+      amounts: hits,
+      rates,
+      pipeline,
+      ocrNote,
+    });
+    pipeline.push(`classify:${bundle.meta.documentType}`);
 
     return NextResponse.json({
       ok: true,
@@ -134,7 +147,9 @@ export async function POST(req: Request) {
       pipeline,
       ocrNote,
       pageCount: pageCount || undefined,
-      statementKind,
+      statementKind: bundle.meta.documentType,
+      documentType: bundle.meta.documentType,
+      institution: bundle.meta.institution,
       text,
       amounts: hits,
       rates,
@@ -144,6 +159,15 @@ export async function POST(req: Request) {
         byFlow: aggregate.byFlow,
         uniqueAmounts: aggregate.uniqueAmounts.slice(0, 40),
       },
+      /** Owner-retained metadata + classified fields/records */
+      meta: bundle.meta,
+      parseResult: bundle.result,
+      descriptors: {
+        reviewCount: bundle.descriptors.reviewCount,
+        records: bundle.descriptors.records,
+      },
+      /** Pretty JSON for Processing tab / export */
+      prettyJson: bundle.prettyJson,
       elementCount: Array.isArray((rawJson as { elements?: unknown[] })?.elements)
         ? (rawJson as { elements: unknown[] }).elements.length
         : undefined,

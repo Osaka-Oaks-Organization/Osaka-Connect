@@ -31,6 +31,8 @@ export interface FinanceLine {
   tags?: string[];
   /** Original statement filename when routed from Documents. */
   sourceDoc?: string;
+  /** Owner-scoped audit/provenance data persisted with the server ledger row. */
+  metadata?: Record<string, unknown>;
 }
 
 export interface ActivityEvent {

@@ -134,6 +134,12 @@ export function DocumentsWorkspace() {
     pipeline: string[];
     tables: string[][];
     ocrNote?: string;
+    documentType?: string;
+    institution?: string | null;
+    meta?: WorkspaceDocument['meta'];
+    parseResult?: WorkspaceDocument['parseResult'];
+    descriptors?: WorkspaceDocument['descriptors'];
+    prettyJson?: string;
   }> {
     const body = new FormData();
     body.set('file', file);
@@ -145,6 +151,9 @@ export function DocumentsWorkspace() {
         'PDF extract API is not available on this build. Use Docker/Vercel, or set NEXT_PUBLIC_PDF_API_URL.',
       );
     }
+    if (res.status === 401) {
+      throw new Error('Sign in required to upload and keep document metadata.');
+    }
     const data = (await res.json()) as {
       ok?: boolean;
       error?: string;
@@ -154,6 +163,12 @@ export function DocumentsWorkspace() {
       pipeline?: string[];
       ocrNote?: string;
       tables?: string[][];
+      documentType?: string;
+      institution?: string | null;
+      meta?: WorkspaceDocument['meta'];
+      parseResult?: WorkspaceDocument['parseResult'];
+      descriptors?: { records?: WorkspaceDocument['descriptors'] };
+      prettyJson?: string;
     };
     if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
     return {
@@ -163,6 +178,12 @@ export function DocumentsWorkspace() {
       pipeline: data.pipeline ?? [],
       tables: data.tables ?? [],
       ocrNote: data.ocrNote,
+      documentType: data.documentType,
+      institution: data.institution,
+      meta: data.meta,
+      parseResult: data.parseResult,
+      descriptors: data.descriptors?.records,
+      prettyJson: data.prettyJson,
     };
   }
 
@@ -230,7 +251,14 @@ export function DocumentsWorkspace() {
                   pipeline: result.pipeline,
                   tables: result.tables,
                   ocrNote: result.ocrNote,
-                  classifiedAs: inferDocType(file.name, result.text),
+                  classifiedAs:
+                    result.documentType ??
+                    result.meta?.documentType ??
+                    inferDocType(file.name, result.text),
+                  meta: result.meta,
+                  parseResult: result.parseResult,
+                  descriptors: result.descriptors,
+                  prettyJson: result.prettyJson,
                 }
               : d,
           ),
@@ -301,6 +329,16 @@ export function DocumentsWorkspace() {
         source: 'ocr',
         sourceDoc: doc.name,
         tags: ['document', 'ocr', flow],
+        metadata: {
+          documentId: doc.meta?.documentId ?? doc.id,
+          documentType: doc.meta?.documentType ?? doc.classifiedAs ?? 'unknown',
+          institution: doc.meta?.institution ?? null,
+          parser: 'financial',
+          confidence: amount.confidence,
+          rawContext: amount.context.slice(0, 500),
+          reviewStatus: amount.reviewStatus,
+          retainedByOwner: Boolean(doc.meta?.retained),
+        },
       });
     });
     const postedIds = new Set(records.map((record) => record.id));
@@ -343,6 +381,19 @@ export function DocumentsWorkspace() {
       'debt',
       `Draft debt ${debt.name}: ${formatUsd(debt.balance)} @ ${formatRatePct(debt.aprAnnual)}`,
     );
+  }
+
+  function exportMetadata(doc: WorkspaceDocument) {
+    if (!canPersist || !doc.prettyJson) return;
+    const blob = new Blob([doc.prettyJson], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${prettyName(doc.name) || 'ledgerlens-document'}.metadata.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   function runPrimary() {
@@ -729,6 +780,14 @@ export function DocumentsWorkspace() {
               <button
                 type="button"
                 className="btn btn-ghost"
+                disabled={!canPersist || !selected.prettyJson}
+                onClick={() => exportMetadata(selected)}
+              >
+                Export metadata JSON
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
                 onClick={() => setSelectedId(null)}
               >
                 Close
@@ -768,7 +827,7 @@ function OverviewTab({
   onCreateDebt: () => void;
   canPersist: boolean;
 }) {
-  const institution = inferInstitution(doc.text);
+  const institution = doc.meta?.institution ?? inferInstitution(doc.text);
   const balance =
     doc.amounts.find((a) => a.suggestedFlow === 'debt') ??
     [...doc.amounts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
@@ -1277,9 +1336,17 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
       ? `Pipeline: ${doc.pipeline.join(' → ')}`
       : 'Native text extraction attempted',
     doc.classifiedAs ? `Classified as ${doc.classifiedAs}` : null,
+    doc.meta?.institution ? `Institution ${doc.meta.institution}` : null,
+    doc.meta?.parsersUsed?.length
+      ? `Parsers: ${doc.meta.parsersUsed.join(', ')}`
+      : null,
     `${doc.amounts.length} monetary values detected`,
     `${doc.rates.length} interest rate field${doc.rates.length === 1 ? '' : 's'} detected`,
+    doc.descriptors?.length
+      ? `${doc.descriptors.length} transaction descriptors parsed (${doc.descriptors.filter((d) => d.needsReview).length} need review)`
+      : null,
     `${needsReviewCount(doc)} fields sent for review`,
+    doc.meta?.retained ? 'Owner metadata retained for re-parse / audit' : null,
     doc.ocrNote ?? null,
   ].filter(Boolean) as string[];
 
@@ -1291,6 +1358,28 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
           <li key={s}>{s}</li>
         ))}
       </ol>
+      <details style={{ marginTop: '1rem' }} open={Boolean(doc.prettyJson)}>
+        <summary>View pretty JSON (aggregate + metadata)</summary>
+        <pre
+          style={{
+            whiteSpace: 'pre-wrap',
+            fontSize: '0.78rem',
+            maxHeight: '22rem',
+            overflow: 'auto',
+          }}
+        >
+          {doc.prettyJson ||
+            JSON.stringify(
+              {
+                meta: doc.meta ?? null,
+                aggregate: doc.parseResult?.aggregate ?? null,
+                descriptors: doc.descriptors?.length ?? 0,
+              },
+              null,
+              2,
+            )}
+        </pre>
+      </details>
       <details style={{ marginTop: '1rem' }}>
         <summary>View raw extracted text</summary>
         <pre
@@ -1309,12 +1398,16 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
         <pre style={{ fontSize: '0.78rem', whiteSpace: 'pre-wrap' }}>
           {JSON.stringify(
             {
-              amounts: doc.amounts.length,
+              documentType: doc.meta?.documentType ?? doc.classifiedAs,
+              parsersUsed: doc.meta?.parsersUsed,
+              fieldCount: doc.parseResult?.fields.length ?? doc.amounts.length,
+              recordCount: doc.parseResult?.records.length ?? 0,
               rates: doc.rates.map((r) => ({
                 rate: r.rate,
                 matches: r.candidates.length,
               })),
               tables: doc.tables.length,
+              descriptorReview: doc.descriptors?.filter((d) => d.needsReview).length ?? 0,
             },
             null,
             2,
