@@ -1,0 +1,1371 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { useLedgerStore } from '@/components/ledger-ui';
+import { useDebtStore } from '@/components/debt-store';
+import { draftDebtFromOcr } from '@/domain/debt';
+import {
+  AMOUNT_FREQUENCIES,
+  formatFrequency,
+  formatUsd,
+  type AmountFrequency,
+  type MoneyFlow,
+} from '@/domain/finance';
+import {
+  aggregateAmounts,
+  formatRatePct,
+  labelForHit,
+  parseRatesFromText,
+  tagHitsWithDoc,
+  type AmountHit,
+  type RateHit,
+} from '@/domain/pdf-amounts';
+import {
+  collapseRateFields,
+  confirmedCount,
+  inferDocType,
+  inferInstitution,
+  needsReviewCount,
+  primaryActionLabel,
+  statusLabel,
+  toWorkspaceAmounts,
+  uid,
+  type DocTab,
+  type QueueFilter,
+  type WorkspaceAmount,
+  type WorkspaceDocument,
+} from '@/domain/document-workspace';
+
+type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both';
+
+function ensureLabeled(hit: AmountHit): AmountHit {
+  if (hit.label?.trim()) return hit;
+  return {
+    ...hit,
+    label: labelForHit(hit.context, hit.amount, hit.sourceDoc),
+  };
+}
+
+function prettyName(name: string): string {
+  return name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+}
+
+export function DocumentsWorkspace() {
+  const { status: authStatus } = useSession();
+  const { addLine, lines, canPersist, log } = useLedgerStore();
+  const { upsertDebt } = useDebtStore();
+
+  const [docs, setDocs] = useState<WorkspaceDocument[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<DocTab>('overview');
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('queue');
+  const [search, setSearch] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [mode, setMode] = useState<Mode>('auto');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expandedFieldId, setExpandedFieldId] = useState<string | null>(null);
+  const [reviewFilter, setReviewFilter] = useState<'needs' | 'confirmed' | 'ignored' | 'all'>(
+    'needs',
+  );
+  const [selectedAmountIds, setSelectedAmountIds] = useState<Set<string>>(new Set());
+  const fileInputRef = useRef<HTMLInputElement>(null!);
+
+  const selected = docs.find((d) => d.id === selectedId) ?? null;
+
+  const kpis = useMemo(() => {
+    const allAmounts = docs.flatMap((d) => d.amounts);
+    const debtTotal = allAmounts
+      .filter((a) => a.suggestedFlow === 'debt' && a.reviewStatus !== 'ignored')
+      .reduce((s, a) => s + Math.abs(a.amount), 0);
+    const needReview = docs.filter(
+      (d) => d.status === 'review_required' || needsReviewCount(d) > 0,
+    ).length;
+    const records = lines.filter((l) => l.source === 'ocr').length;
+    return {
+      documents: docs.length,
+      needReview,
+      debtTotal,
+      records,
+    };
+  }, [docs, lines]);
+
+  const attention = useMemo(() => {
+    const items: string[] = [];
+    let classify = 0;
+    let lowRate = 0;
+    for (const d of docs) {
+      classify += d.amounts.filter(
+        (a) => a.reviewStatus === 'unreviewed' && !a.suggestedFlow,
+      ).length;
+      lowRate += d.rates.filter((r) => r.candidates.length > 1).length;
+    }
+    if (classify) items.push(`${classify} amount${classify === 1 ? '' : 's'} need classification`);
+    if (lowRate) items.push(`${lowRate} rate${lowRate === 1 ? '' : 's'} with multiple matches`);
+    const failed = docs.filter((d) => d.status === 'failed').length;
+    if (failed) items.push(`${failed} document${failed === 1 ? '' : 's'} failed`);
+    return items;
+  }, [docs]);
+
+  const visibleDocs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return docs.filter((d) => {
+      if (queueFilter === 'review') {
+        if (d.status !== 'review_required' && needsReviewCount(d) === 0) return false;
+      }
+      if (queueFilter === 'completed' && d.status !== 'completed') return false;
+      if (!q) return true;
+      return d.name.toLowerCase().includes(q) || prettyName(d.name).toLowerCase().includes(q);
+    });
+  }, [docs, queueFilter, search]);
+
+  const recentLedger = useMemo(
+    () => lines.filter((l) => l.source === 'ocr').slice(0, 6),
+    [lines],
+  );
+
+  async function extractOne(file: File): Promise<{
+    text: string;
+    amounts: AmountHit[];
+    rates: RateHit[];
+    pipeline: string[];
+    tables: string[][];
+    ocrNote?: string;
+  }> {
+    const body = new FormData();
+    body.set('file', file);
+    body.set('mode', mode);
+    const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(/\/$/, '');
+    const res = await fetch(`${apiBase}/api/pdf/extract`, { method: 'POST', body });
+    if (res.status === 404) {
+      throw new Error(
+        'PDF extract API is not available on this build. Use Docker/Vercel, or set NEXT_PUBLIC_PDF_API_URL.',
+      );
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      text?: string;
+      amounts?: AmountHit[];
+      rates?: RateHit[];
+      pipeline?: string[];
+      ocrNote?: string;
+      tables?: string[][];
+    };
+    if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
+    return {
+      text: data.text ?? '',
+      amounts: (data.amounts ?? []).map(ensureLabeled),
+      rates: data.rates ?? parseRatesFromText(data.text ?? ''),
+      pipeline: data.pipeline ?? [],
+      tables: data.tables ?? [],
+      ocrNote: data.ocrNote,
+    };
+  }
+
+  async function onUploadFiles(fileList: FileList | File[] | null) {
+    if (!fileList) return;
+    const files = Array.from(fileList).filter((f) =>
+      f.name.toLowerCase().endsWith('.pdf'),
+    );
+    if (!files.length) {
+      setError('PDF only for now');
+      return;
+    }
+
+    setUploadOpen(false);
+    setBusy(true);
+    setError(null);
+
+    const placeholders: WorkspaceDocument[] = files.map((f) => ({
+      id: uid(),
+      name: f.name,
+      status: 'queued',
+      text: '',
+      amounts: [],
+      rates: [],
+      pipeline: [],
+      tables: [],
+    }));
+    setDocs((prev) => [...placeholders, ...prev]);
+    setSelectedId(placeholders[0]?.id ?? null);
+    setTab('processing');
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const docId = placeholders[i].id;
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === docId ? { ...d, status: 'extracting' } : d,
+        ),
+      );
+      try {
+        const result = await extractOne(file);
+        const amounts = toWorkspaceAmounts(
+          tagHitsWithDoc(result.amounts, file.name).map(ensureLabeled),
+        );
+        const rates = collapseRateFields(tagHitsWithDoc(result.rates, file.name));
+        const need = amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
+        setDocs((prev) =>
+          prev.map((d) =>
+            d.id === docId
+              ? {
+                  ...d,
+                  status: need > 0 ? 'review_required' : 'ready',
+                  text: result.text,
+                  amounts,
+                  rates,
+                  pipeline: result.pipeline,
+                  tables: result.tables,
+                  ocrNote: result.ocrNote,
+                  classifiedAs: inferDocType(file.name, result.text),
+                }
+              : d,
+          ),
+        );
+        log(
+          'ocr',
+          `Parsed ${file.name} (${amounts.length} amounts, ${rates.length} rates)`,
+        );
+      } catch (e) {
+        const message = e instanceof Error ? e.message : 'Upload failed';
+        setDocs((prev) =>
+          prev.map((d) =>
+            d.id === docId ? { ...d, status: 'failed', error: message } : d,
+          ),
+        );
+        log('ocr_error', `${file.name}: ${message}`);
+        setError(message);
+      }
+    }
+
+    setBusy(false);
+    setTab('overview');
+  }
+
+  function updateAmount(
+    docId: string,
+    amountId: string,
+    patch: Partial<WorkspaceAmount>,
+  ) {
+    setDocs((prev) =>
+      prev.map((d) =>
+        d.id !== docId
+          ? d
+          : {
+              ...d,
+              amounts: d.amounts.map((a) =>
+                a.id === amountId ? { ...a, ...patch } : a,
+              ),
+            },
+      ),
+    );
+  }
+
+  function confirmAmount(doc: WorkspaceDocument, amount: WorkspaceAmount) {
+    if (!canPersist) return;
+    const flow = amount.suggestedFlow ?? 'expense';
+    const frequency = amount.frequency ?? 'monthly';
+    addLine({
+      flow,
+      frequency,
+      label: (amount.label || 'OCR amount').slice(0, 80),
+      amount: Math.abs(amount.amount),
+      category: amount.suggestedFlow ?? 'ocr',
+      date: new Date().toISOString().slice(0, 10),
+      source: 'ocr',
+      sourceDoc: doc.name,
+      tags: ['document', 'ocr', flow],
+    });
+    updateAmount(doc.id, amount.id, { reviewStatus: 'confirmed' });
+  }
+
+  function postConfirmed(doc: WorkspaceDocument) {
+    if (!canPersist) return;
+    doc.amounts
+      .filter((a) => a.reviewStatus === 'unreviewed' && a.suggestedFlow)
+      .forEach((a) => confirmAmount(doc, a));
+    setDocs((prev) =>
+      prev.map((d) =>
+        d.id === doc.id ? { ...d, status: 'completed' } : d,
+      ),
+    );
+  }
+
+  function createDebt(doc: WorkspaceDocument) {
+    if (!canPersist) return;
+    const balance =
+      doc.amounts.find((a) => a.suggestedFlow === 'debt') ??
+      [...doc.amounts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
+    const rateField = doc.rates[0];
+    if (!balance || !rateField) return;
+    const preferred =
+      rateField.candidates.find((c) => c.id === rateField.preferredId) ??
+      rateField.candidates[0];
+    const debt = draftDebtFromOcr({
+      name:
+        balance.label?.slice(0, 60) ||
+        inferInstitution(doc.text) ||
+        prettyName(doc.name),
+      balance: Math.abs(balance.amount),
+      aprAnnual: preferred.rate,
+      sourceDoc: doc.name,
+    });
+    upsertDebt(debt);
+    log(
+      'debt',
+      `Draft debt ${debt.name}: ${formatUsd(debt.balance)} @ ${formatRatePct(debt.aprAnnual)}`,
+    );
+  }
+
+  function runPrimary() {
+    if (!canPersist) {
+      window.location.href = '/login';
+      return;
+    }
+    if (!docs.length || uploadOpen) {
+      setUploadOpen(true);
+      return;
+    }
+    if (busy) return;
+    if (selected) {
+      const n = needsReviewCount(selected);
+      if (n > 0) {
+        setTab('review');
+        return;
+      }
+      if (selected.status !== 'completed') {
+        postConfirmed(selected);
+        return;
+      }
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === selected.id ? { ...d, status: 'completed' } : d,
+        ),
+      );
+      return;
+    }
+    const first = docs.find((d) => d.status === 'review_required');
+    if (first) {
+      setSelectedId(first.id);
+      setTab('review');
+      return;
+    }
+    setUploadOpen(true);
+  }
+
+  const primaryLabel = primaryActionLabel({
+    docs,
+    selected,
+    canPersist: Boolean(canPersist),
+  });
+
+  return (
+    <div className="docs-workspace">
+      <header
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          marginBottom: '0.75rem',
+        }}
+      >
+        <div>
+          <h1 className="workspace-title" style={{ marginBottom: '0.35rem' }}>
+            Documents
+          </h1>
+          <p className="muted" style={{ margin: 0 }}>
+            Upload, review, and add financial records to your ledger
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <input
+            type="search"
+            placeholder="Search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search documents"
+            style={{
+              border: '1px solid var(--fog)',
+              background: 'transparent',
+              padding: '0.45rem 0.7rem',
+              minWidth: '10rem',
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setUploadOpen(true)}
+            disabled={busy}
+          >
+            + Upload
+          </button>
+        </div>
+      </header>
+
+      {!canPersist ? (
+        <p className="panel muted" role="status">
+          <a href="/login">Sign in</a> to save lines and debts. Guests see empty
+          totals — nothing is cached.
+        </p>
+      ) : null}
+
+      {error ? (
+        <p className="panel" role="alert" style={{ color: 'var(--danger, #9f1239)' }}>
+          {error}
+        </p>
+      ) : null}
+
+      <div className="docs-kpi" aria-label="Summary">
+        <article>
+          <strong>{kpis.documents}</strong>
+          <span>Documents</span>
+        </article>
+        <article>
+          <strong>{kpis.needReview}</strong>
+          <span>Need review</span>
+        </article>
+        <article>
+          <strong>{formatUsd(kpis.debtTotal)}</strong>
+          <span>Debt detected</span>
+        </article>
+        <article>
+          <strong>{kpis.records}</strong>
+          <span>Ledger records</span>
+        </article>
+      </div>
+
+      <div className="docs-local-nav" role="tablist" aria-label="Document views">
+        {(
+          [
+            ['queue', 'Queue'],
+            ['review', 'Review'],
+            ['completed', 'Completed'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={queueFilter === id}
+            onClick={() => setQueueFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="docs-grid-2">
+        <section className="panel" style={{ marginBottom: 0 }}>
+          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>
+            DOCUMENT QUEUE
+          </h2>
+          {!visibleDocs.length ? (
+            <p className="muted">
+              No documents yet. Upload a statement to start the review workflow.
+            </p>
+          ) : (
+            visibleDocs.map((doc) => {
+              const n = needsReviewCount(doc);
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  className="docs-queue-row"
+                  aria-current={selectedId === doc.id ? 'true' : undefined}
+                  onClick={() => {
+                    setSelectedId(doc.id);
+                    setTab(n > 0 ? 'review' : 'overview');
+                    setExpandedFieldId(null);
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: 'block' }}>{prettyName(doc.name)}</strong>
+                    <span className="muted" style={{ display: 'block', fontSize: '0.85rem' }}>
+                      {doc.classifiedAs ?? 'Financial document'}
+                      {doc.status === 'extracting' ? ' · Extracting fields' : null}
+                      {doc.status === 'failed' && doc.error ? ` · ${doc.error}` : null}
+                    </span>
+                    <span className="muted" style={{ fontSize: '0.8rem' }}>
+                      {statusLabel(doc.status)}
+                      {doc.amounts.length
+                        ? ` · ${doc.amounts.length} amounts`
+                        : null}
+                      {n > 0 ? ` · ${n} to review` : null}
+                    </span>
+                  </div>
+                  <span className="chev" aria-hidden>
+                    ›
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </section>
+
+        <aside className="panel" style={{ marginBottom: 0 }}>
+          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>
+            NEEDS ATTENTION
+          </h2>
+          {!attention.length ? (
+            <p className="muted">Nothing flagged. Upload or open a document to continue.</p>
+          ) : (
+            <ul style={{ margin: '0 0 1rem', paddingLeft: '1.1rem' }}>
+              {attention.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: '100%' }}
+            onClick={runPrimary}
+            disabled={busy && primaryLabel.startsWith('Processing')}
+          >
+            {primaryLabel}
+          </button>
+        </aside>
+      </div>
+
+      <section className="panel">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            gap: '1rem',
+          }}
+        >
+          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em', margin: 0 }}>
+            RECENT LEDGER RECORDS
+          </h2>
+          <a href="/transactions" className="muted">
+            View all ›
+          </a>
+        </div>
+        {!recentLedger.length ? (
+          <p className="muted">Confirmed document amounts will appear here.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                {recentLedger.map((line) => (
+                  <tr key={line.id}>
+                    <td>{line.date}</td>
+                    <td>{line.label}</td>
+                    <td style={{ textTransform: 'capitalize' }}>{line.flow}</td>
+                    <td>{formatUsd(line.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selected ? (
+        <>
+          <div
+            className="docs-drawer-backdrop"
+            role="presentation"
+            onClick={() => setSelectedId(null)}
+          />
+          <div
+            className="docs-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={prettyName(selected.name)}
+          >
+            <header className="docs-drawer-header">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setSelectedId(null)}
+              >
+                ‹ Documents
+              </button>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong style={{ display: 'block' }}>{prettyName(selected.name)}</strong>
+                <span className="muted" style={{ fontSize: '0.85rem' }}>
+                  {selected.classifiedAs ?? 'Document'} · {statusLabel(selected.status)}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-label="Close"
+                onClick={() => setSelectedId(null)}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="docs-drawer-tabs" role="tablist">
+              {(
+                [
+                  ['overview', 'Overview'],
+                  ['review', `Review ${needsReviewCount(selected)}`],
+                  ['records', `Records ${confirmedCount(selected)}`],
+                  ['preview', 'Preview'],
+                  ['processing', 'Processing'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="docs-drawer-body">
+              {tab === 'overview' ? (
+                <OverviewTab
+                  doc={selected}
+                  onCreateDebt={() => createDebt(selected)}
+                  canPersist={Boolean(canPersist)}
+                />
+              ) : null}
+              {tab === 'review' ? (
+                <ReviewTab
+                  doc={selected}
+                  filter={reviewFilter}
+                  onFilter={setReviewFilter}
+                  expandedId={expandedFieldId}
+                  onExpand={setExpandedFieldId}
+                  selectedIds={selectedAmountIds}
+                  onSelectIds={setSelectedAmountIds}
+                  onUpdate={updateAmount}
+                  onPreferRate={(rateId, candidateId) => {
+                    setDocs((prev) =>
+                      prev.map((d) =>
+                        d.id !== selected.id
+                          ? d
+                          : {
+                              ...d,
+                              rates: d.rates.map((r) =>
+                                r.id === rateId
+                                  ? { ...r, preferredId: candidateId }
+                                  : r,
+                              ),
+                            },
+                      ),
+                    );
+                  }}
+                  onConfirm={(a) => confirmAmount(selected, a)}
+                  onIgnore={(a) =>
+                    updateAmount(selected.id, a.id, { reviewStatus: 'ignored' })
+                  }
+                  canPersist={Boolean(canPersist)}
+                />
+              ) : null}
+              {tab === 'records' ? (
+                <RecordsTab doc={selected} />
+              ) : null}
+              {tab === 'preview' ? (
+                <PreviewTab doc={selected} />
+              ) : null}
+              {tab === 'processing' ? (
+                <ProcessingTab doc={selected} />
+              ) : null}
+            </div>
+
+            <footer className="docs-drawer-footer">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setSelectedId(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={runPrimary}
+                disabled={busy}
+              >
+                {primaryLabel}
+              </button>
+            </footer>
+          </div>
+        </>
+      ) : null}
+
+      {uploadOpen ? (
+        <UploadDialog
+          mode={mode}
+          onMode={setMode}
+          onClose={() => setUploadOpen(false)}
+          onFiles={onUploadFiles}
+          fileInputRef={fileInputRef}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function OverviewTab({
+  doc,
+  onCreateDebt,
+  canPersist,
+}: {
+  doc: WorkspaceDocument;
+  onCreateDebt: () => void;
+  canPersist: boolean;
+}) {
+  const institution = inferInstitution(doc.text);
+  const balance =
+    doc.amounts.find((a) => a.suggestedFlow === 'debt') ??
+    [...doc.amounts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0];
+  const rate = doc.rates[0];
+  const preferred = rate?.candidates.find((c) => c.id === rate.preferredId);
+
+  return (
+    <div>
+      <h3 style={{ marginTop: 0 }}>Document summary</h3>
+      <dl
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.65rem 1.25rem',
+          margin: '0 0 1.25rem',
+        }}
+      >
+        <div>
+          <dt className="muted">Institution</dt>
+          <dd style={{ margin: 0 }}>{institution ?? '—'}</dd>
+        </div>
+        <div>
+          <dt className="muted">Document type</dt>
+          <dd style={{ margin: 0 }}>{doc.classifiedAs ?? '—'}</dd>
+        </div>
+        <div>
+          <dt className="muted">Balance</dt>
+          <dd style={{ margin: 0 }}>
+            {balance ? formatUsd(Math.abs(balance.amount)) : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt className="muted">Interest rate</dt>
+          <dd style={{ margin: 0 }}>
+            {preferred ? formatRatePct(preferred.rate) : '—'}
+            {rate && rate.candidates.length > 1 ? (
+              <span className="muted"> · {rate.candidates.length} matches</span>
+            ) : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="muted">Extracted records</dt>
+          <dd style={{ margin: 0 }}>{doc.amounts.length}</dd>
+        </div>
+        <div>
+          <dt className="muted">Need review</dt>
+          <dd style={{ margin: 0 }}>{needsReviewCount(doc)}</dd>
+        </div>
+      </dl>
+
+      {balance && preferred ? (
+        <div className="panel" style={{ marginBottom: '1rem' }}>
+          <h3 style={{ marginTop: 0 }}>Suggested action</h3>
+          <p style={{ marginTop: 0 }}>
+            Create one debt account using the detected balance and interest rate.
+          </p>
+          <p className="muted">
+            {formatUsd(Math.abs(balance.amount))} @ {formatRatePct(preferred.rate)}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canPersist}
+            onClick={onCreateDebt}
+          >
+            Create debt record
+          </button>
+        </div>
+      ) : null}
+
+      <details>
+        <summary className="muted">Account details</summary>
+        <p className="muted">Source file: {doc.name}</p>
+      </details>
+      <details>
+        <summary className="muted">Detected totals</summary>
+        <p className="muted">
+          Aggregate {formatUsd(aggregateAmounts(doc.amounts).total)} across{' '}
+          {doc.amounts.length} amounts
+        </p>
+      </details>
+      <details>
+        <summary className="muted">Document metadata</summary>
+        <p className="muted">
+          Status {statusLabel(doc.status)}
+          {doc.ocrNote ? ` · ${doc.ocrNote}` : ''}
+        </p>
+      </details>
+    </div>
+  );
+}
+
+function ReviewTab({
+  doc,
+  filter,
+  onFilter,
+  expandedId,
+  onExpand,
+  selectedIds,
+  onSelectIds,
+  onUpdate,
+  onPreferRate,
+  onConfirm,
+  onIgnore,
+  canPersist,
+}: {
+  doc: WorkspaceDocument;
+  filter: 'needs' | 'confirmed' | 'ignored' | 'all';
+  onFilter: (f: 'needs' | 'confirmed' | 'ignored' | 'all') => void;
+  expandedId: string | null;
+  onExpand: (id: string | null) => void;
+  selectedIds: Set<string>;
+  onSelectIds: (s: Set<string>) => void;
+  onUpdate: (docId: string, amountId: string, patch: Partial<WorkspaceAmount>) => void;
+  onPreferRate: (rateId: string, candidateId: string) => void;
+  onConfirm: (a: WorkspaceAmount) => void;
+  onIgnore: (a: WorkspaceAmount) => void;
+  canPersist: boolean;
+}) {
+  const groups = {
+    needs: doc.amounts.filter((a) => a.reviewStatus === 'unreviewed'),
+    confirmed: doc.amounts.filter(
+      (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
+    ),
+    ignored: doc.amounts.filter((a) => a.reviewStatus === 'ignored'),
+  };
+  const rows =
+    filter === 'all'
+      ? doc.amounts
+      : filter === 'needs'
+        ? groups.needs
+        : filter === 'confirmed'
+          ? groups.confirmed
+          : groups.ignored;
+
+  const reviewed = groups.confirmed.length + groups.ignored.length;
+  const total = doc.amounts.length || 1;
+
+  return (
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: '0.75rem',
+          flexWrap: 'wrap',
+          marginBottom: '0.75rem',
+        }}
+      >
+        <h3 style={{ margin: 0 }}>Review extracted information</h3>
+        <span className="muted">
+          {reviewed} of {doc.amounts.length} reviewed
+        </span>
+      </div>
+
+      <div className="docs-local-nav" role="tablist" aria-label="Review groups">
+        {(
+          [
+            ['needs', `Needs review ${groups.needs.length}`],
+            ['confirmed', `Confirmed ${groups.confirmed.length}`],
+            ['ignored', `Ignored ${groups.ignored.length}`],
+            ['all', `All ${doc.amounts.length}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={filter === id}
+            onClick={() => onFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {selectedIds.size > 0 ? (
+        <div
+          className="panel"
+          style={{
+            display: 'flex',
+            gap: '0.5rem',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>{selectedIds.size} selected</span>
+          <select
+            aria-label="Set type"
+            defaultValue=""
+            onChange={(e) => {
+              const flow = e.target.value as MoneyFlow;
+              if (!flow) return;
+              selectedIds.forEach((id) =>
+                onUpdate(doc.id, id, {
+                  suggestedFlow: flow,
+                  noise: false,
+                  reviewStatus: 'edited',
+                }),
+              );
+              e.target.value = '';
+            }}
+          >
+            <option value="">Set type ▾</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+            <option value="debt">Debt</option>
+          </select>
+          <select
+            aria-label="Set frequency"
+            defaultValue=""
+            onChange={(e) => {
+              const frequency = e.target.value as AmountFrequency;
+              if (!frequency) return;
+              selectedIds.forEach((id) => onUpdate(doc.id, id, { frequency }));
+              e.target.value = '';
+            }}
+          >
+            <option value="">Set frequency ▾</option>
+            {AMOUNT_FREQUENCIES.map((f) => (
+              <option key={f} value={f}>
+                {formatFrequency(f)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canPersist}
+            onClick={() => {
+              rows
+                .filter((a) => selectedIds.has(a.id))
+                .forEach((a) => onConfirm(a));
+              onSelectIds(new Set());
+            }}
+          >
+            Confirm
+          </button>
+        </div>
+      ) : null}
+
+      <p className="muted" style={{ marginTop: 0 }}>
+        Progress {Math.round((reviewed / total) * 100)}%
+      </p>
+
+      {doc.rates.map((rate) => (
+        <details
+          key={rate.id}
+          className="docs-field"
+          open={expandedId === rate.id}
+          onToggle={(e) =>
+            onExpand((e.target as HTMLDetailsElement).open ? rate.id : null)
+          }
+        >
+          <summary>
+            <strong>Interest rate · {formatRatePct(rate.rate)}</strong>
+            {rate.candidates.length > 1 ? (
+              <span className="muted"> · {rate.candidates.length} matches</span>
+            ) : null}
+          </summary>
+          <div style={{ marginTop: '0.75rem' }}>
+            {rate.candidates
+              .slice()
+              .sort((a, b) => b.confidence - a.confidence)
+              .map((c) => (
+                <label
+                  key={c.id}
+                  style={{
+                    display: 'block',
+                    marginBottom: '0.5rem',
+                    fontSize: '0.9rem',
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name={rate.id}
+                    checked={rate.preferredId === c.id}
+                    onChange={() => onPreferRate(rate.id, c.id)}
+                  />{' '}
+                  {c.kind} · {Math.round(c.confidence * 100)}%{' '}
+                  <span className="muted" title={c.context}>
+                    “{c.context.slice(0, 80)}
+                    {c.context.length > 80 ? '…' : ''}”
+                  </span>
+                </label>
+              ))}
+          </div>
+        </details>
+      ))}
+
+      {rows.map((amount) => {
+        const open = expandedId === amount.id;
+        return (
+          <div key={amount.id} className="docs-field">
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+              <input
+                type="checkbox"
+                checked={selectedIds.has(amount.id)}
+                onChange={(e) => {
+                  const next = new Set(selectedIds);
+                  if (e.target.checked) next.add(amount.id);
+                  else next.delete(amount.id);
+                  onSelectIds(next);
+                }}
+                aria-label={`Select ${amount.label}`}
+              />
+              <button
+                type="button"
+                onClick={() => onExpand(open ? null : amount.id)}
+                style={{
+                  flex: 1,
+                  textAlign: 'left',
+                  border: 0,
+                  background: 'transparent',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                <strong style={{ display: 'block' }}>
+                  {amount.label || 'Amount'}
+                </strong>
+                <span>
+                  {formatUsd(Math.abs(amount.amount))}
+                  {amount.suggestedFlow ? ` · ${amount.suggestedFlow}` : ' · untyped'}
+                  {' · '}
+                  {Math.round(amount.confidence * 100)}%
+                </span>
+              </button>
+            </div>
+            {open ? (
+              <div style={{ marginTop: '0.75rem', paddingLeft: '1.5rem' }}>
+                <p className="muted" title={amount.context}>
+                  {amount.context.slice(0, 160)}
+                  {amount.context.length > 160 ? '…' : ''}
+                </p>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    marginBottom: '0.75rem',
+                  }}
+                >
+                  <label>
+                    Type{' '}
+                    <select
+                      value={amount.suggestedFlow ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          suggestedFlow: (e.target.value || null) as MoneyFlow | null,
+                          noise: false,
+                          reviewStatus: 'edited',
+                        })
+                      }
+                    >
+                      <option value="">Unknown</option>
+                      <option value="income">Income</option>
+                      <option value="expense">Expense</option>
+                      <option value="debt">Debt balance</option>
+                    </select>
+                  </label>
+                  <label>
+                    Frequency{' '}
+                    <select
+                      value={amount.frequency}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          frequency: e.target.value as AmountFrequency,
+                          reviewStatus: 'edited',
+                        })
+                      }
+                    >
+                      {AMOUNT_FREQUENCIES.map((f) => (
+                        <option key={f} value={f}>
+                          {formatFrequency(f)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ flex: 1, minWidth: '12rem' }}>
+                    Label{' '}
+                    <input
+                      value={amount.label}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          label: e.target.value,
+                          reviewStatus: 'edited',
+                        })
+                      }
+                      style={{ width: '100%' }}
+                    />
+                  </label>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => onIgnore(amount)}
+                  >
+                    Ignore
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!canPersist}
+                    onClick={() => onConfirm(amount)}
+                  >
+                    Confirm
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+
+      {!rows.length ? <p className="muted">No items in this group.</p> : null}
+    </div>
+  );
+}
+
+function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
+  const rows = doc.amounts.filter(
+    (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
+  );
+  return (
+    <div>
+      <h3 style={{ marginTop: 0 }}>Normalized records</h3>
+      {!rows.length ? (
+        <p className="muted">Confirm items in Review to build this table.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Frequency</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.label}</td>
+                  <td style={{ textTransform: 'capitalize' }}>
+                    {a.suggestedFlow ?? '—'}
+                  </td>
+                  <td>{formatUsd(Math.abs(a.amount))}</td>
+                  <td>{formatFrequency(a.frequency)}</td>
+                  <td style={{ textTransform: 'capitalize' }}>{a.reviewStatus}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {doc.rates.map((r) => (
+        <p key={r.id} className="muted">
+          Interest rate {formatRatePct(r.rate)} · preferred match
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function PreviewTab({ doc }: { doc: WorkspaceDocument }) {
+  return (
+    <div>
+      <h3 style={{ marginTop: 0 }}>Document preview</h3>
+      <p className="muted">
+        Full PDF canvas preview with bounding-box sync lands next. For now, use
+        Processing → raw text to verify extractions for {prettyName(doc.name)}.
+      </p>
+      <pre
+        style={{
+          whiteSpace: 'pre-wrap',
+          fontSize: '0.8rem',
+          maxHeight: '20rem',
+          overflow: 'auto',
+          border: '1px solid var(--fog)',
+          padding: '0.75rem',
+        }}
+      >
+        {doc.text.slice(0, 1200) || 'No preview text yet.'}
+        {doc.text.length > 1200 ? '…' : ''}
+      </pre>
+    </div>
+  );
+}
+
+function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
+  const steps = [
+    doc.status === 'failed' ? `Failed: ${doc.error ?? 'unknown error'}` : 'Upload completed',
+    doc.pipeline.length
+      ? `Pipeline: ${doc.pipeline.join(' → ')}`
+      : 'Native text extraction attempted',
+    doc.classifiedAs ? `Classified as ${doc.classifiedAs}` : null,
+    `${doc.amounts.length} monetary values detected`,
+    `${doc.rates.length} interest rate field${doc.rates.length === 1 ? '' : 's'} detected`,
+    `${needsReviewCount(doc)} fields sent for review`,
+    doc.ocrNote ?? null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div>
+      <h3 style={{ marginTop: 0 }}>Processing</h3>
+      <ol style={{ paddingLeft: '1.2rem' }}>
+        {steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <details style={{ marginTop: '1rem' }}>
+        <summary>View raw extracted text</summary>
+        <pre
+          style={{
+            whiteSpace: 'pre-wrap',
+            fontSize: '0.78rem',
+            maxHeight: '18rem',
+            overflow: 'auto',
+          }}
+        >
+          {doc.text || '—'}
+        </pre>
+      </details>
+      <details>
+        <summary>View parser output</summary>
+        <pre style={{ fontSize: '0.78rem', whiteSpace: 'pre-wrap' }}>
+          {JSON.stringify(
+            {
+              amounts: doc.amounts.length,
+              rates: doc.rates.map((r) => ({
+                rate: r.rate,
+                matches: r.candidates.length,
+              })),
+              tables: doc.tables.length,
+            },
+            null,
+            2,
+          )}
+        </pre>
+      </details>
+      <details>
+        <summary>View processing errors</summary>
+        <p className="muted">{doc.error ?? 'No errors recorded.'}</p>
+      </details>
+    </div>
+  );
+}
+
+function UploadDialog({
+  mode,
+  onMode,
+  onClose,
+  onFiles,
+  fileInputRef,
+}: {
+  mode: Mode;
+  onMode: (m: Mode) => void;
+  onClose: () => void;
+  onFiles: (files: FileList | File[] | null) => void;
+  fileInputRef: React.RefObject<HTMLInputElement>;
+}) {
+  const [drag, setDrag] = useState(false);
+
+  return (
+    <div className="docs-upload-modal" role="presentation" onClick={onClose}>
+      <div
+        className="docs-upload-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Upload financial documents"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 style={{ marginTop: 0 }}>Upload financial documents</h2>
+        <div
+          className="docs-dropzone"
+          data-active={drag ? 'true' : 'false'}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragOver={(e) => e.preventDefault()}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            onFiles(e.dataTransfer.files);
+          }}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <p style={{ margin: '0 0 0.5rem' }}>Drop PDF files here</p>
+          <button type="button" className="btn btn-ghost">
+            Browse files
+          </button>
+          <p className="muted" style={{ marginBottom: 0 }}>
+            Multiple files supported · PDF · 25 MB each
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            hidden
+            onChange={(e) => onFiles(e.target.files)}
+          />
+        </div>
+
+        <fieldset style={{ border: 0, padding: 0, margin: '0 0 1rem' }}>
+          <legend className="muted">Processing method</legend>
+          {(
+            [
+              ['auto', 'Automatic'],
+              ['local', 'Native text only'],
+              ['ocr', 'OCR scanned pages'],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} style={{ display: 'block', marginTop: '0.35rem' }}>
+              <input
+                type="radio"
+                name="mode"
+                checked={mode === value}
+                onChange={() => onMode(value)}
+              />{' '}
+              {label}
+            </label>
+          ))}
+        </fieldset>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Upload
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,159 @@
+import type { AmountHit, RateHit } from '@/domain/pdf-amounts';
+
+export type DocumentStatus =
+  | 'queued'
+  | 'uploading'
+  | 'extracting'
+  | 'review_required'
+  | 'ready'
+  | 'completed'
+  | 'failed';
+
+export type ReviewStatus = 'unreviewed' | 'confirmed' | 'edited' | 'ignored';
+
+export type DocTab =
+  | 'overview'
+  | 'review'
+  | 'records'
+  | 'preview'
+  | 'processing';
+
+export type QueueFilter = 'queue' | 'review' | 'completed';
+
+export type WorkspaceAmount = AmountHit & {
+  id: string;
+  reviewStatus: ReviewStatus;
+};
+
+export type RateCandidate = RateHit & { id: string };
+
+export type RateField = {
+  id: string;
+  rate: number;
+  preferredId: string;
+  candidates: RateCandidate[];
+};
+
+export type WorkspaceDocument = {
+  id: string;
+  name: string;
+  status: DocumentStatus;
+  error?: string;
+  text: string;
+  amounts: WorkspaceAmount[];
+  rates: RateField[];
+  pipeline: string[];
+  tables: string[][];
+  ocrNote?: string;
+  classifiedAs?: string;
+};
+
+export function uid(): string {
+  return crypto.randomUUID();
+}
+
+/** Collapse duplicate rate detections (same value) into one field with candidates. */
+export function collapseRateFields(rates: RateHit[]): RateField[] {
+  const groups = new Map<string, RateCandidate[]>();
+  for (const r of rates) {
+    const key = r.rate.toFixed(2);
+    const list = groups.get(key) ?? [];
+    list.push({ ...r, id: uid() });
+    groups.set(key, list);
+  }
+  return Array.from(groups.entries()).map(([key, candidates]) => {
+    const preferred = [...candidates].sort(
+      (a, b) => b.confidence - a.confidence,
+    )[0];
+    return {
+      id: `rate-${key}`,
+      rate: Number(key),
+      preferredId: preferred.id,
+      candidates,
+    };
+  });
+}
+
+export function toWorkspaceAmounts(hits: AmountHit[]): WorkspaceAmount[] {
+  return hits.map((hit) => ({
+    ...hit,
+    id: uid(),
+    reviewStatus: hit.noise && !hit.suggestedFlow ? 'ignored' : 'unreviewed',
+  }));
+}
+
+export function needsReviewCount(doc: WorkspaceDocument): number {
+  return doc.amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
+}
+
+export function confirmedCount(doc: WorkspaceDocument): number {
+  return doc.amounts.filter(
+    (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
+  ).length;
+}
+
+export function statusLabel(status: DocumentStatus): string {
+  switch (status) {
+    case 'queued':
+      return 'Queued';
+    case 'uploading':
+      return 'Uploading';
+    case 'extracting':
+      return 'Processing';
+    case 'review_required':
+      return 'Review required';
+    case 'ready':
+      return 'Ready';
+    case 'completed':
+      return 'Completed';
+    case 'failed':
+      return 'Failed';
+    default:
+      return status;
+  }
+}
+
+export function inferDocType(name: string, text: string): string {
+  const blob = `${name} ${text.slice(0, 800)}`.toLowerCase();
+  if (/pay\s*stub|earnings|payroll|wages/.test(blob)) return 'Pay stub';
+  if (/credit\s*report|fico|equifax|experian|transunion/.test(blob)) {
+    return 'Credit report';
+  }
+  if (/loan|mortgage|principal|amort/.test(blob)) return 'Loan statement';
+  if (/statement|account\s+summary/.test(blob)) return 'Account statement';
+  return 'Financial document';
+}
+
+export function inferInstitution(text: string): string | null {
+  const head = text.slice(0, 1200);
+  const m =
+    head.match(/\b(NFCU|Navy Federal|Chase|Amex|American Express|Capital One|Wells Fargo|Bank of America|Citi|USAA|SoFi)\b/i) ??
+    null;
+  return m?.[1] ?? null;
+}
+
+export function primaryActionLabel(args: {
+  docs: WorkspaceDocument[];
+  selected: WorkspaceDocument | null;
+  canPersist: boolean;
+}): string {
+  const { docs, selected, canPersist } = args;
+  if (!canPersist) return 'Sign in to save';
+  if (!docs.length) return 'Upload documents';
+  const extracting = docs.some(
+    (d) => d.status === 'extracting' || d.status === 'uploading',
+  );
+  if (extracting) return 'Processing…';
+  if (selected) {
+    const n = needsReviewCount(selected);
+    if (n > 0) return `Review ${n} item${n === 1 ? '' : 's'}`;
+    const c = confirmedCount(selected);
+    if (c > 0 && selected.status !== 'completed') {
+      return `Add ${c} record${c === 1 ? '' : 's'} to ledger`;
+    }
+    return 'Mark document done';
+  }
+  const need = docs.filter((d) => d.status === 'review_required').length;
+  if (need > 0) return `Review ${need} document${need === 1 ? '' : 's'}`;
+  return 'Upload documents';
+}
