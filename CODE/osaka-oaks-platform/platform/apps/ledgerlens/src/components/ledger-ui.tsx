@@ -155,6 +155,7 @@ export function SiteNav() {
         <a href="/#products">Products</a>
         <a href="/workspace">Track</a>
         <a href="/workspace/documents">Documents</a>
+        <a href="/workspace/plaid">Banks</a>
         <a href="/workspace/debt">Debt payoff</a>
         <a href="/workspace/budget">Budget</a>
         <a href="/workspace/math">Math lab</a>

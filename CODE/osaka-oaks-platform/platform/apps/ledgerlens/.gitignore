@@ -1,5 +1,6 @@
 .vercel
 .env*
+!.env.example
 .next
 out
 .firebase-parked-api

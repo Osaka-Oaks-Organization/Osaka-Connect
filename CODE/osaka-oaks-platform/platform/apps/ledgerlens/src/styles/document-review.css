@@ -1,0 +1,322 @@
+/* Document Review Panel Styles */
+
+.document-review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* Document Header Card */
+.document-header-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.document-header-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.document-header-card h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.metadata-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.metadata-grid dt {
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.metadata-grid dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.amount-large {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.metadata-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.metadata-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.metadata-editor input {
+  padding: 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.95);
+  color: #333;
+}
+
+/* Transaction Groups */
+.transaction-group {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-left: 4px solid;
+}
+
+.transaction-group-debt {
+  border-left-color: #ef4444;
+  background: linear-gradient(to right, rgba(239, 68, 68, 0.05), white 5%);
+}
+
+.transaction-group-income {
+  border-left-color: #10b981;
+  background: linear-gradient(to right, rgba(16, 185, 129, 0.05), white 5%);
+}
+
+.transaction-group-expense {
+  border-left-color: #f59e0b;
+  background: linear-gradient(to right, rgba(245, 158, 11, 0.05), white 5%);
+}
+
+.transaction-group-unknown {
+  border-left-color: #6b7280;
+  background: linear-gradient(to right, rgba(107, 114, 128, 0.05), white 5%);
+}
+
+.transaction-group h3 {
+  margin: 0 0 1rem 0;
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.transaction-group .count {
+  font-size: 0.9rem;
+  opacity: 0.7;
+  font-weight: normal;
+}
+
+.transaction-cards {
+  display: grid;
+  gap: 1rem;
+}
+
+/* Transaction Card */
+.transaction-card {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+  transition: all 0.2s ease;
+}
+
+.transaction-card:hover {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+}
+
+.transaction-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.transaction-card .amount {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.amount-positive {
+  color: #10b981;
+}
+
+.amount-negative {
+  color: #ef4444;
+}
+
+.card-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.card-label {
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+  color: #1f2937;
+}
+
+.card-context {
+  font-size: 0.875rem;
+  color: #6b7280;
+  font-style: italic;
+  margin-bottom: 0.5rem;
+  line-height: 1.4;
+  border-left: 2px solid #e5e7eb;
+  padding-left: 0.75rem;
+}
+
+.card-source {
+  font-size: 0.8rem;
+  color: #9ca3af;
+  margin-top: 0.5rem;
+}
+
+.card-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.card-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.card-editor input,
+.card-editor select {
+  padding: 0.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.confidence {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  font-size: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.confidence-9,
+.confidence-10 {
+  background: rgba(16, 185, 129, 0.2);
+  color: #065f46;
+}
+
+.confidence-7,
+.confidence-8 {
+  background: rgba(245, 158, 11, 0.2);
+  color: #92400e;
+}
+
+.confidence-0,
+.confidence-1,
+.confidence-2,
+.confidence-3,
+.confidence-4,
+.confidence-5,
+.confidence-6 {
+  background: rgba(239, 68, 68, 0.2);
+  color: #991b1b;
+}
+
+/* Button Styles */
+.btn-icon {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1.2rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.btn-icon:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.btn-icon.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.btn-sm {
+  font-size: 0.875rem;
+  padding: 0.4rem 0.75rem;
+}
+
+.button-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+  .transaction-card {
+    background: #1f2937;
+    border-color: #374151;
+  }
+
+  .card-label {
+    color: #f9fafb;
+  }
+
+  .card-context {
+    color: #9ca3af;
+    border-left-color: #4b5563;
+  }
+
+  .transaction-group {
+    background: #111827;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  }
+
+  .metadata-editor input {
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+  }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .document-review-panel {
+    padding: 0.5rem;
+  }
+
+  .metadata-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .transaction-card .card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .card-actions {
+    align-self: flex-end;
+  }
+}

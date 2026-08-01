@@ -47,6 +47,7 @@ type AggregatePayload = {
 };
 
 type ReviewFilter = 'review' | 'all' | 'income' | 'expense' | 'debt' | 'dismissed';
+const REVIEW_PAGE_SIZE = 12;
 
 function ensureLabeled(hit: AmountHit): AmountHit {
   if (hit.label?.trim()) return hit;
@@ -75,6 +76,7 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const [added, setAdded] = useState<Set<number>>(new Set());
+  const [reviewPage, setReviewPage] = useState(1);
 
   const liveAggregate = useMemo(() => {
     if (amounts.length) return aggregateAmounts(amounts);
@@ -110,6 +112,15 @@ export default function DocumentsPage() {
 
   const noiseCount = amounts.filter((h) => h.noise).length;
   const keptCount = amounts.length - dismissed.size;
+  const reviewPageCount = Math.max(
+    1,
+    Math.ceil(reviewRows.length / REVIEW_PAGE_SIZE),
+  );
+  const safeReviewPage = Math.min(reviewPage, reviewPageCount);
+  const visibleReviewRows = reviewRows.slice(
+    (safeReviewPage - 1) * REVIEW_PAGE_SIZE,
+    safeReviewPage * REVIEW_PAGE_SIZE,
+  );
 
   async function extractOne(file: File): Promise<{
     text: string;
@@ -175,6 +186,7 @@ export default function DocumentsPage() {
     setAdded(new Set());
     setReviewFilter('review');
     setSearch('');
+    setReviewPage(1);
 
     const mergedText: string[] = [];
     const mergedAmounts: AmountHit[] = [];
@@ -563,14 +575,20 @@ export default function DocumentsPage() {
                 <input
                   type="search"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setReviewPage(1);
+                  }}
                   placeholder="Search name, amount, company…"
                   aria-label="Search review queue"
                   style={{ minWidth: '12rem', flex: '1 1 12rem' }}
                 />
                 <select
                   value={reviewFilter}
-                  onChange={(e) => setReviewFilter(e.target.value as ReviewFilter)}
+                  onChange={(e) => {
+                    setReviewFilter(e.target.value as ReviewFilter);
+                    setReviewPage(1);
+                  }}
                   aria-label="Filter review queue"
                 >
                   <option value="review">Needs review (hide noise)</option>
@@ -643,7 +661,7 @@ export default function DocumentsPage() {
                         </td>
                       </tr>
                     ) : (
-                      reviewRows.map(({ hit: a, index: i }) => {
+                      visibleReviewRows.map(({ hit: a, index: i }) => {
                         const freq = a.frequency ?? defaultFrequency;
                         const monthly = toMonthlyAmount(a.amount, freq);
                         const isDismissed = dismissed.has(i);
@@ -756,6 +774,42 @@ export default function DocumentsPage() {
                   </tbody>
                 </table>
               </div>
+              {reviewRows.length > REVIEW_PAGE_SIZE ? (
+                <nav
+                  aria-label="Review queue pages"
+                  className="cta-row"
+                  style={{
+                    justifyContent: 'space-between',
+                    marginTop: '0.75rem',
+                    gap: '0.75rem',
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={safeReviewPage === 1}
+                    onClick={() => setReviewPage((page) => Math.max(1, page - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="muted" aria-live="polite">
+                    Page {safeReviewPage} of {reviewPageCount} · showing{' '}
+                    {(safeReviewPage - 1) * REVIEW_PAGE_SIZE + 1}–
+                    {Math.min(safeReviewPage * REVIEW_PAGE_SIZE, reviewRows.length)} of{' '}
+                    {reviewRows.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={safeReviewPage === reviewPageCount}
+                    onClick={() =>
+                      setReviewPage((page) => Math.min(reviewPageCount, page + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </nav>
+              ) : null}
             </>
           ) : null}
           <div
