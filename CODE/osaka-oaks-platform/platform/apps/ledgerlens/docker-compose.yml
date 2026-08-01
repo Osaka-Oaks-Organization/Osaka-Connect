@@ -6,6 +6,18 @@ services:
       - "8001:8000"
     restart: unless-stopped
 
+  pdf-parser:
+    build:
+      context: ./pdf-parser
+    ports:
+      - "8002:8002"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8002/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   ledgerlens:
     build:
       context: ../..
@@ -39,7 +51,9 @@ services:
       OKTA_REDIRECT_URI: http://localhost:3000/api/auth/callback/okta
       OKTA_SCOPES: openid profile email
       CALC_SERVICE_URL: http://calc:8000
+      PDF_PARSER_URL: http://pdf-parser:8002
       PROFILE_SERVICE_URL: ${PROFILE_SERVICE_URL:-https://profile-eight-mocha.vercel.app}
     depends_on:
       - calc
+      - pdf-parser
     restart: unless-stopped

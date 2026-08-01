@@ -1,0 +1,9 @@
+# MIT-licensed PDF parsing stack - NO AGPL/GPL
+pdfplumber==0.11.*
+pypdfium2>=4.30.0
+pypdf>=5.0.0
+ocrmypdf>=16.0.0
+pydantic>=2.0.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.18
