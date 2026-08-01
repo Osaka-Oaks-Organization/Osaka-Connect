@@ -18,7 +18,9 @@
     "build:firebase": "bash ../../scripts/build-ledgerlens-firebase.sh",
     "deploy:firebase": "pnpm build:firebase && firebase deploy --only hosting --project osaka-oaks-ledgerlens",
     "deploy:firebase:dry": "pnpm build:firebase && firebase deploy --dry-run --only hosting --project osaka-oaks-ledgerlens",
-    "predeploy": "pnpm type-check && pnpm build"
+    "predeploy": "pnpm type-check && pnpm build",
+    "podman:up": "bash scripts/podman-up.sh",
+    "podman:down": "podman compose -f docker-compose.yml down || podman-compose -f docker-compose.yml down"
   },
   "dependencies": {
     "@dinero.js/currencies": "2.0.0-alpha.1",

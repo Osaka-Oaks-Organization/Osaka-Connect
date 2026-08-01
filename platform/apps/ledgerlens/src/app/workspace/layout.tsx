@@ -28,6 +28,12 @@ export default async function WorkspaceLayout({
                   Documents
                 </a>
                 <a
+                  href="/workspace/credit"
+                  className="text-sm font-medium text-gray-600 hover:text-gray-900"
+                >
+                  Credit Reports
+                </a>
+                <a
                   href="/workspace/plaid"
                   className="text-sm font-medium text-gray-600 hover:text-gray-900"
                 >

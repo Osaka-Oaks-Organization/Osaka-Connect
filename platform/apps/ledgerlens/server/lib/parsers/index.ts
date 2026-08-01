@@ -11,12 +11,14 @@ import { ParserRegistry } from './base-parser';
 import { DocumentClassifier } from './document-classifier';
 import { PDFParser } from './pdf-parser';
 import { LoanStatementParser } from './loan-statement-parser';
+import { CreditReportParser } from './credit-report-parser';
 
 // Export all parser classes
 export { BaseParser, ParserUtils, ParserRegistry } from './base-parser';
 export { DocumentClassifier } from './document-classifier';
 export { PDFParser } from './pdf-parser';
 export { LoanStatementParser } from './loan-statement-parser';
+export { CreditReportParser } from './credit-report-parser';
 
 // Export types
 export type {
@@ -47,6 +49,7 @@ export function createDefaultRegistry(): ParserRegistry {
   // Most specific parsers first, generic parsers last
   
   // Specialized financial document parsers
+  registry.register(new CreditReportParser());
   registry.register(new LoanStatementParser());
   
   // Generic parsers (fallback)
