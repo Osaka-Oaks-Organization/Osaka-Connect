@@ -18,17 +18,9 @@ import { colorForTag, formatHashtag, slugifyTag } from '@/domain/tags';
 import { isAuthenticatedStatus } from '@/lib/client-persist';
 
 const STORAGE_KEY = 'ledgerlens.calendar.v1';
-const EVENT = 'ledgerlens:calendar-changed';
 
 function uid() {
   return crypto.randomUUID();
-}
-
-function saveLocal(items: CalendarItem[], allowed: boolean) {
-  void items;
-  void allowed;
-  localStorage.removeItem(STORAGE_KEY);
-  window.dispatchEvent(new Event(EVENT));
 }
 
 function typeColor(type: CalendarItemType): string {
@@ -55,14 +47,13 @@ export function useCalendarStore() {
 
   const refresh = useCallback(async () => {
     if (status === 'loading') return;
+    localStorage.removeItem(STORAGE_KEY);
     if (canPersist) {
       try {
         const res = await fetch('/api/calendar/items', { cache: 'no-store' });
         if (res.ok) {
           const data = (await res.json()) as { items?: CalendarItem[] };
-          const remote = data.items ?? [];
-          setItems(remote);
-          saveLocal(remote, true);
+          setItems(data.items ?? []);
           setHydrated(true);
           return;
         }
@@ -70,21 +61,12 @@ export function useCalendarStore() {
         // keep empty — do not restore anonymous browser drafts
       }
     }
-    // Calendar data is account-owned; never display anonymous local drafts.
-    localStorage.removeItem(STORAGE_KEY);
     setItems([]);
     setHydrated(true);
   }, [canPersist, status]);
 
   useEffect(() => {
     void refresh();
-    const onChange = () => void refresh();
-    window.addEventListener(EVENT, onChange);
-    window.addEventListener('storage', onChange);
-    return () => {
-      window.removeEventListener(EVENT, onChange);
-      window.removeEventListener('storage', onChange);
-    };
   }, [refresh]);
 
   const upsert = useCallback(
@@ -102,11 +84,7 @@ export function useCalendarStore() {
         personId: personId ?? null,
       };
 
-      setItems((prev) => {
-        const next = [item, ...prev.filter((i) => i.id !== item.id)];
-        saveLocal(next, true);
-        return next;
-      });
+      setItems((prev) => [item, ...prev.filter((i) => i.id !== item.id)]);
 
       try {
         await fetch('/api/calendar/items', {
@@ -125,11 +103,7 @@ export function useCalendarStore() {
   const remove = useCallback(
     async (id: string) => {
       if (!canPersist) return;
-      setItems((prev) => {
-        const next = prev.filter((i) => i.id !== id);
-        saveLocal(next, true);
-        return next;
-      });
+      setItems((prev) => prev.filter((i) => i.id !== id));
       try {
         await fetch(`/api/calendar/items/${id}`, { method: 'DELETE' });
       } catch (err) {
@@ -162,7 +136,7 @@ export function MiniCalendar() {
     () => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)),
   );
   const [selected, setSelected] = useState(civilDate(today));
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<CalendarItemType>('deadline');
 

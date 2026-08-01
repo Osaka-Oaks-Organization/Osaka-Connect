@@ -30,6 +30,7 @@ import {
   primaryActionLabel,
   statusLabel,
   toWorkspaceAmounts,
+  unpostedConfirmedCount,
   uid,
   type DocTab,
   type QueueFilter,
@@ -111,6 +112,7 @@ export function DocumentsWorkspace() {
   const visibleDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return docs.filter((d) => {
+      if (queueFilter === 'queue' && d.status === 'completed') return false;
       if (queueFilter === 'review') {
         if (d.status !== 'review_required' && needsReviewCount(d) === 0) return false;
       }
@@ -171,6 +173,11 @@ export function DocumentsWorkspace() {
     );
     if (!files.length) {
       setError('PDF only for now');
+      return;
+    }
+    const oversized = files.find((file) => file.size > 25 * 1024 * 1024);
+    if (oversized) {
+      setError(`${oversized.name} is larger than the 25 MB upload limit.`);
       return;
     }
 
@@ -265,30 +272,45 @@ export function DocumentsWorkspace() {
 
   function confirmAmount(doc: WorkspaceDocument, amount: WorkspaceAmount) {
     if (!canPersist) return;
-    const flow = amount.suggestedFlow ?? 'expense';
-    const frequency = amount.frequency ?? 'monthly';
-    addLine({
-      flow,
-      frequency,
-      label: (amount.label || 'OCR amount').slice(0, 80),
-      amount: Math.abs(amount.amount),
-      category: amount.suggestedFlow ?? 'ocr',
-      date: new Date().toISOString().slice(0, 10),
-      source: 'ocr',
-      sourceDoc: doc.name,
-      tags: ['document', 'ocr', flow],
+    if (!amount.suggestedFlow) return;
+    updateAmount(doc.id, amount.id, {
+      reviewStatus: 'confirmed',
+      posted: amount.reviewStatus === 'confirmed' ? amount.posted : false,
     });
-    updateAmount(doc.id, amount.id, { reviewStatus: 'confirmed' });
   }
 
   function postConfirmed(doc: WorkspaceDocument) {
     if (!canPersist) return;
-    doc.amounts
-      .filter((a) => a.reviewStatus === 'unreviewed' && a.suggestedFlow)
-      .forEach((a) => confirmAmount(doc, a));
+    const records = doc.amounts.filter(
+      (a) => a.reviewStatus === 'confirmed' && !a.posted && a.suggestedFlow,
+    );
+    if (!records.length) return;
+    records.forEach((amount) => {
+      const flow = amount.suggestedFlow!;
+      addLine({
+        flow,
+        frequency: amount.frequency ?? 'monthly',
+        label: (amount.label || 'OCR amount').slice(0, 80),
+        amount: Math.abs(amount.amount),
+        category: flow,
+        date: new Date().toISOString().slice(0, 10),
+        source: 'ocr',
+        sourceDoc: doc.name,
+        tags: ['document', 'ocr', flow],
+      });
+    });
+    const postedIds = new Set(records.map((record) => record.id));
     setDocs((prev) =>
       prev.map((d) =>
-        d.id === doc.id ? { ...d, status: 'completed' } : d,
+        d.id === doc.id
+          ? {
+              ...d,
+              status: 'completed',
+              amounts: d.amounts.map((amount) =>
+                postedIds.has(amount.id) ? { ...amount, posted: true } : amount,
+              ),
+            }
+          : d,
       ),
     );
   }
@@ -335,8 +357,12 @@ export function DocumentsWorkspace() {
         setTab('review');
         return;
       }
-      if (selected.status !== 'completed') {
+      if (unpostedConfirmedCount(selected) > 0) {
         postConfirmed(selected);
+        return;
+      }
+      if (selected.status === 'completed') {
+        setSelectedId(null);
         return;
       }
       setDocs((prev) =>
@@ -556,7 +582,11 @@ export function DocumentsWorkspace() {
                 {recentLedger.map((line) => (
                   <tr key={line.id}>
                     <td>{line.date}</td>
-                    <td>{line.label}</td>
+                    <td title={line.label}>
+                      {line.label.length > 48
+                        ? `${line.label.slice(0, 48)}…`
+                        : line.label}
+                    </td>
                     <td style={{ textTransform: 'capitalize' }}>{line.flow}</td>
                     <td>{formatUsd(line.amount)}</td>
                   </tr>
@@ -682,6 +712,19 @@ export function DocumentsWorkspace() {
               <button
                 type="button"
                 className="btn btn-ghost"
+                style={{ color: 'var(--danger, #9f1239)', marginRight: 'auto' }}
+                onClick={() => {
+                  if (!window.confirm(`Remove ${selected.name} from this review session?`)) return;
+                  setDocs((prev) => prev.filter((doc) => doc.id !== selected.id));
+                  setSelectedId(null);
+                  setSelectedAmountIds(new Set());
+                }}
+              >
+                Remove document
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
                 onClick={() => setSelectedId(null)}
               >
                 Close
@@ -690,7 +733,7 @@ export function DocumentsWorkspace() {
                 type="button"
                 className="btn btn-primary"
                 onClick={runPrimary}
-                disabled={busy}
+                disabled={busy || primaryLabel === 'Completed'}
               >
                 {primaryLabel}
               </button>
@@ -842,10 +885,10 @@ function ReviewTab({
   canPersist: boolean;
 }) {
   const groups = {
-    needs: doc.amounts.filter((a) => a.reviewStatus === 'unreviewed'),
-    confirmed: doc.amounts.filter(
-      (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
+    needs: doc.amounts.filter(
+      (a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited',
     ),
+    confirmed: doc.amounts.filter((a) => a.reviewStatus === 'confirmed'),
     ignored: doc.amounts.filter((a) => a.reviewStatus === 'ignored'),
   };
   const rows =
@@ -920,6 +963,7 @@ function ReviewTab({
                   suggestedFlow: flow,
                   noise: false,
                   reviewStatus: 'edited',
+                  posted: false,
                 }),
               );
               e.target.value = '';
@@ -936,7 +980,13 @@ function ReviewTab({
             onChange={(e) => {
               const frequency = e.target.value as AmountFrequency;
               if (!frequency) return;
-              selectedIds.forEach((id) => onUpdate(doc.id, id, { frequency }));
+              selectedIds.forEach((id) =>
+                onUpdate(doc.id, id, {
+                  frequency,
+                  reviewStatus: 'edited',
+                  posted: false,
+                }),
+              );
               e.target.value = '';
             }}
           >
@@ -1075,6 +1125,7 @@ function ReviewTab({
                           suggestedFlow: (e.target.value || null) as MoneyFlow | null,
                           noise: false,
                           reviewStatus: 'edited',
+                          posted: false,
                         })
                       }
                     >
@@ -1092,6 +1143,7 @@ function ReviewTab({
                         onUpdate(doc.id, amount.id, {
                           frequency: e.target.value as AmountFrequency,
                           reviewStatus: 'edited',
+                          posted: false,
                         })
                       }
                     >
@@ -1110,6 +1162,7 @@ function ReviewTab({
                         onUpdate(doc.id, amount.id, {
                           label: e.target.value,
                           reviewStatus: 'edited',
+                          posted: false,
                         })
                       }
                       style={{ width: '100%' }}
@@ -1127,7 +1180,7 @@ function ReviewTab({
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={!canPersist}
+                    disabled={!canPersist || !amount.suggestedFlow}
                     onClick={() => onConfirm(amount)}
                   >
                     Confirm
@@ -1145,9 +1198,7 @@ function ReviewTab({
 }
 
 function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
-  const rows = doc.amounts.filter(
-    (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
-  );
+  const rows = doc.amounts.filter((a) => a.reviewStatus === 'confirmed');
   return (
     <div>
       <h3 style={{ marginTop: 0 }}>Normalized records</h3>
@@ -1174,7 +1225,7 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
                   </td>
                   <td>{formatUsd(Math.abs(a.amount))}</td>
                   <td>{formatFrequency(a.frequency)}</td>
-                  <td style={{ textTransform: 'capitalize' }}>{a.reviewStatus}</td>
+                  <td>{a.posted ? 'Added to ledger' : 'Confirmed'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1328,7 +1379,10 @@ function UploadDialog({
             accept="application/pdf,.pdf"
             multiple
             hidden
-            onChange={(e) => onFiles(e.target.files)}
+            onChange={(e) => {
+              onFiles(e.target.files);
+              e.target.value = '';
+            }}
           />
         </div>
 

@@ -11,14 +11,12 @@ export const CLIENT_STORAGE_KEYS = [
   'ledgerlens.plaid.link_token',
 ] as const;
 
-const LEDGER_EVENT = 'ledgerlens:lines-changed';
-const CALENDAR_EVENT = 'ledgerlens:calendar-changed';
-
-/** Remove every LedgerLens localStorage key (named + prefixed). */
+/** Remove every LedgerLens browser key (named + prefixed). No event storms. */
 export function clearClientPersistedData(): void {
   if (typeof window === 'undefined') return;
   for (const key of CLIENT_STORAGE_KEYS) {
     localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
   }
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('ledgerlens.') || key.startsWith('ledgerlens:')) {
@@ -30,8 +28,6 @@ export function clearClientPersistedData(): void {
       sessionStorage.removeItem(key);
     }
   }
-  window.dispatchEvent(new Event(LEDGER_EVENT));
-  window.dispatchEvent(new Event(CALENDAR_EVENT));
 }
 
 export function isAuthenticatedStatus(

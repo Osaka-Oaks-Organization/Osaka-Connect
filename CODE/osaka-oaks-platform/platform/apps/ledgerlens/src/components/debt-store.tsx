@@ -7,6 +7,10 @@ import { isAuthenticatedStatus } from '@/lib/client-persist';
 
 const KEY = 'ledgerlens.debts.v1';
 
+/**
+ * Debts stay in memory for the signed-in session only.
+ * Never hydrate from localStorage — anonymous and fresh logins start at zero.
+ */
 export function useDebtStore() {
   const { status } = useSession();
   const canPersist = isAuthenticatedStatus(status);
@@ -15,26 +19,15 @@ export function useDebtStore() {
 
   useEffect(() => {
     if (status === 'loading') return;
+    localStorage.removeItem(KEY);
     if (!canPersist) {
-      localStorage.removeItem(KEY);
       setDebts([]);
       setHydrated(true);
       return;
     }
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) setDebts(JSON.parse(raw) as DebtAccount[]);
-      else setDebts([]);
-    } catch {
-      setDebts([]);
-    }
+    setDebts([]);
     setHydrated(true);
   }, [status, canPersist]);
-
-  useEffect(() => {
-    if (!hydrated || !canPersist) return;
-    localStorage.setItem(KEY, JSON.stringify(debts));
-  }, [debts, hydrated, canPersist]);
 
   const upsertDebt = useCallback(
     (debt: DebtAccount) => {

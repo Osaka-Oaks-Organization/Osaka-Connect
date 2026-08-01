@@ -23,6 +23,8 @@ export type QueueFilter = 'queue' | 'review' | 'completed';
 export type WorkspaceAmount = AmountHit & {
   id: string;
   reviewStatus: ReviewStatus;
+  /** Prevent a confirmed extraction from being posted to the ledger twice. */
+  posted?: boolean;
 };
 
 export type RateCandidate = RateHit & { id: string };
@@ -83,12 +85,18 @@ export function toWorkspaceAmounts(hits: AmountHit[]): WorkspaceAmount[] {
 }
 
 export function needsReviewCount(doc: WorkspaceDocument): number {
-  return doc.amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
+  return doc.amounts.filter(
+    (a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited',
+  ).length;
 }
 
 export function confirmedCount(doc: WorkspaceDocument): number {
+  return doc.amounts.filter((a) => a.reviewStatus === 'confirmed').length;
+}
+
+export function unpostedConfirmedCount(doc: WorkspaceDocument): number {
   return doc.amounts.filter(
-    (a) => a.reviewStatus === 'confirmed' || a.reviewStatus === 'edited',
+    (a) => a.reviewStatus === 'confirmed' && !a.posted,
   ).length;
 }
 
@@ -147,10 +155,11 @@ export function primaryActionLabel(args: {
   if (selected) {
     const n = needsReviewCount(selected);
     if (n > 0) return `Review ${n} item${n === 1 ? '' : 's'}`;
-    const c = confirmedCount(selected);
-    if (c > 0 && selected.status !== 'completed') {
+    const c = unpostedConfirmedCount(selected);
+    if (c > 0) {
       return `Add ${c} record${c === 1 ? '' : 's'} to ledger`;
     }
+    if (selected.status === 'completed') return 'Completed';
     return 'Mark document done';
   }
   const need = docs.filter((d) => d.status === 'review_required').length;

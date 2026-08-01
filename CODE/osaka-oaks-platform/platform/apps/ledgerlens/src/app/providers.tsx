@@ -8,7 +8,10 @@ import { clearClientPersistedData } from '@/lib/client-persist';
 function PrivacyReset() {
   const { status } = useSession();
   useEffect(() => {
-    if (status === 'unauthenticated') clearClientPersistedData();
+    // Drop any leftover browser drafts on every session resolve.
+    // Authenticated data loads only from ownership-scoped APIs.
+    if (status === 'loading') return;
+    clearClientPersistedData();
   }, [status]);
   return null;
 }

@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -27,30 +26,44 @@ import {
 } from '@/domain/finance';
 import { buildRouteTags } from '@/domain/tags';
 import { LineHashtags } from '@/components/hashtags';
-import { isAuthenticatedStatus } from '@/lib/client-persist';
+import {
+  clearClientPersistedData,
+  isAuthenticatedStatus,
+} from '@/lib/client-persist';
 import { useSession } from 'next-auth/react';
-
-const LINES_KEY = 'ledgerlens.lines.v1';
-const ACTIVITY_KEY = 'ledgerlens.activity.v1';
-const LEDGER_EVENT = 'ledgerlens:lines-changed';
 
 function uid(): string {
   return crypto.randomUUID();
 }
 
-function loadJson<T>(key: string, fallback: T): T {
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+type ApiLedgerEntry = {
+  id: string;
+  flow: MoneyFlow;
+  label: string;
+  category: string;
+  amount: string | number;
+  date: string;
+  source?: FinanceLine['source'];
+  metadata?: {
+    frequency?: AmountFrequency;
+    tags?: string[];
+    sourceDoc?: string;
+  };
+};
 
-function broadcastLedgerChange() {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new Event(LEDGER_EVENT));
+function entryToLine(entry: ApiLedgerEntry): FinanceLine {
+  return {
+    id: entry.id,
+    flow: entry.flow,
+    label: entry.label,
+    category: entry.category,
+    amount: Number(entry.amount),
+    date: entry.date,
+    source: entry.source ?? 'manual',
+    frequency: entry.metadata?.frequency ?? 'monthly',
+    tags: entry.metadata?.tags ?? [],
+    sourceDoc: entry.metadata?.sourceDoc,
+  };
 }
 
 export function useLedgerStore() {
@@ -58,62 +71,52 @@ export function useLedgerStore() {
   const canPersist = isAuthenticatedStatus(status);
   const [lines, setLines] = useState<FinanceLine[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-  const skipBroadcast = useRef(true);
+  // Start settled at empty/zero; auth fetch replaces with server rows when ready.
+  const [hydrated, setHydrated] = useState(true);
 
   useEffect(() => {
     if (status === 'loading') return;
 
-    const refresh = () => {
-      if (!isAuthenticatedStatus(status)) {
-        setLines([]);
-        setActivity([]);
-        return;
-      }
-      const nextLines = loadJson<FinanceLine[]>(LINES_KEY, []);
-      const nextActivity = loadJson<ActivityEvent[]>(ACTIVITY_KEY, []);
-      setLines((prev) =>
-        JSON.stringify(prev) === JSON.stringify(nextLines) ? prev : nextLines,
-      );
-      setActivity((prev) =>
-        JSON.stringify(prev) === JSON.stringify(nextActivity) ? prev : nextActivity,
-      );
-    };
+    let cancelled = false;
+    // Always drop deprecated browser caches — server owns ledger state.
+    clearClientPersistedData();
 
     if (!canPersist) {
-      localStorage.removeItem(LINES_KEY);
-      localStorage.removeItem(ACTIVITY_KEY);
       setLines([]);
       setActivity([]);
-      skipBroadcast.current = true;
       setHydrated(true);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
-    refresh();
-    setHydrated(true);
-    window.addEventListener('storage', refresh);
-    window.addEventListener(LEDGER_EVENT, refresh);
+    void (async () => {
+      try {
+        const res = await fetch('/api/ledger', { cache: 'no-store' });
+        if (cancelled) return;
+        if (!res.ok) {
+          setLines([]);
+          setActivity([]);
+        } else {
+          const data = (await res.json()) as {
+            entries?: ApiLedgerEntry[];
+          };
+          setLines((data.entries ?? []).map(entryToLine));
+          setActivity([]);
+        }
+      } catch {
+        if (cancelled) return;
+        setLines([]);
+        setActivity([]);
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    })();
+
     return () => {
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener(LEDGER_EVENT, refresh);
+      cancelled = true;
     };
   }, [status, canPersist]);
-
-  useEffect(() => {
-    if (!hydrated || !canPersist) return;
-    localStorage.setItem(LINES_KEY, JSON.stringify(lines));
-    if (skipBroadcast.current) {
-      skipBroadcast.current = false;
-      return;
-    }
-    broadcastLedgerChange();
-  }, [lines, hydrated, canPersist]);
-
-  useEffect(() => {
-    if (!hydrated || !canPersist) return;
-    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activity.slice(0, 200)));
-  }, [activity, hydrated, canPersist]);
 
   const log = useCallback(
     (kind: string, summary: string) => {
@@ -136,18 +139,54 @@ export function useLedgerStore() {
         sourceDoc: partial.sourceDoc,
         tags: partial.tags,
       });
-      const line: FinanceLine = {
+      const optimistic: FinanceLine = {
         ...partial,
         id: uid(),
         tags,
         sourceDoc: partial.sourceDoc,
       };
-      setLines((prev) => [line, ...prev]);
+      setLines((prev) => [optimistic, ...prev]);
       log(
         'entry',
         `${partial.flow} ${partial.label} ${partial.amount} ${tags.map((t) => `#${t}`).join(' ')}`,
       );
-      return line;
+
+      void (async () => {
+        try {
+          const res = await fetch('/api/ledger', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              flow: partial.flow,
+              label: partial.label,
+              category: partial.category,
+              amount: partial.amount,
+              date: partial.date,
+              source: partial.source ?? 'manual',
+              metadata: {
+                frequency: partial.frequency ?? 'monthly',
+                tags,
+                sourceDoc: partial.sourceDoc,
+              },
+            }),
+          });
+          if (!res.ok) {
+            setLines((prev) => prev.filter((l) => l.id !== optimistic.id));
+            return;
+          }
+          const data = (await res.json()) as { entry?: ApiLedgerEntry };
+          if (data.entry) {
+            const saved = entryToLine(data.entry);
+            setLines((prev) =>
+              prev.map((l) => (l.id === optimistic.id ? saved : l)),
+            );
+          }
+        } catch {
+          setLines((prev) => prev.filter((l) => l.id !== optimistic.id));
+        }
+      })();
+
+      return optimistic;
     },
     [log, canPersist],
   );
@@ -157,15 +196,20 @@ export function useLedgerStore() {
       if (!canPersist) return;
       setLines((prev) => prev.filter((l) => l.id !== id));
       log('delete', `Removed ${id.slice(0, 8)}`);
+      void fetch(`/api/ledger/${id}`, { method: 'DELETE' });
     },
     [log, canPersist],
   );
 
   const clearAll = useCallback(() => {
     if (!canPersist) return;
+    const ids = lines.map((l) => l.id);
     setLines([]);
     log('clear', 'Cleared all lines');
-  }, [log, canPersist]);
+    ids.forEach((id) => {
+      void fetch(`/api/ledger/${id}`, { method: 'DELETE' });
+    });
+  }, [log, canPersist, lines]);
 
   const clearActivity = useCallback(() => {
     if (!canPersist) return;
