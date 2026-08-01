@@ -55,28 +55,25 @@ function PlaidLinkInner({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             public_token,
+            institution_id: metadata.institution?.institution_id ?? null,
+            institution_name: metadata.institution?.name ?? null,
             institution: metadata.institution
               ? {
                   institution_id: metadata.institution.institution_id,
                   name: metadata.institution.name,
                 }
               : undefined,
-            accounts: metadata.accounts?.map((a) => ({
-              id: a.id,
-              name: a.name,
-              mask: a.mask,
-              type: a.type,
-            })),
           }),
         });
         const data = (await res.json()) as {
           ok?: boolean;
+          item_id?: string;
           item?: { item_id: string };
           error?: string;
         };
         if (!res.ok) throw new Error(data.error ?? 'Exchange failed');
         localStorage.removeItem(LINK_TOKEN_KEY);
-        onLinked?.(data.item?.item_id ?? '');
+        onLinked?.(data.item_id ?? data.item?.item_id ?? '');
       } catch (err) {
         console.error('[plaid exchange]', err);
         alert(err instanceof Error ? err.message : 'Failed to link bank');

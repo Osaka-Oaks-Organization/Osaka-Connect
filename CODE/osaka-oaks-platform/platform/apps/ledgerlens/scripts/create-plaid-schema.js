@@ -1,5 +1,6 @@
 /**
- * Create plaid_items for LedgerLens (encrypted access tokens at rest).
+ * Create / upgrade plaid_items + plaid_accounts for LedgerLens.
+ * Access tokens encrypted at rest. environment separates sandbox vs production Items.
  *
  * Usage:
  *   DATABASE_URL=... node scripts/create-plaid-schema.js
@@ -19,20 +20,47 @@ async function main() {
       access_token_enc TEXT NOT NULL,
       institution_id TEXT,
       institution_name TEXT,
+      environment TEXT NOT NULL DEFAULT 'sandbox',
       products TEXT[] NOT NULL DEFAULT '{}',
       cursor TEXT,
-      status TEXT NOT NULL DEFAULT 'active',
+      status TEXT NOT NULL DEFAULT 'good',
       error_code TEXT,
       error_message TEXT,
+      last_synced_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
-  await sql`CREATE INDEX IF NOT EXISTS plaid_items_person_idx ON plaid_items(person_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS plaid_items_status_idx ON plaid_items(person_id, status)`;
+  // Upgrade path for the earlier thinner table
+  await sql`ALTER TABLE plaid_items ADD COLUMN IF NOT EXISTS environment TEXT NOT NULL DEFAULT 'sandbox'`;
+  await sql`ALTER TABLE plaid_items ADD COLUMN IF NOT EXISTS last_synced_at TIMESTAMPTZ`;
+  await sql`
+    UPDATE plaid_items SET status = 'good' WHERE status = 'active'
+  `;
 
-  console.log('plaid_items ready');
+  await sql`
+    CREATE TABLE IF NOT EXISTS plaid_accounts (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      plaid_item_id UUID NOT NULL REFERENCES plaid_items(id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL,
+      name TEXT,
+      official_name TEXT,
+      mask TEXT,
+      type TEXT,
+      subtype TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (account_id),
+      UNIQUE (plaid_item_id, account_id)
+    )
+  `;
+
+  await sql`CREATE INDEX IF NOT EXISTS plaid_items_person_env_idx ON plaid_items(person_id, environment)`;
+  await sql`CREATE INDEX IF NOT EXISTS plaid_items_status_idx ON plaid_items(person_id, status)`;
+  await sql`CREATE INDEX IF NOT EXISTS plaid_accounts_item_idx ON plaid_accounts(plaid_item_id)`;
+
+  console.log('plaid_items + plaid_accounts ready');
 }
 
 main().catch((err) => {

@@ -27,13 +27,8 @@ export default function PlaidOAuthPage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           public_token,
-          institution: metadata.institution
-            ? {
-                institution_id: metadata.institution.institution_id,
-                name: metadata.institution.name,
-              }
-            : undefined,
-          accounts: metadata.accounts,
+          institution_id: metadata.institution?.institution_id ?? null,
+          institution_name: metadata.institution?.name ?? null,
         }),
       });
       if (!res.ok) {

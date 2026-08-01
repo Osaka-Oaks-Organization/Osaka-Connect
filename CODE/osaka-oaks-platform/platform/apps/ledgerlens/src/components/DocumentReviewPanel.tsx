@@ -40,7 +40,7 @@ export function DocumentReviewPanel({
     income: amounts.filter((a) => a.suggestedFlow === 'income'),
     expense: amounts.filter((a) => a.suggestedFlow === 'expense'),
     debt: amounts.filter((a) => a.suggestedFlow === 'debt'),
-    unknown: amounts.filter((a) => !a.suggestedFlow || a.suggestedFlow === 'unknown'),
+    unknown: amounts.filter((a) => !a.suggestedFlow),
   };
 
   return (
@@ -230,10 +230,15 @@ interface TransactionCardProps {
 function TransactionCard({ item, onAdd, onDismiss }: TransactionCardProps) {
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(item.label || '');
-  const [flow, setFlow] = useState<MoneyFlow>(item.suggestedFlow || 'unknown');
+  const [flow, setFlow] = useState<MoneyFlow | 'unknown'>(
+    item.suggestedFlow || 'unknown',
+  );
 
   const saveEdits = () => {
-    onAdd(item.originalIndex, { label, suggestedFlow: flow });
+    onAdd(item.originalIndex, {
+      label,
+      suggestedFlow: flow === 'unknown' ? null : flow,
+    });
     setEditing(false);
   };
 
@@ -279,7 +284,12 @@ function TransactionCard({ item, onAdd, onDismiss }: TransactionCardProps) {
 
           <label>
             Type
-            <select value={flow} onChange={(e) => setFlow(e.target.value as MoneyFlow)}>
+            <select
+              value={flow}
+              onChange={(e) =>
+                setFlow(e.target.value as MoneyFlow | 'unknown')
+              }
+            >
               <option value="income">Income</option>
               <option value="expense">Expense</option>
               <option value="debt">Debt/Balance</option>

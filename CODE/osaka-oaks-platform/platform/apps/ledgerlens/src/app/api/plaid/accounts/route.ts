@@ -6,6 +6,7 @@ import {
   accessTokenFromRow,
   getPlaidItemForPerson,
   markPlaidItemError,
+  upsertPlaidAccounts,
 } from '@/lib/plaid/store';
 
 export const runtime = 'nodejs';
@@ -40,8 +41,21 @@ export async function GET(req: Request) {
       ),
     ]);
 
+    await upsertPlaidAccounts(
+      row.id,
+      balance.data.accounts.map((a) => ({
+        account_id: a.account_id,
+        name: a.name,
+        official_name: a.official_name,
+        mask: a.mask,
+        type: a.type,
+        subtype: a.subtype,
+      })),
+    );
+
     return NextResponse.json({
       item_id: itemId,
+      environment: row.environment,
       accounts: balance.data.accounts,
       numbers: auth?.data.numbers ?? null,
       institution_name: row.institution_name,

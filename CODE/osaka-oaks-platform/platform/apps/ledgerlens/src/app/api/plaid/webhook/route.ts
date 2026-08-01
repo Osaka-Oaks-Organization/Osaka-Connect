@@ -54,27 +54,28 @@ export async function POST(req: Request) {
   console.info('[plaid webhook]', { type, code, itemId, verified });
 
   try {
-    if (type === 'ITEM') {
+    if (type === 'ITEM' && itemId) {
       if (
+        code === 'USER_PERMISSION_REVOKED' ||
+        code === 'USER_ACCOUNT_REVOKED'
+      ) {
+        await markPlaidItemError(
+          itemId,
+          'revoked',
+          body.error?.error_code ?? code,
+          body.error?.error_message ?? code,
+        );
+      } else if (
         code === 'ERROR' ||
         code === 'PENDING_EXPIRATION' ||
-        code === 'USER_PERMISSION_REVOKED'
+        code === 'PENDING_DISCONNECT' ||
+        body.error?.error_code === 'ITEM_LOGIN_REQUIRED'
       ) {
-        if (itemId) {
-          await markPlaidItemError(
-            itemId,
-            code === 'USER_PERMISSION_REVOKED' ? 'revoked' : 'error',
-            body.error?.error_code ?? code,
-            body.error?.error_message ?? code,
-          );
-        }
-      }
-      if (body.error?.error_code === 'ITEM_LOGIN_REQUIRED' && itemId) {
         await markPlaidItemError(
           itemId,
           'login_required',
-          'ITEM_LOGIN_REQUIRED',
-          body.error.error_message ?? 'Login required',
+          body.error?.error_code ?? code,
+          body.error?.error_message ?? code,
         );
       }
     }

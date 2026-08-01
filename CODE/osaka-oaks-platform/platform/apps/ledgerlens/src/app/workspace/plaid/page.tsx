@@ -54,6 +54,40 @@ export default function PlaidWorkspacePage() {
     void refresh();
   }, [refresh]);
 
+  async function sandboxSmoke() {
+    setBusy(true);
+    setError(null);
+    setSyncMsg(null);
+    try {
+      const res = await fetch('/api/plaid/sandbox/public-token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        item_id?: string;
+        accounts?: number;
+        balances?: number;
+        error?: string;
+        error_code?: string;
+      };
+      if (!res.ok) {
+        throw new Error(
+          [data.error_code, data.error].filter(Boolean).join(': ') || 'Sandbox smoke failed',
+        );
+      }
+      setSyncMsg(
+        `Sandbox Item ${data.item_id} stored · ${data.accounts} accounts · decrypt OK (${data.balances} balances)`,
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sandbox smoke failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadAccounts(itemId: string) {
     setBusy(true);
     setError(null);
@@ -138,7 +172,18 @@ export default function PlaidWorkspacePage() {
             <a href="/login">Sign in</a> to link a bank account.
           </p>
         ) : (
-          <PlaidLinkButton onLinked={() => void refresh()} />
+          <div className="cta-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+            <PlaidLinkButton onLinked={() => void refresh()} />
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => void sandboxSmoke()}
+              title="Creates Item via /sandbox/public_token/create — no Link UI"
+            >
+              Sandbox smoke (no UI)
+            </button>
+          </div>
         )}
         {error ? (
           <p style={{ color: 'var(--danger)', marginTop: '0.75rem' }}>{error}</p>

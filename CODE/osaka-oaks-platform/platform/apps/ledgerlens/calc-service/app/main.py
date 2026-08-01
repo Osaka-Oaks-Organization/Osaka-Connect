@@ -12,6 +12,7 @@ from .calculations import (
     summary,
 )
 from .statements import classify_page, triage_text
+from .pdf_triage import triage_pdf
 
 app = FastAPI(title="LedgerLens Calc Service", version="1.1.0")
 app.add_middleware(
@@ -92,4 +93,20 @@ def post_classify(body: ClassifyRequest) -> dict[str, Any]:
         "pages": results,
         "primaryKind": kinds[0] if kinds else None,
         "tags": list({f"#{k}" for k in kinds if isinstance(k, str)}),
+    }
+
+
+class PdfTriageRequest(BaseModel):
+    path: str
+
+
+@app.post("/v1/statements/triage-pdf")
+def post_triage_pdf(body: PdfTriageRequest) -> dict[str, Any]:
+    """pdfplumber digital-vs-scanned triage. Path must be local to the calc-service container."""
+    pages = triage_pdf(body.path)
+    return {
+        "pages": pages,
+        "allDigital": all(p.get("mode") == "digital" for p in pages),
+        "engine": "pdfplumber",
+        "license": "MIT",
     }

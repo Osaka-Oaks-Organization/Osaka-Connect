@@ -1,3 +1,10 @@
 fastapi==0.116.1
 uvicorn[standard]==0.35.0
 pydantic==2.11.7
+# Permissive PDF stack only — never add PyMuPDF (AGPL)
+pdfplumber==0.11.7
+pypdfium2==4.30.0
+pypdf==5.4.0
+# Optional scanned branch (shells out to tesseract / ghostscript as subprocesses)
+# ocrmypdf==16.10.0
+# License CI: pip-licenses | grep -Ei 'GPL|AGPL|OpenRAIL|SSPL|BUSL' must be empty

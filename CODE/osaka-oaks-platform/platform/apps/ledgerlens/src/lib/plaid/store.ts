@@ -1,4 +1,5 @@
 import { sql } from '@/lib/db';
+import { plaidEnvName } from './config';
 import { decryptAccessToken, encryptAccessToken } from './crypto';
 
 export type PlaidItemRow = {
@@ -8,13 +9,26 @@ export type PlaidItemRow = {
   access_token_enc: string;
   institution_id: string | null;
   institution_name: string | null;
+  environment: string;
   products: string[];
   cursor: string | null;
   status: string;
   error_code: string | null;
   error_message: string | null;
+  last_synced_at: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type PlaidAccountRow = {
+  id: string;
+  plaid_item_id: string;
+  account_id: string;
+  name: string | null;
+  official_name: string | null;
+  mask: string | null;
+  type: string | null;
+  subtype: string | null;
 };
 
 export type PlaidItemPublic = Omit<PlaidItemRow, 'access_token_enc'> & {
@@ -27,9 +41,10 @@ export function toPublicItem(row: PlaidItemRow): PlaidItemPublic {
 }
 
 export async function listPlaidItems(personId: string): Promise<PlaidItemPublic[]> {
+  const env = plaidEnvName();
   const rows = await sql<PlaidItemRow[]>`
     SELECT * FROM plaid_items
-    WHERE person_id = ${personId}
+    WHERE person_id = ${personId} AND environment = ${env}
     ORDER BY created_at DESC
   `;
   return rows.map(toPublicItem);
@@ -39,9 +54,12 @@ export async function getPlaidItemForPerson(
   personId: string,
   itemId: string,
 ): Promise<PlaidItemRow | null> {
+  const env = plaidEnvName();
   const [row] = await sql<PlaidItemRow[]>`
     SELECT * FROM plaid_items
-    WHERE person_id = ${personId} AND item_id = ${itemId}
+    WHERE person_id = ${personId}
+      AND item_id = ${itemId}
+      AND environment = ${env}
     LIMIT 1
   `;
   return row ?? null;
@@ -54,6 +72,9 @@ export async function getPlaidItemByItemId(itemId: string): Promise<PlaidItemRow
   return row ?? null;
 }
 
+/**
+ * Persist encrypted access_token FIRST (Trial plan: lost tokens burn Item slots forever).
+ */
 export async function upsertPlaidItem(input: {
   personId: string;
   itemId: string;
@@ -61,21 +82,23 @@ export async function upsertPlaidItem(input: {
   institutionId?: string | null;
   institutionName?: string | null;
   products?: string[];
-}): Promise<PlaidItemPublic> {
+}): Promise<PlaidItemRow> {
   const enc = encryptAccessToken(input.accessToken);
   const products = input.products ?? [];
+  const environment = plaidEnvName();
   const [row] = await sql<PlaidItemRow[]>`
     INSERT INTO plaid_items (
       person_id, item_id, access_token_enc, institution_id, institution_name,
-      products, status, error_code, error_message, updated_at
+      environment, products, status, error_code, error_message, updated_at
     ) VALUES (
       ${input.personId}::uuid,
       ${input.itemId},
       ${enc},
       ${input.institutionId ?? null},
       ${input.institutionName ?? null},
+      ${environment},
       ${products},
-      'active',
+      'good',
       NULL,
       NULL,
       NOW()
@@ -84,17 +107,71 @@ export async function upsertPlaidItem(input: {
       access_token_enc = EXCLUDED.access_token_enc,
       institution_id = COALESCE(EXCLUDED.institution_id, plaid_items.institution_id),
       institution_name = COALESCE(EXCLUDED.institution_name, plaid_items.institution_name),
+      environment = EXCLUDED.environment,
       products = CASE
         WHEN cardinality(EXCLUDED.products) > 0 THEN EXCLUDED.products
         ELSE plaid_items.products
       END,
-      status = 'active',
+      status = 'good',
       error_code = NULL,
       error_message = NULL,
       updated_at = NOW()
     RETURNING *
   `;
-  return toPublicItem(row);
+  return row;
+}
+
+export async function upsertPlaidAccounts(
+  plaidItemId: string,
+  accounts: Array<{
+    account_id: string;
+    name?: string | null;
+    official_name?: string | null;
+    mask?: string | null;
+    type?: string | null;
+    subtype?: string | null;
+  }>,
+): Promise<number> {
+  let n = 0;
+  for (const a of accounts) {
+    await sql`
+      INSERT INTO plaid_accounts (
+        plaid_item_id, account_id, name, official_name, mask, type, subtype, updated_at
+      ) VALUES (
+        ${plaidItemId}::uuid,
+        ${a.account_id},
+        ${a.name ?? null},
+        ${a.official_name ?? null},
+        ${a.mask ?? null},
+        ${a.type ?? null},
+        ${a.subtype ?? null},
+        NOW()
+      )
+      ON CONFLICT (account_id) DO UPDATE SET
+        name = EXCLUDED.name,
+        official_name = EXCLUDED.official_name,
+        mask = EXCLUDED.mask,
+        type = EXCLUDED.type,
+        subtype = EXCLUDED.subtype,
+        plaid_item_id = EXCLUDED.plaid_item_id,
+        updated_at = NOW()
+    `;
+    n += 1;
+  }
+  return n;
+}
+
+export async function listPlaidAccounts(
+  personId: string,
+  itemId: string,
+): Promise<PlaidAccountRow[]> {
+  return sql<PlaidAccountRow[]>`
+    SELECT a.*
+    FROM plaid_accounts a
+    JOIN plaid_items i ON i.id = a.plaid_item_id
+    WHERE i.person_id = ${personId} AND i.item_id = ${itemId}
+    ORDER BY a.name NULLS LAST
+  `;
 }
 
 export function accessTokenFromRow(row: PlaidItemRow): string {
@@ -104,7 +181,7 @@ export function accessTokenFromRow(row: PlaidItemRow): string {
 export async function updatePlaidCursor(itemId: string, cursor: string | null) {
   await sql`
     UPDATE plaid_items
-    SET cursor = ${cursor}, updated_at = NOW()
+    SET cursor = ${cursor}, last_synced_at = NOW(), updated_at = NOW()
     WHERE item_id = ${itemId}
   `;
 }

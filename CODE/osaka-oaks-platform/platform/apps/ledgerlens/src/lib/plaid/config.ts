@@ -4,7 +4,8 @@ import {
   type LinkTokenCreateRequest,
 } from 'plaid';
 
-export type PlaidEnvName = 'sandbox' | 'development' | 'production';
+/** Plaid retired the old "development" env — only sandbox | production. */
+export type PlaidEnvName = 'sandbox' | 'production';
 
 function required(name: string): string {
   const v = process.env[name]?.trim();
@@ -14,31 +15,46 @@ function required(name: string): string {
 
 export function plaidEnvName(): PlaidEnvName {
   const raw = (process.env.PLAID_ENV ?? 'sandbox').toLowerCase();
-  if (raw === 'production' || raw === 'development' || raw === 'sandbox') {
-    return raw;
-  }
+  if (raw === 'production') return 'production';
+  // Map legacy "development" → sandbox so cutover mistakes don't hit the wrong host
   return 'sandbox';
 }
 
-export function plaidProducts(): Products[] {
-  const raw = process.env.PLAID_PRODUCTS ?? 'auth,transactions,identity';
-  const map: Record<string, Products> = {
-    auth: Products.Auth,
-    transactions: Products.Transactions,
-    identity: Products.Identity,
-    assets: Products.Assets,
-    liabilities: Products.Liabilities,
-    investments: Products.Investments,
-    income: Products.IncomeVerification,
-    balance: Products.Balance,
-    statements: Products.Statements,
-  };
-  return raw
+const PRODUCT_MAP: Record<string, Products> = {
+  auth: Products.Auth,
+  transactions: Products.Transactions,
+  identity: Products.Identity,
+  assets: Products.Assets,
+  liabilities: Products.Liabilities,
+  investments: Products.Investments,
+  income: Products.IncomeVerification,
+  balance: Products.Balance,
+  statements: Products.Statements,
+};
+
+function parseProductList(raw: string | undefined, fallback: string): Products[] {
+  return (raw ?? fallback)
     .split(',')
     .map((p) => p.trim().toLowerCase())
     .filter(Boolean)
-    .map((p) => map[p])
+    .map((p) => PRODUCT_MAP[p])
     .filter((p): p is Products => Boolean(p));
+}
+
+/** Required Link products — keep short so Link doesn't hard-fail at institutions. */
+export function plaidProducts(): Products[] {
+  return parseProductList(process.env.PLAID_PRODUCTS, 'transactions');
+}
+
+/**
+ * Optional products (liabilities / investments / identity / auth).
+ * Institutions that lack them still complete Link.
+ */
+export function plaidOptionalProducts(): Products[] {
+  return parseProductList(
+    process.env.PLAID_OPTIONAL_PRODUCTS,
+    'liabilities,investments,auth,identity',
+  );
 }
 
 export function plaidCountryCodes(): CountryCode[] {
@@ -69,6 +85,7 @@ export function linkTokenBaseRequest(
   opts?: { accessToken?: string; updateMode?: boolean },
 ): LinkTokenCreateRequest {
   const products = plaidProducts();
+  const optional = plaidOptionalProducts().filter((p) => !products.includes(p));
   const redirectUri = process.env.PLAID_REDIRECT_URI?.trim() || undefined;
   const webhook = process.env.PLAID_WEBHOOK_URL?.trim() || undefined;
 
@@ -84,7 +101,7 @@ export function linkTokenBaseRequest(
     };
   }
 
-  return {
+  const req: LinkTokenCreateRequest = {
     user: { client_user_id: clientUserId },
     client_name: 'LedgerLens',
     products,
@@ -93,4 +110,14 @@ export function linkTokenBaseRequest(
     redirect_uri: redirectUri,
     webhook,
   };
+
+  if (optional.length) {
+    // SDK typings may lag — optional_products is supported by Link API
+    (req as LinkTokenCreateRequest & { optional_products?: Products[] }).optional_products =
+      optional;
+  }
+
+  return req;
 }
+
+export const PLAID_ENV = plaidEnvName;

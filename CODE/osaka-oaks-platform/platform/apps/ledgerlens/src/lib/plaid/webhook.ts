@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, timingSafeEqual } from 'crypto';
 import { importJWK, jwtVerify, decodeProtectedHeader, type JWK } from 'jose';
 import { getPlaidClient } from './client';
 
@@ -38,8 +38,9 @@ export async function verifyPlaidWebhook(
       ? payload.request_body_sha256
       : null;
     if (!claimed) return false;
-    const actual = createHash('sha256').update(body, 'utf8').digest('hex');
-    return claimed === actual;
+    const actual = createHash('sha256').update(body, 'utf8').digest();
+    const expected = Buffer.from(claimed, 'hex');
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
   } catch (err) {
     console.error('[plaid webhook] verify failed', err);
     return false;

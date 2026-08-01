@@ -1,19 +1,17 @@
 import { Configuration, PlaidApi, PlaidEnvironments } from 'plaid';
-import { getPlaidCredentials, plaidEnvName } from './config';
+import { getPlaidCredentials, plaidEnvName, type PlaidEnvName } from './config';
 
 let cached: PlaidApi | undefined;
+let cachedEnv: PlaidEnvName | undefined;
 
-function basePathForEnv(): string {
-  const env = plaidEnvName();
-  return PlaidEnvironments[env] ?? PlaidEnvironments.sandbox;
-}
-
-/** Singleton Plaid client — swap PLAID_ENV to move sandbox → production. */
+/** Singleton Plaid client — swap PLAID_ENV + PLAID_SECRET together for production. */
 export function getPlaidClient(): PlaidApi {
-  if (cached) return cached;
+  const env = plaidEnvName();
+  if (cached && cachedEnv === env) return cached;
+
   const { clientId, secret, apiVersion } = getPlaidCredentials();
   const configuration = new Configuration({
-    basePath: basePathForEnv(),
+    basePath: PlaidEnvironments[env] ?? PlaidEnvironments.sandbox,
     baseOptions: {
       headers: {
         'PLAID-CLIENT-ID': clientId,
@@ -23,9 +21,13 @@ export function getPlaidClient(): PlaidApi {
     },
   });
   cached = new PlaidApi(configuration);
+  cachedEnv = env;
   return cached;
 }
 
 export function resetPlaidClientForTests() {
   cached = undefined;
+  cachedEnv = undefined;
 }
+
+export { plaidEnvName as PLAID_ENV };
