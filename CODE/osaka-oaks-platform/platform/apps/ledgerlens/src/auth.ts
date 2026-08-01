@@ -159,7 +159,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
 
     async session({ session, token }) {
-      const personId = (token.personId as string | null | undefined) ?? null;
+      // Prefer personId; fall back to legacy token.id from earlier auth builds.
+      const personId =
+        (token.personId as string | null | undefined) ??
+        (typeof token.id === 'string' ? token.id : null) ??
+        null;
       session.user.id = personId ?? (token.sub as string) ?? session.user.id;
       session.user.personId = personId;
       session.user.oktaSub = token.oktaSub as string | undefined;

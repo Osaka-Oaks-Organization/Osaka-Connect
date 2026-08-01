@@ -27,9 +27,15 @@ export function GlobalNav({ initialSession }: { initialSession?: Session | null 
   const { data: clientSession, status } = useSession();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  // Prefer client session once hydrated; fall back to SSR seed to avoid Sign In flash.
+  // Prefer a session that actually has a user. Avoid treating client `null`
+  // (unauthenticated) as authoritative over a valid SSR seed during hydration.
   const seeded = initialSession ?? null;
-  const session = (clientSession as Session | null | undefined) ?? seeded;
+  const session =
+    clientSession?.user != null
+      ? (clientSession as Session)
+      : seeded?.user != null
+        ? seeded
+        : ((clientSession as Session | null | undefined) ?? seeded);
   const user = session?.user;
   const showLoading = status === 'loading' && !user;
   const accountName = user?.displayName || user?.name || user?.email || 'Account';
@@ -37,7 +43,7 @@ export function GlobalNav({ initialSession }: { initialSession?: Session | null 
     .split(/[\s@.]+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
+    .map((part: string) => part[0]?.toUpperCase())
     .join('');
 
   const isActive = (href: string) => {

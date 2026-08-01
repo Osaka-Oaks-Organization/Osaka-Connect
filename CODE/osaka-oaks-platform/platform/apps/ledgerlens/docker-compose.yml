@@ -30,6 +30,9 @@ services:
       HOSTNAME: 0.0.0.0
       AUTH_URL: http://localhost:3000
       NEXTAUTH_URL: http://localhost:3000
+      AUTH_SECRET: ${AUTH_SECRET}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-${AUTH_SECRET}}
+      AUTH_TRUST_HOST: "true"
       # Org Authorization Server — avoids /oauth2/default Access Policy no_matching_policy
       OKTA_ORG_URL: https://integrator-6797994.okta.com
       OKTA_ISSUER: https://integrator-6797994.okta.com

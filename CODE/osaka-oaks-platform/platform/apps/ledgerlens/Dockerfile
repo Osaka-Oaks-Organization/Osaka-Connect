@@ -42,7 +42,8 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 ENV HOSTNAME=0.0.0.0
-ENV AUTH_SECRET=docker-dev-secret-change-me
+# AUTH_SECRET must come from runtime env (.env / compose). Do not hardcode here —
+# a baked placeholder breaks session cookie verify and leaves the UI on "Sign In".
 ENV DATABASE_URL=postgresql://ledgerlens:ledgerlens@localhost:5432/ledgerlens
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
