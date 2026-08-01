@@ -29,6 +29,15 @@ type AccountRow = {
   };
 };
 
+type PlaidReadiness = {
+  ready: boolean;
+  environment: string;
+  configured: Record<string, boolean>;
+  products: string[];
+  optionalProducts: string[];
+  dashboardChecks: string[];
+};
+
 export default function PlaidWorkspacePage() {
   const { status } = useSession();
   const [items, setItems] = useState<PlaidItem[]>([]);
@@ -36,6 +45,7 @@ export default function PlaidWorkspacePage() {
   const [busy, setBusy] = useState(false);
   const [accounts, setAccounts] = useState<Record<string, AccountRow[]>>({});
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [readiness, setReadiness] = useState<PlaidReadiness | null>(null);
 
   const refresh = useCallback(async () => {
     if (status !== 'authenticated') return;
@@ -53,6 +63,15 @@ export default function PlaidWorkspacePage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    void fetch('/api/plaid/status', { cache: 'no-store' })
+      .then(async (res) => {
+        if (res.ok) setReadiness((await res.json()) as PlaidReadiness);
+      })
+      .catch(() => undefined);
+  }, [status]);
 
   async function sandboxSmoke() {
     setBusy(true);
@@ -194,6 +213,27 @@ export default function PlaidWorkspacePage() {
   return (
     <WorkspaceShell title="Plaid — bank link (Sandbox)">
       <div className="panel" style={{ marginBottom: '1rem' }}>
+        {readiness ? (
+          <details open={!readiness.ready} style={{ marginBottom: '0.75rem' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+              Plaid {readiness.environment} setup: {readiness.ready ? 'code configured' : 'action required'}
+            </summary>
+            <p className="muted">
+              Required: {readiness.products.join(', ') || 'none'} · Optional:{' '}
+              {readiness.optionalProducts.join(', ') || 'none'}
+            </p>
+            {!readiness.ready ? (
+              <ul>
+                {Object.entries(readiness.configured)
+                  .filter(([, present]) => !present)
+                  .map(([name]) => <li key={name}>Missing server setting: {name}</li>)}
+              </ul>
+            ) : null}
+            <ol>
+              {readiness.dashboardChecks.map((check) => <li key={check}>{check}</li>)}
+            </ol>
+          </details>
+        ) : null}
         <p className="muted">
           Sandbox test login: <code>user_good</code> / <code>pass_good</code>. Access
           tokens stay encrypted on the server and are never shown in the browser.
