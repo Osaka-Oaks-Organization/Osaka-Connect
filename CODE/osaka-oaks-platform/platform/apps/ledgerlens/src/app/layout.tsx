@@ -48,7 +48,16 @@ export default async function RootLayout({
               {children}
             </main>
             {session?.user ? <MiniCalendar /> : null}
-            <SiteFooter />
+            {session?.user ? (
+              <footer className="app-footer-slim" role="contentinfo">
+                <p>
+                  LedgerLens · Osaka Oaks LLC ·{' '}
+                  <a href="/contact">Contact</a>
+                </p>
+              </footer>
+            ) : (
+              <SiteFooter />
+            )}
           </Providers>
         </ThemeProvider>
       </body>

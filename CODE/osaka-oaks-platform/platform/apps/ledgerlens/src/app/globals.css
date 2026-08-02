@@ -1371,3 +1371,223 @@ html[data-entity-type='business'] .entity-shell {
     width: 100%;
   }
 }
+
+/* —— Transactions activity ledger —— */
+.app-footer-slim {
+  border-top: 1px solid hsl(var(--border));
+  padding: 0.75rem 1.25rem 1.25rem;
+  text-align: center;
+}
+.app-footer-slim p {
+  margin: 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+.app-footer-slim a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.txn-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 5rem;
+}
+.txn-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.txn-page-header h1 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  letter-spacing: -0.02em;
+}
+.txn-page-header p {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.95rem;
+}
+.txn-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.txn-banner {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+.txn-banner.ok {
+  background: color-mix(in oklab, var(--mint) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--mint) 40%, transparent);
+}
+.txn-banner.warn {
+  background: color-mix(in oklab, var(--warn) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent);
+}
+.txn-page-toolbar {
+  margin-bottom: 1rem;
+}
+.txn-recurring {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.1rem;
+}
+.txn-recurring h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+.txn-recurring-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.txn-recurring-card {
+  padding: 0.75rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+}
+.txn-recurring-card p {
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+}
+.txn-recurring-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.txn-flow {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+.txn-flow-income {
+  color: var(--mint-dim);
+}
+.txn-flow-expense,
+.txn-flow-debt {
+  color: var(--danger);
+}
+.txn-table-panel {
+  padding: 0.85rem 1rem 1rem;
+}
+.txn-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+.txn-filters input,
+.txn-filters select {
+  border: 1px solid hsl(var(--input));
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border-radius: var(--radius);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+}
+.txn-filters input {
+  flex: 1;
+  min-width: 14rem;
+}
+.txn-table-wrap {
+  overflow-x: auto;
+}
+.txn-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.txn-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+  font-weight: 600;
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid hsl(var(--border));
+  white-space: nowrap;
+}
+.txn-table th.num,
+.txn-table td.num {
+  text-align: right;
+}
+.txn-table td {
+  padding: 0.7rem 0.65rem;
+  border-bottom: 1px solid color-mix(in oklab, hsl(var(--border)) 70%, transparent);
+  vertical-align: top;
+}
+.txn-table tbody tr:hover {
+  background: color-mix(in oklab, hsl(var(--muted)) 55%, transparent);
+}
+.txn-who {
+  font-weight: 600;
+}
+.txn-when {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.txn-pending {
+  display: inline-block;
+  margin-top: 0.15rem;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--warn);
+}
+.txn-amt {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.txn-amt.in {
+  color: var(--mint-dim);
+}
+.txn-amt.out {
+  color: var(--danger);
+}
+.txn-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  max-width: 14rem;
+}
+.txn-remove {
+  background: none;
+  border: none;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+.txn-remove:hover {
+  color: hsl(var(--foreground));
+}
+.txn-empty {
+  text-align: center;
+  padding: 2rem 1rem !important;
+  color: hsl(var(--muted-foreground));
+}
+.txn-empty a {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .txn-table th:nth-child(5),
+  .txn-table td:nth-child(5) {
+    display: none;
+  }
+}

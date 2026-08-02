@@ -250,6 +250,63 @@ export async function applyPlaidTransactionUpdates(
   }
 }
 
+export type PlaidTransactionView = {
+  transaction_id: string;
+  account_id: string;
+  item_id: string;
+  name: string;
+  merchant_name: string | null;
+  amount: string;
+  iso_currency_code: string | null;
+  transaction_date: string;
+  authorized_date: string | null;
+  pending: boolean;
+  personal_finance_category: { primary?: string; detailed?: string } | null;
+  account_name: string | null;
+  account_official_name: string | null;
+  account_mask: string | null;
+  account_type: string | null;
+  institution_name: string | null;
+  location: Record<string, unknown> | null;
+  website: string | null;
+};
+
+export async function listPlaidTransactions(
+  personId: string,
+  limit = 500,
+): Promise<PlaidTransactionView[]> {
+  const env = plaidEnvName();
+  const capped = Math.max(1, Math.min(limit, 1000));
+  return sql<PlaidTransactionView[]>`
+    SELECT
+      t.transaction_id,
+      t.account_id,
+      i.item_id,
+      t.name,
+      t.merchant_name,
+      t.amount,
+      t.iso_currency_code,
+      t.transaction_date::text AS transaction_date,
+      t.authorized_date::text AS authorized_date,
+      t.pending,
+      t.personal_finance_category,
+      a.name AS account_name,
+      a.official_name AS account_official_name,
+      a.mask AS account_mask,
+      a.subtype AS account_type,
+      i.institution_name,
+      t.raw->'location' AS location,
+      NULLIF(t.raw->>'website', '') AS website
+    FROM plaid_transactions t
+    JOIN plaid_items i ON i.id = t.plaid_item_id
+    LEFT JOIN plaid_accounts a ON a.plaid_item_id = t.plaid_item_id
+      AND a.account_id = t.account_id
+    WHERE i.person_id = ${personId} AND i.environment = ${env}
+    ORDER BY t.transaction_date DESC, t.created_at DESC
+    LIMIT ${capped}
+  `;
+}
+
 export async function markPlaidItemError(
   itemId: string,
   status: string,
@@ -274,3 +331,4 @@ export async function deletePlaidItem(personId: string, itemId: string): Promise
   `;
   return rows.length > 0;
 }
+

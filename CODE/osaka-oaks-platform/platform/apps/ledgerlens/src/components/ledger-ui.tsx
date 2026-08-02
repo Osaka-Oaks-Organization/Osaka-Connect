@@ -219,6 +219,18 @@ export function useLedgerStore() {
     setActivity([]);
   }, [canPersist]);
 
+  const reloadLines = useCallback(async () => {
+    if (!canPersist) return;
+    try {
+      const res = await fetch('/api/ledger', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { entries?: ApiLedgerEntry[] };
+      setLines((data.entries ?? []).map(entryToLine));
+    } catch {
+      /* keep current */
+    }
+  }, [canPersist]);
+
   return {
     lines,
     activity,
@@ -228,6 +240,7 @@ export function useLedgerStore() {
     removeLine,
     clearAll,
     clearActivity,
+    reloadLines,
     log,
   };
 }

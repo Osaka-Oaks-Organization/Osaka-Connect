@@ -9,6 +9,9 @@ const isFirebase = process.env.DEPLOY_TARGET === 'firebase';
 const isVercel = process.env.VERCEL === '1';
 
 const nextConfig = {
+  // Keep local dev assets separate so a production build cannot erase the CSS
+  // currently served by `next dev`.
+  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
   async headers() {
     return [
       {
