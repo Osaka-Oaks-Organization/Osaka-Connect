@@ -18,6 +18,7 @@ import { extractPartyLocation, formatPartyLocationLine } from '../domain/party-l
 import { parseStatementByCountry } from '../domain/statement-dispatch';
 import type { AmountHit, RateHit } from '../domain/pdf-amounts';
 import { parseStatementDetails } from '../domain/statement-details';
+import { analyzeTaxDocument } from '../domain/tax-document';
 
 export type BuildParseBundleInput = {
   personId: string;
@@ -42,6 +43,7 @@ export type ParseBundle = {
   prettyJson: string;
   statementDetails: ReturnType<typeof parseStatementDetails>;
   statement: ReturnType<typeof parseStatementByCountry>;
+  taxAnalysis: ReturnType<typeof analyzeTaxDocument> | null;
 };
 
 export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
@@ -93,6 +95,9 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
   const descriptors = parseDescriptors(descriptorLines);
   const statementDetails = parseStatementDetails(input.text);
   const statement = parseStatementByCountry(input.text);
+  const taxAnalysis = ['tax_form', 'receipt', 'invoice'].includes(documentType)
+    ? analyzeTaxDocument(input.text)
+    : null;
   if (descriptors.records.length) parsersUsed.push('descriptor', 'dictionary');
 
   const company = party.company ?? institution;
@@ -154,6 +159,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     },
     statementDetails,
     statement,
+    taxAnalysis,
   };
 
   return {
@@ -164,5 +170,6 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     prettyJson: toPrettyJson(exportPayload),
     statementDetails,
     statement,
+    taxAnalysis,
   };
 }

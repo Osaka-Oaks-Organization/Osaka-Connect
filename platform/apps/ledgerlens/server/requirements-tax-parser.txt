@@ -1,0 +1,78 @@
+# Tax Document Processing Pipeline Dependencies
+# Install: pip install -r requirements-tax-parser.txt
+
+# Core parsing
+docling>=1.0.0
+paddleocr>=2.7.0
+pymupdf>=1.24.0
+pdfplumber>=0.11.0
+opencv-python>=4.9.0
+
+# OCR and layout
+pytesseract>=0.3.10
+easyocr>=1.7.0
+pdf2image>=1.17.0
+pillow>=10.0.0
+
+# Address normalization
+libpostal>=1.1  # Requires C library: brew install libpostal
+normalize-japanese-addresses>=0.2.0  # Japanese only
+
+# Fuzzy matching
+rapidfuzz>=3.9.0
+thefuzz>=0.22.0
+
+# Spatial/geocoding
+geopy>=2.4.0
+shapely>=2.0.0
+pyproj>=3.6.0
+
+# Data processing
+pandas>=2.2.0
+pyarrow>=15.0.0  # For Overture Maps Parquet
+geopandas>=0.14.0
+
+# API framework
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9  # File uploads
+pydantic>=2.7.0
+
+# Database
+psycopg[binary]>=3.1.0
+asyncpg>=0.29.0
+sqlalchemy>=2.0.0
+
+# Job queue
+celery[redis]>=5.3.0
+redis>=5.0.0
+
+# Validation
+jsonschema>=4.21.0
+pydantic>=2.7.0
+
+# Currency/decimal
+decimal>=1.0.0
+
+# XML processing (IRS MeF schemas)
+lxml>=5.1.0
+xmlschema>=3.0.0
+
+# Security
+python-magic>=0.4.27  # File type detection
+clamd>=1.0.2  # ClamAV interface
+
+# S3/MinIO
+boto3>=1.34.0
+minio>=7.2.0
+
+# Utilities
+python-dotenv>=1.0.0
+pyyaml>=6.0.0
+click>=8.1.0
+
+# Development
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+black>=24.0.0
+mypy>=1.8.0

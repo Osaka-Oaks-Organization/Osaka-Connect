@@ -18,6 +18,8 @@ export type WorkspaceAmount = AmountHit & {
   reviewStatus: ReviewStatus;
   /** Merchant/company and location parsed from the source transaction descriptor. */
   descriptor?: DescriptorRecord;
+  /** Colored catalog labels (slugs) with system links */
+  labels?: string[];
   /** Prevent a confirmed extraction from being posted to the ledger twice. */
   posted?: boolean;
 };
@@ -56,6 +58,8 @@ export type WorkspaceDocument = {
   creditAnalysis?: CreditReportAnalysis;
   /** Credit-card balances/rates + country-dispatched txns */
   statementDetails?: StatementDetails;
+  /** Colored labels with system links (document-level) */
+  labels?: string[];
 };
 
 export function uid(): string {

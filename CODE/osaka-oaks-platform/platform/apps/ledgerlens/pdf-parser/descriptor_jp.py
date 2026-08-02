@@ -69,7 +69,12 @@ def parse_statement(text: str) -> list[dict]:
         posted = parse_jp_date(m.group("date"))
         desc = m.group("desc").strip()
         amount = int(m.group("amount").replace(",", ""))  # whole yen — never /100
-        clean, pos = expand_kabushiki(desc)
+        merchant = re.sub(
+            r"^(?:振込|振替入金|入金|給与|引出|出金|支払|カード|デビット|手数料|利息|金利)\s+",
+            "",
+            desc,
+        )
+        clean, pos = expand_kabushiki(merchant)
         notes = []
         if pos == "mae":
             notes.append("kabushiki prefix (前株)")

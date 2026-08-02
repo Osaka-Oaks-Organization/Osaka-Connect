@@ -83,6 +83,15 @@ async def extract_pdf(
         doc_kind = None
         if full_text:
             doc_kind = pdf_parser.classify_page(full_text)
+
+        statement = None
+        if full_text:
+            try:
+                from dispatch import parse_by_country
+
+                statement = parse_by_country(full_text)
+            except Exception:
+                statement = None
         
         return JSONResponse(content={
             "ok": True,
@@ -93,6 +102,7 @@ async def extract_pdf(
             "doc_kind": doc_kind,
             "triage": triage_result,
             "tables": [],  # TODO: Add table extraction with column bands
+            "statement": statement,
         })
     
     except Exception as e:

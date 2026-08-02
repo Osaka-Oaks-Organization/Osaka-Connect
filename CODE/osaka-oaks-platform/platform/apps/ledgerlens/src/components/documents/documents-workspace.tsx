@@ -4,9 +4,11 @@ import { useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useLedgerStore } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
+import { LabelPicker, merchantPlaceLabel } from '@/components/label-picker';
 import { draftDebtFromOcr } from '@/domain/debt';
 import { parseDescriptor } from '@/domain/descriptor-parser';
 import { ISSUE_LABELS } from '@/domain/credit-report';
+import type { LocationVerificationResult } from '@/domain/location-verify';
 import {
   AMOUNT_FREQUENCIES,
   formatFrequency,
@@ -51,7 +53,10 @@ function ensureLabeled(hit: AmountHit): AmountHit {
 }
 
 function prettyName(name: string): string {
-  return name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+  return name
+    .replace(/\.pdf$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
 }
 
 export function DocumentsWorkspace() {
@@ -124,10 +129,7 @@ export function DocumentsWorkspace() {
     });
   }, [docs, queueFilter, search]);
 
-  const recentLedger = useMemo(
-    () => lines.filter((l) => l.source === 'ocr').slice(0, 6),
-    [lines],
-  );
+  const recentLedger = useMemo(() => lines.filter((l) => l.source === 'ocr').slice(0, 6), [lines]);
 
   async function extractOne(file: File): Promise<{
     text: string;
@@ -234,9 +236,7 @@ export function DocumentsWorkspace() {
       return;
     }
     if (!fileList) return;
-    const files = Array.from(fileList).filter((f) =>
-      f.name.toLowerCase().endsWith('.pdf'),
-    );
+    const files = Array.from(fileList).filter((f) => f.name.toLowerCase().endsWith('.pdf'));
     if (!files.length) {
       setError('PDF only for now');
       return;
@@ -268,25 +268,16 @@ export function DocumentsWorkspace() {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const docId = placeholders[i].id;
-      setDocs((prev) =>
-        prev.map((d) =>
-          d.id === docId ? { ...d, status: 'extracting' } : d,
-        ),
-      );
+      setDocs((prev) => prev.map((d) => (d.id === docId ? { ...d, status: 'extracting' } : d)));
       try {
         const result = await extractOne(file);
-        const company =
-          result.company ?? result.meta?.company ?? result.institution ?? null;
+        const company = result.company ?? result.meta?.company ?? result.institution ?? null;
         const locationLabel =
           result.locationLabel ??
           (result.meta?.location
             ? [
                 result.meta.location.addressRaw,
-                [
-                  result.meta.location.city,
-                  result.meta.location.state,
-                  result.meta.location.postal,
-                ]
+                [result.meta.location.city, result.meta.location.state, result.meta.location.postal]
                   .filter(Boolean)
                   .join(', '),
               ]
@@ -299,9 +290,7 @@ export function DocumentsWorkspace() {
           const descriptor = parseDescriptor(amount.context);
           const isStatementField =
             amount.suggestedFlow === 'debt' ||
-            /balance|interest|principal|credit|payment|fee/i.test(
-              amount.label || amount.context,
-            );
+            /balance|interest|principal|credit|payment|fee/i.test(amount.label || amount.context);
           return {
             ...amount,
             descriptor: {
@@ -309,14 +298,10 @@ export function DocumentsWorkspace() {
               // Keep statement totals under the document company; leave purchase
               // lines for descriptor merchant resolution.
               merchantName:
-                descriptor.merchantName ??
-                (isStatementField ? company : descriptor.merchantName),
+                descriptor.merchantName ?? (isStatementField ? company : descriptor.merchantName),
               city: descriptor.city ?? result.meta?.location?.city ?? null,
               state: descriptor.state ?? result.meta?.location?.state ?? null,
-              locationRaw:
-                descriptor.locationRaw ??
-                result.meta?.location?.addressRaw ??
-                null,
+              locationRaw: descriptor.locationRaw ?? result.meta?.location?.addressRaw ?? null,
             },
           };
         });
@@ -350,16 +335,11 @@ export function DocumentsWorkspace() {
               : d,
           ),
         );
-        log(
-          'ocr',
-          `Parsed ${file.name} (${amounts.length} amounts, ${rates.length} rates)`,
-        );
+        log('ocr', `Parsed ${file.name} (${amounts.length} amounts, ${rates.length} rates)`);
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Upload failed';
         setDocs((prev) =>
-          prev.map((d) =>
-            d.id === docId ? { ...d, status: 'failed', error: message } : d,
-          ),
+          prev.map((d) => (d.id === docId ? { ...d, status: 'failed', error: message } : d)),
         );
         log('ocr_error', `${file.name}: ${message}`);
         setError(message);
@@ -370,20 +350,14 @@ export function DocumentsWorkspace() {
     setTab('overview');
   }
 
-  function updateAmount(
-    docId: string,
-    amountId: string,
-    patch: Partial<WorkspaceAmount>,
-  ) {
+  function updateAmount(docId: string, amountId: string, patch: Partial<WorkspaceAmount>) {
     setDocs((prev) =>
       prev.map((d) =>
         d.id !== docId
           ? d
           : {
               ...d,
-              amounts: d.amounts.map((a) =>
-                a.id === amountId ? { ...a, ...patch } : a,
-              ),
+              amounts: d.amounts.map((a) => (a.id === amountId ? { ...a, ...patch } : a)),
             },
       ),
     );
@@ -415,7 +389,7 @@ export function DocumentsWorkspace() {
         date: new Date().toISOString().slice(0, 10),
         source: 'ocr',
         sourceDoc: doc.name,
-        tags: ['document', 'ocr', flow],
+        tags: ['document', 'ocr', flow, ...(doc.labels ?? []), ...(amount.labels ?? [])],
         metadata: {
           documentId: doc.meta?.documentId ?? doc.id,
           documentType: doc.meta?.documentType ?? doc.classifiedAs ?? 'unknown',
@@ -433,6 +407,7 @@ export function DocumentsWorkspace() {
           locationRaw: amount.descriptor?.locationRaw ?? null,
           locationIsMerchantHq: amount.descriptor?.locationIsMerchantHq ?? false,
           merchantResolvedBy: amount.descriptor?.resolvedBy ?? null,
+          labels: [...(doc.labels ?? []), ...(amount.labels ?? [])],
         },
       });
     });
@@ -460,13 +435,9 @@ export function DocumentsWorkspace() {
     const rateField = doc.rates[0];
     if (!balance || !rateField) return;
     const preferred =
-      rateField.candidates.find((c) => c.id === rateField.preferredId) ??
-      rateField.candidates[0];
+      rateField.candidates.find((c) => c.id === rateField.preferredId) ?? rateField.candidates[0];
     const debt = draftDebtFromOcr({
-      name:
-        balance.label?.slice(0, 60) ||
-        inferInstitution(doc.text) ||
-        prettyName(doc.name),
+      name: balance.label?.slice(0, 60) || inferInstitution(doc.text) || prettyName(doc.name),
       balance: Math.abs(balance.amount),
       aprAnnual: preferred.rate,
       sourceDoc: doc.name,
@@ -531,9 +502,7 @@ export function DocumentsWorkspace() {
         return;
       }
       setDocs((prev) =>
-        prev.map((d) =>
-          d.id === selected.id ? { ...d, status: 'completed' } : d,
-        ),
+        prev.map((d) => (d.id === selected.id ? { ...d, status: 'completed' } : d)),
       );
       return;
     }
@@ -599,8 +568,8 @@ export function DocumentsWorkspace() {
 
       {!canPersist ? (
         <p className="panel muted" role="status">
-          <a href="/login">Sign in</a> to save lines and debts. Guests see empty
-          totals — nothing is cached.
+          <a href="/login">Sign in</a> to save lines and debts. Guests see empty totals — nothing is
+          cached.
         </p>
       ) : null}
 
@@ -651,9 +620,7 @@ export function DocumentsWorkspace() {
 
       <div className="docs-grid-2">
         <section className="panel" style={{ marginBottom: 0 }}>
-          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>
-            DOCUMENT QUEUE
-          </h2>
+          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>DOCUMENT QUEUE</h2>
           {!visibleDocs.length ? (
             <p className="muted">
               No documents yet. Upload a statement to start the review workflow.
@@ -682,9 +649,7 @@ export function DocumentsWorkspace() {
                     </span>
                     <span className="muted" style={{ fontSize: '0.8rem' }}>
                       {statusLabel(doc.status)}
-                      {doc.amounts.length
-                        ? ` · ${doc.amounts.length} amounts`
-                        : null}
+                      {doc.amounts.length ? ` · ${doc.amounts.length} amounts` : null}
                       {n > 0 ? ` · ${n} to review` : null}
                     </span>
                   </div>
@@ -698,9 +663,7 @@ export function DocumentsWorkspace() {
         </section>
 
         <aside className="panel" style={{ marginBottom: 0 }}>
-          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>
-            NEEDS ATTENTION
-          </h2>
+          <h2 style={{ fontSize: '0.95rem', letterSpacing: '0.04em' }}>NEEDS ATTENTION</h2>
           {!attention.length ? (
             <p className="muted">Nothing flagged. Upload or open a document to continue.</p>
           ) : (
@@ -748,9 +711,7 @@ export function DocumentsWorkspace() {
                   <tr key={line.id}>
                     <td>{line.date}</td>
                     <td title={line.label}>
-                      {line.label.length > 48
-                        ? `${line.label.slice(0, 48)}…`
-                        : line.label}
+                      {line.label.length > 48 ? `${line.label.slice(0, 48)}…` : line.label}
                     </td>
                     <td style={{ textTransform: 'capitalize' }}>{line.flow}</td>
                     <td>{formatUsd(line.amount)}</td>
@@ -776,11 +737,7 @@ export function DocumentsWorkspace() {
             aria-label={prettyName(selected.name)}
           >
             <header className="docs-drawer-header">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setSelectedId(null)}
-              >
+              <button type="button" className="btn btn-ghost" onClick={() => setSelectedId(null)}>
                 ‹ Documents
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -847,30 +804,25 @@ export function DocumentsWorkspace() {
                           : {
                               ...d,
                               rates: d.rates.map((r) =>
-                                r.id === rateId
-                                  ? { ...r, preferredId: candidateId }
-                                  : r,
+                                r.id === rateId ? { ...r, preferredId: candidateId } : r,
                               ),
                             },
                       ),
                     );
                   }}
                   onConfirm={(a) => confirmAmount(selected, a)}
-                  onIgnore={(a) =>
-                    updateAmount(selected.id, a.id, { reviewStatus: 'ignored' })
+                  onIgnore={(a) => updateAmount(selected.id, a.id, { reviewStatus: 'ignored' })}
+                  onDocPatch={(patch) =>
+                    setDocs((prev) =>
+                      prev.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)),
+                    )
                   }
                   canPersist={Boolean(canPersist)}
                 />
               ) : null}
-              {tab === 'records' ? (
-                <RecordsTab doc={selected} />
-              ) : null}
-              {tab === 'preview' ? (
-                <PreviewTab doc={selected} />
-              ) : null}
-              {tab === 'processing' ? (
-                <ProcessingTab doc={selected} />
-              ) : null}
+              {tab === 'records' ? <RecordsTab doc={selected} /> : null}
+              {tab === 'preview' ? <PreviewTab doc={selected} /> : null}
+              {tab === 'processing' ? <ProcessingTab doc={selected} /> : null}
             </div>
 
             <footer className="docs-drawer-footer">
@@ -895,11 +847,7 @@ export function DocumentsWorkspace() {
               >
                 Export metadata JSON
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setSelectedId(null)}
-              >
+              <button type="button" className="btn btn-ghost" onClick={() => setSelectedId(null)}>
                 Close
               </button>
               <button
@@ -928,12 +876,15 @@ export function DocumentsWorkspace() {
   );
 }
 
-function PartyLocationPanel({ doc }: { doc: WorkspaceDocument }) {
+function PartyLocationPanel({
+  doc,
+  onDocPatch,
+}: {
+  doc: WorkspaceDocument;
+  onDocPatch: (patch: Partial<WorkspaceDocument>) => void;
+}) {
   const company =
-    doc.company ??
-    doc.meta?.company ??
-    doc.meta?.institution ??
-    inferInstitution(doc.text);
+    doc.company ?? doc.meta?.company ?? doc.meta?.institution ?? inferInstitution(doc.text);
   const location =
     doc.locationLabel ??
     (doc.meta?.location
@@ -947,15 +898,90 @@ function PartyLocationPanel({ doc }: { doc: WorkspaceDocument }) {
           .join(' · ') || null
       : null);
   const merchants = doc.meta?.merchants ?? [];
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<LocationVerificationResult | null>(null);
+  const [useDeviceGps, setUseDeviceGps] = useState(false);
+  const extraLabels = useMemo(() => {
+    const fromVerify = (verifyResult?.candidates ?? []).map((c) =>
+      merchantPlaceLabel({
+        name: c.brand ?? c.name,
+        placeId: c.id,
+        city: c.city,
+        region: c.region,
+      }),
+    );
+    return fromVerify;
+  }, [verifyResult]);
+
+  async function runVerify() {
+    setVerifyBusy(true);
+    setVerifyError(null);
+    try {
+      let deviceLocation:
+        { latitude: number; longitude: number; accuracyMeters?: number } | undefined;
+      if (useDeviceGps && typeof navigator !== 'undefined' && navigator.geolocation) {
+        deviceLocation = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) =>
+              resolve({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+                accuracyMeters: pos.coords.accuracy,
+              }),
+            (err) => reject(err),
+            { enableHighAccuracy: true, timeout: 12000 },
+          );
+        });
+      }
+      const primary = merchants[0];
+      const res = await fetch('/api/location/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: [company, location, primary?.name, primary?.location].filter(Boolean).join(' '),
+          merchantName: primary?.name ?? company ?? undefined,
+          city: doc.meta?.location?.city ?? undefined,
+          region: doc.meta?.location?.state ?? undefined,
+          postalCode: doc.meta?.location?.postal ?? undefined,
+          storeNumber: primary?.storeNumber ?? undefined,
+          country: /[\u3040-\u30ff\u3400-\u9fff]/.test(doc.text) ? 'JP' : 'US',
+          deviceLocation,
+          limit: 5,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error ?? 'Verify failed');
+      setVerifyResult(data.result as LocationVerificationResult);
+    } catch (e) {
+      setVerifyError(e instanceof Error ? e.message : 'Location verify failed');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  function confirmCandidate(index: number) {
+    const c = verifyResult?.candidates[index];
+    if (!c) return;
+    const label = merchantPlaceLabel({
+      name: c.brand ?? c.name,
+      placeId: c.id,
+      city: c.city,
+      region: c.region,
+    });
+    const nextLabels = Array.from(
+      new Set([...(doc.labels ?? []), label.slug, 'merchant-verified']),
+    );
+    onDocPatch({
+      company: c.brand ?? c.name,
+      locationLabel: c.formattedAddress,
+      labels: nextLabels,
+    });
+  }
 
   return (
-    <div
-      className="panel"
-      style={{ marginBottom: '0.85rem', padding: '0.85rem 1rem' }}
-    >
-      <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
-        Company &amp; location
-      </h3>
+    <div className="panel" style={{ marginBottom: '0.85rem', padding: '0.85rem 1rem' }}>
+      <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Company &amp; location</h3>
       <dl
         style={{
           display: 'grid',
@@ -966,17 +992,81 @@ function PartyLocationPanel({ doc }: { doc: WorkspaceDocument }) {
       >
         <div>
           <dt className="muted">Company / merchant</dt>
-          <dd style={{ margin: 0, fontWeight: 600 }}>
-            {company ?? 'Needs identification'}
-          </dd>
+          <dd style={{ margin: 0, fontWeight: 600 }}>{company ?? 'Needs identification'}</dd>
         </div>
         <div>
           <dt className="muted">Location</dt>
-          <dd style={{ margin: 0, fontWeight: 600 }}>
-            {location ?? 'Needs identification'}
-          </dd>
+          <dd style={{ margin: 0, fontWeight: 600 }}>{location ?? 'Needs identification'}</dd>
         </div>
       </dl>
+
+      <div style={{ marginTop: '0.75rem' }}>
+        <p className="muted" style={{ margin: '0 0 0.35rem' }}>
+          Colored labels (dropdown · autofill · system link)
+        </p>
+        <LabelPicker
+          value={doc.labels ?? ['document']}
+          onChange={(labels) => onDocPatch({ labels })}
+          documentType={doc.classifiedAs}
+          extraLabels={extraLabels}
+        />
+      </div>
+
+      <div
+        style={{
+          marginTop: '0.75rem',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          alignItems: 'center',
+        }}
+      >
+        <label className="muted" style={{ display: 'inline-flex', gap: '0.35rem' }}>
+          <input
+            type="checkbox"
+            checked={useDeviceGps}
+            onChange={(e) => setUseDeviceGps(e.target.checked)}
+          />
+          Use device GPS to rank nearby stores
+        </label>
+        <button type="button" className="btn secondary" onClick={runVerify} disabled={verifyBusy}>
+          {verifyBusy ? 'Verifying…' : 'Verify merchant / place'}
+        </button>
+      </div>
+      {verifyError ? (
+        <p className="muted" style={{ color: 'var(--danger, #9f1239)', marginTop: '0.5rem' }}>
+          {verifyError}
+        </p>
+      ) : null}
+      {verifyResult ? (
+        <div style={{ marginTop: '0.65rem' }}>
+          <p style={{ margin: '0 0 0.35rem' }}>
+            Status: <strong>{verifyResult.status}</strong> · confidence{' '}
+            {(verifyResult.confidence * 100).toFixed(0)}%
+          </p>
+          {verifyResult.notes.length ? (
+            <p className="muted" style={{ margin: '0 0 0.35rem' }}>
+              {verifyResult.notes[0]}
+            </p>
+          ) : null}
+          <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+            {verifyResult.candidates.map((c, i) => (
+              <li key={c.id} style={{ marginBottom: '0.35rem' }}>
+                <strong>{c.brand ?? c.name}</strong>
+                <span className="muted">
+                  {' '}
+                  · {c.formattedAddress} · score {c.score}
+                  {c.signals.distanceMeters != null ? ` · ${c.signals.distanceMeters}m` : ''}
+                </span>{' '}
+                <button type="button" className="btn secondary" onClick={() => confirmCandidate(i)}>
+                  Confirm
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {merchants.length > 0 ? (
         <div style={{ marginTop: '0.65rem' }}>
           <p className="muted" style={{ margin: '0 0 0.35rem' }}>
@@ -986,12 +1076,8 @@ function PartyLocationPanel({ doc }: { doc: WorkspaceDocument }) {
             {merchants.slice(0, 8).map((m) => (
               <li key={`${m.name}-${m.location ?? ''}-${m.count}`}>
                 <strong>{m.name}</strong>
-                {m.location ? (
-                  <span className="muted"> · {m.location}</span>
-                ) : null}
-                {m.count > 1 ? (
-                  <span className="muted"> · ×{m.count}</span>
-                ) : null}
+                {m.location ? <span className="muted"> · {m.location}</span> : null}
+                {m.count > 1 ? <span className="muted"> · ×{m.count}</span> : null}
               </li>
             ))}
           </ul>
@@ -1015,10 +1101,7 @@ function OverviewTab({
   canPersist: boolean;
 }) {
   const company =
-    doc.company ??
-    doc.meta?.company ??
-    doc.meta?.institution ??
-    inferInstitution(doc.text);
+    doc.company ?? doc.meta?.company ?? doc.meta?.institution ?? inferInstitution(doc.text);
   const location =
     doc.locationLabel ??
     (doc.meta?.location
@@ -1062,9 +1145,7 @@ function OverviewTab({
         </div>
         <div>
           <dt className="muted">Balance</dt>
-          <dd style={{ margin: 0 }}>
-            {balance ? formatUsd(Math.abs(balance.amount)) : '—'}
-          </dd>
+          <dd style={{ margin: 0 }}>{balance ? formatUsd(Math.abs(balance.amount)) : '—'}</dd>
         </div>
         <div>
           <dt className="muted">Interest rate</dt>
@@ -1112,8 +1193,8 @@ function OverviewTab({
       <details>
         <summary className="muted">Detected totals</summary>
         <p className="muted">
-          Aggregate {formatUsd(aggregateAmounts(doc.amounts).total)} across{' '}
-          {doc.amounts.length} amounts
+          Aggregate {formatUsd(aggregateAmounts(doc.amounts).total)} across {doc.amounts.length}{' '}
+          amounts
         </p>
       </details>
       <details>
@@ -1139,6 +1220,7 @@ function ReviewTab({
   onPreferRate,
   onConfirm,
   onIgnore,
+  onDocPatch,
   canPersist,
 }: {
   doc: WorkspaceDocument;
@@ -1152,6 +1234,7 @@ function ReviewTab({
   onPreferRate: (rateId: string, candidateId: string) => void;
   onConfirm: (a: WorkspaceAmount) => void;
   onIgnore: (a: WorkspaceAmount) => void;
+  onDocPatch: (patch: Partial<WorkspaceDocument>) => void;
   canPersist: boolean;
 }) {
   const groups = {
@@ -1211,11 +1294,9 @@ function ReviewTab({
         ))}
       </div>
 
-      <PartyLocationPanel doc={doc} />
+      <PartyLocationPanel doc={doc} onDocPatch={onDocPatch} />
 
-      {doc.statementDetails ? (
-        <StatementDetailsPanel details={doc.statementDetails} />
-      ) : null}
+      {doc.statementDetails ? <StatementDetailsPanel details={doc.statementDetails} /> : null}
 
       {doc.creditAnalysis ? <CreditReportSummary analysis={doc.creditAnalysis} /> : null}
 
@@ -1280,9 +1361,7 @@ function ReviewTab({
             className="btn btn-primary"
             disabled={!canPersist}
             onClick={() => {
-              rows
-                .filter((a) => selectedIds.has(a.id))
-                .forEach((a) => onConfirm(a));
+              rows.filter((a) => selectedIds.has(a.id)).forEach((a) => onConfirm(a));
               onSelectIds(new Set());
             }}
           >
@@ -1300,9 +1379,7 @@ function ReviewTab({
           key={rate.id}
           className="docs-field"
           open={expandedId === rate.id}
-          onToggle={(e) =>
-            onExpand((e.target as HTMLDetailsElement).open ? rate.id : null)
-          }
+          onToggle={(e) => onExpand((e.target as HTMLDetailsElement).open ? rate.id : null)}
         >
           <summary>
             <strong>Interest rate · {formatRatePct(rate.rate)}</strong>
@@ -1373,20 +1450,20 @@ function ReviewTab({
                   {amount.descriptor?.merchantName || amount.label || 'Merchant needs review'}
                 </strong>
                 <span>
-                  {amount.descriptor?.merchantName && amount.label
-                    ? `${amount.label} · `
-                    : ''}
+                  {amount.descriptor?.merchantName && amount.label ? `${amount.label} · ` : ''}
                   {formatUsd(Math.abs(amount.amount))}
                   {amount.suggestedFlow ? ` · ${amount.suggestedFlow}` : ' · untyped'}
                   {' · '}
                   {Math.round(amount.confidence * 100)}%
                 </span>
                 <span className="muted" style={{ display: 'block', fontSize: '0.82rem' }}>
-                  {[amount.descriptor?.storeNumber
-                    ? `Store #${amount.descriptor.storeNumber}`
-                    : null,
-                  amount.descriptor?.city,
-                  amount.descriptor?.state]
+                  {[
+                    amount.descriptor?.storeNumber
+                      ? `Store #${amount.descriptor.storeNumber}`
+                      : null,
+                    amount.descriptor?.city,
+                    amount.descriptor?.state,
+                  ]
                     .filter(Boolean)
                     .join(' · ') || 'Location needs review'}
                   {amount.descriptor?.locationIsMerchantHq ? ' · merchant HQ / remote' : ''}
@@ -1446,7 +1523,7 @@ function ReviewTab({
                     </select>
                   </label>
                   <label style={{ flex: 1, minWidth: '12rem' }}>
-                    Label{' '}
+                    Description{' '}
                     <input
                       value={amount.label}
                       onChange={(e) =>
@@ -1459,6 +1536,22 @@ function ReviewTab({
                       style={{ width: '100%' }}
                     />
                   </label>
+                  <div style={{ flex: '1 1 100%' }}>
+                    <p className="muted" style={{ margin: '0 0 0.25rem' }}>
+                      Colored labels
+                    </p>
+                    <LabelPicker
+                      value={amount.labels ?? []}
+                      onChange={(labels) =>
+                        onUpdate(doc.id, amount.id, {
+                          labels,
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      documentType={doc.classifiedAs}
+                    />
+                  </div>
                   <label style={{ flex: 1, minWidth: '12rem' }}>
                     Company / merchant{' '}
                     <input
@@ -1481,7 +1574,7 @@ function ReviewTab({
                     />
                   </label>
                   <label>
-                    Store # {' '}
+                    Store #{' '}
                     <input
                       value={amount.descriptor?.storeNumber ?? ''}
                       onChange={(e) =>
@@ -1554,11 +1647,7 @@ function ReviewTab({
                   </label>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => onIgnore(amount)}
-                  >
+                  <button type="button" className="btn btn-ghost" onClick={() => onIgnore(amount)}>
                     Ignore
                   </button>
                   <button
@@ -1591,9 +1680,7 @@ function StatementDetailsPanel({
     ['Type of balance', details.balanceType ?? '—'],
     [
       'Rate effective date(s)',
-      details.rateEffectiveDates.length
-        ? details.rateEffectiveDates.join(', ')
-        : '—',
+      details.rateEffectiveDates.length ? details.rateEffectiveDates.join(', ') : '—',
     ],
     ['APR', details.apr != null ? `${details.apr}%` : '—'],
     [
@@ -1606,14 +1693,8 @@ function StatementDetailsPanel({
         ? details.interestCharges.map((n) => formatUsd(n)).join(', ')
         : '—',
     ],
-    [
-      'Interest rate',
-      details.interestRate != null ? `${details.interestRate}%` : '—',
-    ],
-    [
-      'Credit limit',
-      details.creditLimit != null ? formatUsd(details.creditLimit) : '—',
-    ],
+    ['Interest rate', details.interestRate != null ? `${details.interestRate}%` : '—'],
+    ['Credit limit', details.creditLimit != null ? formatUsd(details.creditLimit) : '—'],
     [
       'Outstanding principal',
       details.outstandingPrincipalBalance != null
@@ -1632,18 +1713,13 @@ function StatementDetailsPanel({
     ],
     [
       'Total outstanding',
-      details.totalOutstandingBalance != null
-        ? formatUsd(details.totalOutstandingBalance)
-        : '—',
+      details.totalOutstandingBalance != null ? formatUsd(details.totalOutstandingBalance) : '—',
     ],
     [
       'Available credit',
       details.availableCredit != null ? formatUsd(details.availableCredit) : '—',
     ],
-    [
-      'Dates',
-      details.allDates.length ? details.allDates.slice(0, 8).join(', ') : '—',
-    ],
+    ['Dates', details.allDates.length ? details.allDates.slice(0, 8).join(', ') : '—'],
     [
       'Txns parsed',
       `${details.deterministicTxnCount} deterministic · ${details.needsLlmTxnCount} need LLM`,
@@ -1686,16 +1762,8 @@ function StatementDetailsPanel({
                   <td>{r.balanceTypeRaw}</td>
                   <td>{r.rateEffectiveDate ?? '—'}</td>
                   <td>{r.aprPercent != null ? `${r.aprPercent}%` : '—'}</td>
-                  <td>
-                    {r.dailyPeriodicRate != null
-                      ? `${r.dailyPeriodicRate}%`
-                      : '—'}
-                  </td>
-                  <td>
-                    {r.interestCharge != null
-                      ? formatUsd(r.interestCharge)
-                      : '—'}
-                  </td>
+                  <td>{r.dailyPeriodicRate != null ? `${r.dailyPeriodicRate}%` : '—'}</td>
+                  <td>{r.interestCharge != null ? formatUsd(r.interestCharge) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1720,10 +1788,8 @@ function StatementDetailsPanel({
                   <td>{t.itemType}</td>
                   <td>{t.postedDate ?? '—'}</td>
                   <td>{t.transactionDate ?? '—'}</td>
-                  <td>{t.merchantClean ?? t.description.slice(0, 40) || '—'}</td>
-                  <td>
-                    {[t.city, t.region].filter(Boolean).join(', ') || '—'}
-                  </td>
+                  <td>{t.merchantClean ?? (t.description.slice(0, 40) || '—')}</td>
+                  <td>{[t.city, t.region].filter(Boolean).join(', ') || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1793,7 +1859,11 @@ function CreditReportSummary({
               </ul>
               <p className="muted">
                 General information: {issue.citation}.{' '}
-                <a href="https://www.consumerfinance.gov/ask-cfpb/how-do-i-dispute-an-error-on-my-credit-report-en-314/" target="_blank" rel="noreferrer">
+                <a
+                  href="https://www.consumerfinance.gov/ask-cfpb/how-do-i-dispute-an-error-on-my-credit-report-en-314/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   CFPB dispute guidance
                 </a>
               </p>
@@ -1801,7 +1871,10 @@ function CreditReportSummary({
           ))}
         </div>
       ) : (
-        <p className="muted">No deterministic duplicate candidates were detected. This does not verify that every reported item is accurate.</p>
+        <p className="muted">
+          No deterministic duplicate candidates were detected. This does not verify that every
+          reported item is accurate.
+        </p>
       )}
       <p className="muted" style={{ fontSize: '0.82rem' }}>
         {analysis.disclaimer}
@@ -1839,9 +1912,7 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
                   <td>
                     {[a.descriptor?.city, a.descriptor?.state].filter(Boolean).join(', ') || '—'}
                   </td>
-                  <td style={{ textTransform: 'capitalize' }}>
-                    {a.suggestedFlow ?? '—'}
-                  </td>
+                  <td style={{ textTransform: 'capitalize' }}>{a.suggestedFlow ?? '—'}</td>
                   <td>{formatUsd(Math.abs(a.amount))}</td>
                   <td>{formatFrequency(a.frequency)}</td>
                   <td>{a.posted ? 'Added to ledger' : 'Confirmed'}</td>
@@ -1865,8 +1936,8 @@ function PreviewTab({ doc }: { doc: WorkspaceDocument }) {
     <div>
       <h3 style={{ marginTop: 0 }}>Document preview</h3>
       <p className="muted">
-        Full PDF canvas preview with bounding-box sync lands next. For now, use
-        Processing → raw text to verify extractions for {prettyName(doc.name)}.
+        Full PDF canvas preview with bounding-box sync lands next. For now, use Processing → raw
+        text to verify extractions for {prettyName(doc.name)}.
       </p>
       <pre
         style={{
@@ -1902,11 +1973,7 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
           doc.locationLabel ??
           [
             doc.meta?.location?.addressRaw,
-            [
-              doc.meta?.location?.city,
-              doc.meta?.location?.state,
-              doc.meta?.location?.postal,
-            ]
+            [doc.meta?.location?.city, doc.meta?.location?.state, doc.meta?.location?.postal]
               .filter(Boolean)
               .join(', '),
           ]
@@ -1917,9 +1984,7 @@ function ProcessingTab({ doc }: { doc: WorkspaceDocument }) {
     doc.meta?.merchants?.length
       ? `${doc.meta.merchants.length} merchant(s) from descriptors`
       : null,
-    doc.meta?.parsersUsed?.length
-      ? `Parsers: ${doc.meta.parsersUsed.join(', ')}`
-      : null,
+    doc.meta?.parsersUsed?.length ? `Parsers: ${doc.meta.parsersUsed.join(', ')}` : null,
     `${doc.amounts.length} monetary values detected`,
     `${doc.rates.length} interest rate field${doc.rates.length === 1 ? '' : 's'} detected`,
     doc.descriptors?.length

@@ -171,6 +171,7 @@ export async function POST(req: Request) {
       },
       statementDetails: bundle.statementDetails,
       statement: bundle.statement,
+      taxAnalysis: bundle.taxAnalysis,
       /** Pretty JSON for Processing tab / export */
       prettyJson: bundle.prettyJson,
       elementCount: Array.isArray((rawJson as { elements?: unknown[] })?.elements)

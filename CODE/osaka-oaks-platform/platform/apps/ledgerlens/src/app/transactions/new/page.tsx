@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AppLayout } from '@/components/app-layout';
+import { LabelPicker } from '@/components/label-picker';
 import { useLedgerStore } from '@/components/ledger-ui';
 import type { MoneyFlow } from '@/domain/finance';
 
@@ -15,7 +16,7 @@ export default function NewTransactionPage() {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('general');
   const [flow, setFlow] = useState<MoneyFlow>('expense');
-  const [tags, setTags] = useState('manual,transactions');
+  const [tags, setTags] = useState<string[]>(['manual', 'transactions']);
   const [error, setError] = useState<string | null>(null);
 
   function onSubmit(e: React.FormEvent) {
@@ -25,10 +26,6 @@ export default function NewTransactionPage() {
       setError('Enter a label and a non-zero amount.');
       return;
     }
-    const extraTags = tags
-      .split(/[,\s#]+/)
-      .map((t) => t.trim())
-      .filter(Boolean);
     addLine({
       flow,
       label: label.trim(),
@@ -37,7 +34,7 @@ export default function NewTransactionPage() {
       date,
       source: 'manual',
       frequency: 'monthly',
-      tags: ['manual', 'transactions', ...extraTags],
+      tags: ['manual', 'transactions', ...tags],
     });
     router.push('/transactions');
   }
@@ -135,16 +132,10 @@ export default function NewTransactionPage() {
             </div>
 
             <div>
-              <label htmlFor="tags" className="mb-2 block text-sm font-medium">
-                Extra hashtags (comma-separated)
+              <label className="mb-2 block text-sm font-medium">
+                Colored labels (dropdown · autofill · system link)
               </label>
-              <input
-                id="tags"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="manual, groceries"
-                className="w-full rounded-lg border border-input bg-background px-4 py-2"
-              />
+              <LabelPicker value={tags} onChange={setTags} />
             </div>
 
             <div className="flex gap-4">
