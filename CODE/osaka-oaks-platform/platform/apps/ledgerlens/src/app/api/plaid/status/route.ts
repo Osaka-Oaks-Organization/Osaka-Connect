@@ -48,8 +48,8 @@ export async function GET() {
       'Rotate any Sandbox secret that appeared in chat/docs; paste only the new value into .env.local as PLAID_SECRET',
       'Select Personal Financial Management in Link Customization',
       'Register exact PLAID_REDIRECT_URI (http://localhost:3000/plaid/oauth) under Allowed redirect URIs',
-      'Register a public HTTPS PLAID_WEBHOOK_URL (ngrok or Vercel) — localhost is not reachable by Plaid',
-      'Enable Transactions (required) and Liabilities (optional) under Team Products',
+      'Use the public Vercel /api/plaid/webhook endpoint; ngrok is unnecessary for this setup',
+      'Enable Transactions (required); Auth, Identity, Liabilities, and Investments are optional',
     ],
   });
 }

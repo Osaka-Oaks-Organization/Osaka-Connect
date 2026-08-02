@@ -1,8 +1,18 @@
-# Plaid Integration Setup Guide
+# Plaid Integration Setup Guide - Complete Checklist
 
-## Step 1: Create .env.local File
+## ✅ Pre-Flight Checklist
 
-In your terminal, run this command from the `ledgerlens` directory:
+Before starting, ensure you have:
+- [ ] Plaid Dashboard account (https://dashboard.plaid.com)
+- [ ] New rotated secret: `43b6c3351411fd15ba720390efd272`
+- [ ] Client ID: `69e397ba200265000d4ebd6c`
+- [ ] Terminal access to your project directory
+
+---
+
+## 🚀 Step 1: Create .env.local File
+
+**Run this command** from the `ledgerlens` directory:
 
 ```bash
 cat > .env.local << 'EOF'
@@ -13,18 +23,25 @@ PLAID_ENV=sandbox
 PLAID_API_VERSION=2020-09-14
 
 # Plaid Configuration
-PLAID_PRODUCTS=auth,transactions,identity,balance,accounts
+PLAID_PRODUCTS=auth,transactions,identity,balance,accounts,liabilities
 PLAID_COUNTRY_CODES=US
 PLAID_REDIRECT_URI=http://localhost:3000/plaid/oauth
 PLAID_WEBHOOK_URL=http://localhost:3000/api/plaid/webhook
 
-# Database
+# Database (update with your actual PostgreSQL credentials)
 DATABASE_URL=postgresql://user:password@localhost:5432/ledgerlens
 
 # NextAuth
 NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=your-secret-key-change-this-in-production
+NEXTAUTH_SECRET=$(openssl rand -base64 32)
 EOF
+
+echo "✅ .env.local created!"
+```
+
+**Verify it was created:**
+```bash
+cat .env.local
 ```
 
 ## Step 2: Verify .gitignore Protection
@@ -65,51 +82,123 @@ Copy the HTTPS URL (e.g., `https://abc123.ngrok-free.app`) and update:
 
 ## Step 5: Verify Plaid Dashboard Settings
 
-### Link Customization
-- ✅ Use case: **Personal Financial Management**
-- ✅ Company name: Your company name
-- ✅ Logo: Optional
+### ✅ Link Customization (Developers → Link)
+Go to **Developers → Link** in Plaid Dashboard:
 
-### Allowed Redirect URIs
+- ✅ **Use case**: Personal Financial Management (already selected)
+- ✅ **Company name**: LedgerLens (or your company name)
+- ✅ **Logo**: Optional (upload if desired)
+- ✅ **Colors**: Optional (customize if desired)
+
+### ✅ Allowed Redirect URIs (Developers → API)
+Go to **Developers → API** in Plaid Dashboard:
+
+**Sandbox/Development URIs:**
 - ✅ `http://localhost:3000/plaid/oauth`
-- ✅ Add production URL later: `https://yourdomain.com/plaid/oauth`
+- ✅ `http://127.0.0.1:3000/plaid/oauth`
 
-### Allowed Webhook URIs
-- ✅ `https://abc123.ngrok-free.app/api/plaid/webhook` (dev)
-- ✅ Add production URL later: `https://yourdomain.com/api/plaid/webhook`
+**Production URIs (add later):**
+- ⏰ `https://yourdomain.com/plaid/oauth`
 
-### Products
-- ✅ Enable **Transactions** (required)
-- ✅ Enable **Auth** (account/routing numbers)
-- ✅ Enable **Identity** (account holder info)
-- ✅ Enable **Balance** (real-time balances)
-- ✅ Enable **Accounts** (account metadata)
+**To add a redirect URI:**
+1. Go to **Developers → API**
+2. Scroll to "Allowed redirect URIs"
+3. Click "+ Add redirect URI"
+4. Enter: `http://localhost:3000/plaid/oauth`
+5. Click "Save Changes"
 
-## Step 6: Install Dependencies
+### ✅ Allowed Webhook URIs (Developers → Webhooks)
+Go to **Developers → Webhooks** in Plaid Dashboard:
+
+**Development webhook (ngrok):**
+- ✅ `https://abc123-xyz456.ngrok-free.app/api/plaid/webhook` ← **Update with YOUR ngrok URL**
+
+**Production webhook (add later):**
+- ⏰ `https://yourdomain.com/api/plaid/webhook`
+
+**To update webhook:**
+1. Go to **Developers → Webhooks**
+2. Click **Edit** on existing webhook (or **Add webhook**)
+3. Enter your ngrok URL: `https://YOUR-NGROK-URL.ngrok-free.app/api/plaid/webhook`
+4. Click "Save"
+
+### ✅ Products Enabled (Team Settings → Products)
+**Verify these are checked:**
+- ✅ **Auth** - Account/routing numbers
+- ✅ **Transactions** - Bank transactions ⚠️ **CRITICAL**
+- ✅ **Identity** - Account holder info ⚠️ **REQUIRED**
+- ✅ **Balance** - Real-time balances
+- ✅ **Accounts** - Account metadata
+- 🔶 **Liabilities** - Optional (credit cards, loans)
+- 🔶 **Investments** - Optional (brokerage accounts)
+
+---
+
+## 📦 Step 6: Install Dependencies
 
 ```bash
+# Install Plaid SDK
 pnpm install plaid
+
+# Or if using npm:
+npm install plaid
+
+# Or if using yarn:
+yarn add plaid
 ```
 
-## Step 7: Test the Integration
+**Verify installation:**
+```bash
+pnpm list plaid
+# Should show: plaid@X.X.X
+```
+
+---
+
+## 🧪 Step 7: Test the Integration
+
+### Start Dev Server:
 
 ```bash
-# Start dev server
+# Terminal 1: Start ngrok (leave this running)
+ngrok http 3000
+
+# Terminal 2: Start dev server
 pnpm dev
 
-# Visit http://localhost:3000/workspace/documents
-# Click "Connect Bank Account"
+# Visit http://localhost:3000
 ```
 
-### Plaid Sandbox Test Credentials
+**Verify server is running:**
+```bash
+# In Terminal 3, test API endpoints:
+curl http://localhost:3000/api/plaid/link-token -X POST \
+  -H "Content-Type: application/json" \
+  -d '{}' | jq
 
-| Bank | Username | Password | Result |
-|------|----------|----------|--------|
-| First Platypus Bank | `user_good` | `pass_good` | ✅ Success |
-| First Platypus Bank | `user_bad` | `pass_good` | ❌ Invalid credentials |
-| Tartan Bank | `user_good` | `pass_good` | ✅ Success with transactions |
+# Expected: {"link_token":"link-sandbox-xxx","expiration":"..."}
+```
 
-## Step 8: Testing the Flow
+### 🎯 Plaid Sandbox Test Credentials
+
+Use these credentials in Plaid Link to test different scenarios:
+
+| Bank | Username | Password | Accounts | Transactions | Result |
+|------|----------|----------|----------|--------------|--------|
+| **First Platypus Bank** | `user_good` | `pass_good` | 3 accounts | ✅ Yes | ✅ Full success |
+| First Platypus Bank | `user_bad` | `pass_good` | - | - | ❌ Invalid credentials error |
+| **Tartan Bank** | `user_good` | `pass_good` | 2 accounts | ✅ Yes (100+) | ✅ Success with rich data |
+| Tartan Bank | `user_custom` | `pass_good` | Custom | ✅ Yes | ✅ Custom scenarios |
+| **Chase** | `user_good` | `pass_good` | 3 accounts | ✅ Yes | ✅ Branded bank test |
+
+**Recommended test flow:**
+1. **First test**: Use `user_good` / `pass_good` with **First Platypus Bank**
+2. **Second test**: Use `user_good` / `pass_good` with **Tartan Bank** (more transactions)
+3. **Error test**: Use `user_bad` / `pass_good` to test error handling
+
+---
+
+## 🔄 Step 8: Complete Testing Flow
 
 1. **Connect Account**: 
    - Click "Connect Bank Account"

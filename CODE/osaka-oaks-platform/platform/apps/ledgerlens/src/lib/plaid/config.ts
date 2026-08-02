@@ -49,14 +49,15 @@ export function plaidProducts(): Products[] {
  * Optional products — institutions that lack them still complete Link.
  * Balance is deliberately absent: Plaid says it is not a Link product and is
  * automatically available through /accounts/balance/get on initialized Items.
- * Auth stays off until LedgerLens supports money movement.
+ * Auth and Identity are optional: they enrich supported Items without making
+ * institutions that lack those products fail the Transactions Link flow.
  * Enable in Dashboard: Settings → Team → Products
  * https://dashboard.plaid.com/settings/team/products
  */
 export function plaidOptionalProducts(): Products[] {
   return parseProductList(
     process.env.PLAID_OPTIONAL_PRODUCTS,
-    'liabilities,investments',
+    'auth,identity,liabilities,investments',
   );
 }
 
