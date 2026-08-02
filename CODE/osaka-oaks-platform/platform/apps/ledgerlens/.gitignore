@@ -2,6 +2,7 @@
 .env*
 !.env.example
 .next
+.next-dev
 out
 .firebase-parked-api
 .env*.local
