@@ -5,9 +5,14 @@
 import { parseDescriptor, type DescriptorRecord } from './descriptor-parser';
 import type { MoneyFlow } from './finance';
 import { toIsoDate, toMilitaryDate } from './military-date';
+import {
+  isInstitutionMailCity,
+  splitDatedDescriptor,
+} from './review-field-patterns';
 import type { StatementTransaction } from './statement-details';
 import type { AmountHit } from './pdf-amounts';
 import { extractStatementAccount, type StatementAccountInfo } from './statement-account';
+import type { ReviewStatus } from './document-workspace';
 
 export type ReviewTxnStatus = 'unreviewed' | 'confirmed' | 'edited' | 'ignored';
 
@@ -36,6 +41,7 @@ export type ReviewTxn = {
   location: string | null;
 
   amount: number;
+  runningBalance: number | null;
   direction: 'credit' | 'debit' | null;
   flow: MoneyFlow | null;
   currencyCode: 'USD' | 'JPY';
@@ -88,7 +94,9 @@ export function buildReviewTxnsFromStatement(input: {
       const postedIso = toIsoDate(t.postedDate);
       const txnIso = toIsoDate(t.transactionDate) ?? postedIso;
       const amount = Math.abs(t.amount ?? 0);
-      const location = [t.city, t.region].filter(Boolean).join(', ') || null;
+      const city = isInstitutionMailCity(t.city) ? null : t.city;
+      const region = isInstitutionMailCity(t.city) ? null : t.region;
+      const location = [city, region].filter(Boolean).join(', ') || null;
       const desc =
         t.description ||
         [t.merchantClean, t.counterparty].filter(Boolean).join(' · ') ||
@@ -111,10 +119,11 @@ export function buildReviewTxnsFromStatement(input: {
         merchant: t.merchantClean ?? t.counterparty ?? descriptor.merchantName,
         company: input.company ?? null,
         storeNumber: t.storeNumber ?? descriptor.storeNumber,
-        city: t.city ?? descriptor.city,
-        region: t.region ?? descriptor.state,
+        city: city ?? (isInstitutionMailCity(descriptor.city) ? null : descriptor.city),
+        region,
         location,
         amount,
+        runningBalance: t.balance,
         direction: t.direction,
         flow: flowFromDirection(t.direction, t.itemType),
         currencyCode: t.currencyCode,
@@ -174,6 +183,7 @@ export function buildReviewTxnsFromAmounts(input: {
         region: d.state,
         location: d.locationRaw,
         amount: Math.abs(a.amount),
+        runningBalance: null,
         direction: d.isCredit ? 'credit' : 'debit',
         flow: a.suggestedFlow,
         currencyCode: 'USD' as const,
@@ -219,6 +229,7 @@ export function emptyReviewTxn(partial: Partial<ReviewTxn> & Pick<ReviewTxn, 'do
     region: null,
     location: null,
     amount: 0,
+    runningBalance: null,
     direction: 'debit',
     flow: 'expense',
     currencyCode: 'USD',

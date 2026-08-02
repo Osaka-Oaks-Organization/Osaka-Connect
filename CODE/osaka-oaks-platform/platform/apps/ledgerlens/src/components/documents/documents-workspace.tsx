@@ -68,11 +68,7 @@ function prettyName(name: string): string {
 }
 
 function formatMilitaryDate(value: string | null | undefined): string {
-  if (!value) return '—';
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return value;
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-  return `${match[3]} ${months[Number(match[2]) - 1]} ${match[1]}`;
+  return toMilitaryDate(value);
 }
 
 export function DocumentsWorkspace() {
@@ -493,6 +489,7 @@ export function DocumentsWorkspace() {
             transactionMilitary: t.transactionMilitary,
             itemType: t.itemType,
             direction: t.direction,
+            runningBalance: t.runningBalance,
             labels: [...(doc.labels ?? []), ...t.labels],
           },
         });
@@ -1405,7 +1402,8 @@ function ReviewTab({
   onConfirmTxnsToRecords: () => void;
   canPersist: boolean;
 }) {
-  const useTxnReview = Boolean(doc.reviewTxns?.length);
+  /** Prefer txn review whenever upload built a reviewTxns array (even if empty — user can Add). */
+  const useTxnReview = doc.reviewTxns != null;
   const groups = {
     needs: doc.amounts.filter(
       (a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited',
@@ -2304,6 +2302,7 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
                 <th>Type</th>
                 <th>Card / acct</th>
                 <th>Amount</th>
+                <th>Balance</th>
                 <th>Keys</th>
                 <th>Status</th>
               </tr>
@@ -2338,6 +2337,7 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
                     ) : null}
                   </td>
                   <td>{formatUsd(Math.abs(t.amount))}</td>
+                  <td>{t.runningBalance != null ? formatUsd(t.runningBalance) : '—'}</td>
                   <td className="muted" style={{ fontSize: '0.75rem' }}>
                     {t.documentKey}
                     {t.accountKey ? ` · ${t.accountKey}` : ''}

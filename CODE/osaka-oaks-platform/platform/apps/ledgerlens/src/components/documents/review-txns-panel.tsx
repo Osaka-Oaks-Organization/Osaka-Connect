@@ -178,13 +178,14 @@ export function ReviewTxnsPanel({
               <th>Location</th>
               <th>Card / acct</th>
               <th className="num">Amount</th>
+              <th className="num">Balance</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="txn-empty">
+                <td colSpan={9} className="txn-empty">
                   No transactions in this filter. Add one or re-upload the statement.
                 </td>
               </tr>
@@ -231,6 +232,9 @@ export function ReviewTxnsPanel({
                         {t.direction === 'credit' || t.flow === 'income' ? '+' : '−'}
                         {formatUsd(Math.abs(t.amount))}
                       </td>
+                      <td className="num">
+                        {t.runningBalance != null ? formatUsd(t.runningBalance) : '—'}
+                      </td>
                       <td>
                         <span className="muted">{t.reviewStatus}</span>
                         {t.posted ? (
@@ -242,7 +246,7 @@ export function ReviewTxnsPanel({
                     </tr>
                     {open ? (
                       <tr className="txn-edit-row">
-                        <td colSpan={8}>
+                        <td colSpan={9}>
                           <div className="txn-edit-grid" onClick={(e) => e.stopPropagation()}>
                             <label>
                               Posted (military)
@@ -336,6 +340,20 @@ export function ReviewTxnsPanel({
                                 onChange={(e) =>
                                   patch(t.id, {
                                     amount: Math.abs(Number(e.target.value) || 0),
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Running balance
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={t.runningBalance ?? ''}
+                                onChange={(e) =>
+                                  patch(t.id, {
+                                    runningBalance:
+                                      e.target.value === '' ? null : Number(e.target.value),
                                   })
                                 }
                               />

@@ -115,7 +115,7 @@ export function toWorkspaceAmounts(hits: AmountHit[]): WorkspaceAmount[] {
 }
 
 export function needsReviewCount(doc: WorkspaceDocument): number {
-  if (doc.reviewTxns?.length) {
+  if (doc.reviewTxns != null) {
     return doc.reviewTxns.filter(
       (t) => t.reviewStatus === 'unreviewed' || t.reviewStatus === 'edited',
     ).length;
@@ -125,14 +125,14 @@ export function needsReviewCount(doc: WorkspaceDocument): number {
 }
 
 export function confirmedCount(doc: WorkspaceDocument): number {
-  if (doc.reviewTxns?.length) {
+  if (doc.reviewTxns != null) {
     return doc.reviewTxns.filter((t) => t.reviewStatus === 'confirmed').length;
   }
   return doc.amounts.filter((a) => a.reviewStatus === 'confirmed').length;
 }
 
 export function unpostedConfirmedCount(doc: WorkspaceDocument): number {
-  if (doc.reviewTxns?.length) {
+  if (doc.reviewTxns != null) {
     return doc.reviewTxns.filter((t) => t.reviewStatus === 'confirmed' && !t.posted).length;
   }
   return doc.amounts.filter((a) => a.reviewStatus === 'confirmed' && !a.posted).length;

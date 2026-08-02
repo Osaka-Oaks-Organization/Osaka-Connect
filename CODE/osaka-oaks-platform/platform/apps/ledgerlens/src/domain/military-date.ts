@@ -66,6 +66,10 @@ export function toIsoDate(raw: string | null | undefined): string | null {
     if (mi != null) return validIso(Number(m[3]), mi + 1, Number(m[1]));
   }
 
+  // Spaced YMD from OCR: "2025 12 13"
+  m = s.match(/^(\d{4})\s+(\d{1,2})\s+(\d{1,2})$/);
+  if (m) return validIso(Number(m[1]), Number(m[2]), Number(m[3]));
+
   // MM-DD with implied year not allowed here — callers pass full year.
   return null;
 }
