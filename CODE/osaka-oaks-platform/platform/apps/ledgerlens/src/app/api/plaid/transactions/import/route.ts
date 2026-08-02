@@ -6,6 +6,15 @@ import { listPlaidItems, listPlaidTransactions } from '@/lib/plaid/store';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function locationLabel(loc: Record<string, unknown> | null): string | null {
+  if (!loc) return null;
+  const city = typeof loc.city === 'string' ? loc.city : null;
+  const region = typeof loc.region === 'string' ? loc.region : null;
+  const address = typeof loc.address === 'string' ? loc.address : null;
+  const joined = [address, city, region].filter(Boolean).join(', ');
+  return joined || null;
+}
+
 /**
  * POST — import synced Plaid transactions into the person ledger.
  * Dedupes on metadata.plaidTransactionId. Call /transactions/sync first.
@@ -57,18 +66,23 @@ export async function POST(req: Request) {
     }
     const amount = Number(r.amount);
     const flow = amount < 0 ? 'income' : 'expense';
-    const pfc = r.personal_finance_category as
-      | { primary?: string; detailed?: string }
-      | null;
+    const pfc = r.personal_finance_category;
     const merchant = r.merchant_name ?? r.name;
     const cardName = r.account_official_name ?? r.account_name;
     const label = [merchant, cardName].filter(Boolean).join(' · ').slice(0, 80);
+    const loc = locationLabel(r.location);
+    const city =
+      r.location && typeof r.location.city === 'string' ? r.location.city : null;
+    const region =
+      r.location && typeof r.location.region === 'string'
+        ? r.location.region
+        : null;
 
     await createLedgerEntry(personId, {
       flow,
       label: label || r.name,
       category: pfc?.primary?.toLowerCase() ?? flow,
-      amount: Math.abs(amount),
+      amount: String(Math.abs(amount)),
       date: r.transaction_date.slice(0, 10),
       source: 'import',
       metadata: {
@@ -83,7 +97,7 @@ export async function POST(req: Request) {
         accountName: r.account_name,
         officialName: r.account_official_name,
         mask: r.account_mask,
-        accountSubtype: r.account_subtype,
+        accountSubtype: r.account_type,
         authorizedDate: r.authorized_date,
         pending: r.pending,
         plaidCategory: pfc?.primary ?? null,
@@ -91,6 +105,10 @@ export async function POST(req: Request) {
         currency: r.iso_currency_code ?? 'USD',
         itemId: r.item_id,
         accountId: r.account_id,
+        locationRaw: loc,
+        city,
+        state: region,
+        website: r.website,
         displayMode: 'transaction',
       },
     });

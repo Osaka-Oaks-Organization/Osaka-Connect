@@ -269,6 +269,8 @@ export type PlaidTransactionView = {
   institution_name: string | null;
   location: Record<string, unknown> | null;
   website: string | null;
+  user_category: string | null;
+  user_labels: string[];
 };
 
 export async function listPlaidTransactions(
@@ -296,7 +298,9 @@ export async function listPlaidTransactions(
       a.subtype AS account_type,
       i.institution_name,
       t.raw->'location' AS location,
-      NULLIF(t.raw->>'website', '') AS website
+      NULLIF(t.raw->>'website', '') AS website,
+      NULLIF(t.raw->'_ledgerlens'->>'category', '') AS user_category,
+      COALESCE(ARRAY(SELECT jsonb_array_elements_text(COALESCE(t.raw->'_ledgerlens'->'labels', '[]'::jsonb))), '{}') AS user_labels
     FROM plaid_transactions t
     JOIN plaid_items i ON i.id = t.plaid_item_id
     LEFT JOIN plaid_accounts a ON a.plaid_item_id = t.plaid_item_id
@@ -305,6 +309,24 @@ export async function listPlaidTransactions(
     ORDER BY t.transaction_date DESC, t.created_at DESC
     LIMIT ${capped}
   `;
+}
+
+export async function labelPlaidTransaction(
+  personId: string,
+  transactionId: string,
+  category: string,
+  labels: string[],
+) {
+  const rows = await sql<{ transaction_id: string }[]>`
+    UPDATE plaid_transactions t SET raw = jsonb_set(
+      COALESCE(t.raw, '{}'::jsonb), '{_ledgerlens}',
+      ${JSON.stringify({ category, labels })}::jsonb, true
+    ), updated_at = NOW()
+    WHERE t.transaction_id = ${transactionId}
+      AND EXISTS (SELECT 1 FROM plaid_items i WHERE i.id = t.plaid_item_id AND i.person_id = ${personId})
+    RETURNING t.transaction_id
+  `;
+  return rows.length > 0;
 }
 
 export async function markPlaidItemError(
@@ -331,4 +353,3 @@ export async function deletePlaidItem(personId: string, itemId: string): Promise
   `;
   return rows.length > 0;
 }
-

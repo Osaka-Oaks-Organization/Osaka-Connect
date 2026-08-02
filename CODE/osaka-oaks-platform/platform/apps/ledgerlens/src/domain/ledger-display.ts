@@ -18,6 +18,7 @@ export type LedgerPartyView = {
   category: string;
   pending: boolean;
   source: string;
+  accountSubtype: string | null;
 };
 
 function metaString(meta: Record<string, unknown> | undefined, key: string): string | null {
@@ -84,6 +85,7 @@ export function partyFromLine(line: FinanceLine): LedgerPartyView {
       line.category,
     pending: metaBool(m, 'pending'),
     source: line.source ?? 'manual',
+    accountSubtype: metaString(m, 'accountSubtype'),
   };
 }
 

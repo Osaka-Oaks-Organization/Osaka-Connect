@@ -31,8 +31,8 @@ const nextConfig = {
       }
     : !isVercel
       ? {
-        // Standalone output for Docker / self-hosting
-        output: 'standalone',
+          // Standalone output for Docker / self-hosting
+          output: 'standalone',
         }
       : {}),
   eslint: {

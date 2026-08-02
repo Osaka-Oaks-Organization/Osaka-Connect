@@ -240,14 +240,10 @@ export function GlobalNav({ initialSession }: { initialSession?: Session | null 
               key={item.href}
               href={item.href}
               className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] ${
-                isActive(item.href)
-                  ? 'text-primary'
-                  : 'text-muted-foreground'
+                isActive(item.href) ? 'text-primary' : 'text-muted-foreground'
               }`}
             >
-              <span className="material-symbols-outlined text-xl leading-none">
-                {item.icon}
-              </span>
+              <span className="material-symbols-outlined text-xl leading-none">{item.icon}</span>
               {item.label}
             </Link>
           ))}
