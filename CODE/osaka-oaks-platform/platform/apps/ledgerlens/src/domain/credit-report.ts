@@ -40,6 +40,10 @@ export type Tradeline = {
   openedDate?: string;
   closedDate?: string;
   lastReportedDate?: string;
+  /** Reported date of first delinquency (DOFD), as printed by the bureau. */
+  dateOfFirstDelinquency?: string;
+  /** Reported last activity/payment date, used only for factual comparisons. */
+  lastActivityDate?: string;
   balance?: number;
   creditLimit?: number;
   highBalance?: number;
@@ -133,10 +137,7 @@ function inferAccountType(blob: string): string {
 }
 
 function field(block: string, labels: string[]): string | undefined {
-  const re = new RegExp(
-    `(?:${labels.join('|')})\\s*:\\s*([^\\n]+)`,
-    'i',
-  );
+  const re = new RegExp(`(?:${labels.join('|')})\\s*:\\s*([^\\n]+)`, 'i');
   return block.match(re)?.[1]?.trim();
 }
 
@@ -175,30 +176,31 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
     field(block, ['Creditor', 'Account\\s*Name', 'Furnisher']) ??
     lines.find(
       (l) =>
-        !/account\s*number|balance|credit\s*limit|payment|status|type|date/i.test(
-          l,
-        ) && /^[A-Za-z0-9]/.test(l),
+        !/account\s*number|balance|credit\s*limit|payment|status|type|date/i.test(l) &&
+        /^[A-Za-z0-9]/.test(l),
     ) ??
     'Unknown creditor';
 
   creditorName = creditorName.replace(/\s+/g, ' ').trim();
 
   const balance = parseMoney(field(block, ['Balance', 'Amount\\s*Owed']));
-  const creditLimit = parseMoney(
-    field(block, ['Credit\\s*Limit', 'High\\s*Credit', 'Limit']),
-  );
-  const accountType =
-    field(block, ['Account\\s*Type', 'Type']) ?? inferAccountType(block);
-  const paymentStatus = field(block, [
-    'Payment\\s*Status',
-    'Account\\s*Status',
-    'Status',
-  ]);
+  const creditLimit = parseMoney(field(block, ['Credit\\s*Limit', 'High\\s*Credit', 'Limit']));
+  const accountType = field(block, ['Account\\s*Type', 'Type']) ?? inferAccountType(block);
+  const paymentStatus = field(block, ['Payment\\s*Status', 'Account\\s*Status', 'Status']);
   const openedDate = field(block, ['Date\\s*Opened', 'Opened']);
   const closedDate = field(block, ['Date\\s*Closed', 'Closed']);
-  const pastDueAmount = parseMoney(
-    field(block, ['Past\\s*Due', 'Amount\\s*Past\\s*Due']),
-  );
+  const lastReportedDate = field(block, ['Date\\s*(?:Reported|Updated)', 'Last\\s*Reported']);
+  const dateOfFirstDelinquency = field(block, [
+    'Date\\s*of\\s*First\\s*Delinquency',
+    'First\\s*Delinquency',
+    'DOFD',
+  ]);
+  const lastActivityDate = field(block, [
+    'Date\\s*of\\s*Last\\s*Activity',
+    'Last\\s*Activity',
+    'Last\\s*Payment',
+  ]);
+  const pastDueAmount = parseMoney(field(block, ['Past\\s*Due', 'Amount\\s*Past\\s*Due']));
 
   const remarks: string[] = [];
   if (/collection/i.test(block)) remarks.push('collection');
@@ -215,6 +217,9 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
     accountType: inferAccountType(accountType + ' ' + block),
     openedDate,
     closedDate,
+    lastReportedDate,
+    dateOfFirstDelinquency,
+    lastActivityDate,
     balance,
     creditLimit,
     pastDueAmount,
@@ -230,10 +235,7 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
 /**
  * Heuristic tradeline extraction from OCR / native PDF text.
  */
-export function parseTradelinesFromText(
-  text: string,
-  filename?: string,
-): ParsedCreditReport {
+export function parseTradelinesFromText(text: string, filename?: string): ParsedCreditReport {
   const bureau = detectBureau(text, filename);
   const warnings: string[] = [];
   const tradelines: Tradeline[] = [];
@@ -285,10 +287,7 @@ export function parseTradelinesFromText(
  * Full analysis used by PDF extract + Credit workspace.
  * Educational estimate only — never labeled as an official score.
  */
-export function analyzeCreditReport(
-  text: string,
-  filename?: string,
-): CreditReportAnalysis {
+export function analyzeCreditReport(text: string, filename?: string): CreditReportAnalysis {
   const parsed = parseTradelinesFromText(text, filename);
   const accounts = tradelinesToLiabilities(parsed.tradelines);
   const estimate = estimateFromLiabilities(
@@ -321,9 +320,7 @@ export function buildMetrics(
   tradelines: Tradeline[],
   inquiries: ParsedCreditReport['inquiries'],
 ): CreditProfileMetrics {
-  const revolving = tradelines.filter((t) =>
-    /revolving|credit.?card/i.test(t.accountType),
-  );
+  const revolving = tradelines.filter((t) => /revolving|credit.?card/i.test(t.accountType));
   const revolvingBalance = revolving.reduce((s, t) => s + (t.balance ?? 0), 0);
   const revolvingLimit = revolving.reduce((s, t) => s + (t.creditLimit ?? 0), 0);
   const openAccounts = tradelines.filter(
@@ -360,28 +357,22 @@ export function buildMetrics(
     late60Count: late60,
     late90PlusCount: late90,
     collectionCount: tradelines.filter(
-      (t) =>
-        t.remarks.includes('collection') || /collection/i.test(t.accountType),
+      (t) => t.remarks.includes('collection') || /collection/i.test(t.accountType),
     ).length,
-    chargeOffCount: tradelines.filter((t) => t.remarks.includes('charge_off'))
-      .length,
+    chargeOffCount: tradelines.filter((t) => t.remarks.includes('charge_off')).length,
     oldestAccountAgeMonths: null,
     averageAccountAgeMonths: null,
     hardInquiries6Months: inquiries.filter((i) => i.kind === 'hard').length,
-    installmentAccounts: tradelines.filter((t) =>
-      /installment|auto|student/i.test(t.accountType),
-    ).length,
-    revolvingAccounts: revolving.length,
-    mortgageAccounts: tradelines.filter((t) => /mortgage/i.test(t.accountType))
+    installmentAccounts: tradelines.filter((t) => /installment|auto|student/i.test(t.accountType))
       .length,
+    revolvingAccounts: revolving.length,
+    mortgageAccounts: tradelines.filter((t) => /mortgage/i.test(t.accountType)).length,
     reportCompleteness: fields.length ? filled / fields.length : 0,
   };
 }
 
 /** Flag review candidates — never assert legal violations from OCR alone. */
-export function detectPotentialIssues(
-  tradelines: Tradeline[],
-): PotentialIssueFinding[] {
+export function detectPotentialIssues(tradelines: Tradeline[]): PotentialIssueFinding[] {
   const out: PotentialIssueFinding[] = [];
   const byKey = new Map<string, Tradeline[]>();
 
@@ -391,11 +382,7 @@ export function detectPotentialIssues(
     list.push(t);
     byKey.set(key, list);
 
-    if (
-      t.closedDate &&
-      t.accountStatus &&
-      /open|current|active/i.test(t.accountStatus)
-    ) {
+    if (t.closedDate && t.accountStatus && /open|current|active/i.test(t.accountStatus)) {
       out.push({
         id: uid(),
         tradelineId: t.id,
@@ -439,9 +426,7 @@ export function detectPotentialIssues(
   return out.slice(0, 25);
 }
 
-export function tradelinesToLiabilities(
-  tradelines: Tradeline[],
-): LiabilityAccount[] {
+export function tradelinesToLiabilities(tradelines: Tradeline[]): LiabilityAccount[] {
   return tradelines.map((t) => {
     let kind: LiabilityKind = 'other';
     if (/mortgage/i.test(t.accountType)) kind = 'mortgage';
@@ -456,11 +441,8 @@ export function tradelinesToLiabilities(
       kind,
       balance: t.balance ?? 0,
       limit:
-        t.creditLimit ??
-        (kind === 'credit_card' ? Math.max((t.balance ?? 0) * 2, 1000) : null),
-      pastDue:
-        (t.pastDueAmount ?? 0) > 0 ||
-        /late|delinquent/i.test(t.paymentStatus ?? ''),
+        t.creditLimit ?? (kind === 'credit_card' ? Math.max((t.balance ?? 0) * 2, 1000) : null),
+      pastDue: (t.pastDueAmount ?? 0) > 0 || /late|delinquent/i.test(t.paymentStatus ?? ''),
       ageMonths: null,
       isNew: false,
     };

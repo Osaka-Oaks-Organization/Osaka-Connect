@@ -24,4 +24,19 @@ Payment Status: Current`);
     expect(result.potentialIssues[0]?.type).toBe('duplicate_account');
     expect(result.potentialIssues[0]?.explanation).toContain('Possible');
   });
+
+  it('extracts reported delinquency and activity dates for deterministic review rules', () => {
+    const result = analyzeCreditReport(`TransUnion
+
+EXAMPLE COLLECTION
+Account Number: XXXX9911
+Account Type: Collection
+Balance: $500
+Date of First Delinquency: 01/15/2017
+Date of Last Activity: 12/01/2016
+Payment Status: Collection`);
+
+    expect(result.tradelines[0]?.dateOfFirstDelinquency).toBe('01/15/2017');
+    expect(result.tradelines[0]?.lastActivityDate).toBe('12/01/2016');
+  });
 });

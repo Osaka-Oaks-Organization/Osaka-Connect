@@ -25,6 +25,7 @@ const appLinks = [
   { href: '/workspace/documents', label: 'Documents' },
   { href: '/workspace/plaid', label: 'Banks' },
   { href: '/transactions', label: 'Transactions' },
+  { href: '/transactions/insights', label: 'Insights' },
   { href: '/workspace/credit', label: 'Credit' },
   { href: '/workspace/tax', label: 'Tax' },
   { href: '/workspace/debt', label: 'Debt' },

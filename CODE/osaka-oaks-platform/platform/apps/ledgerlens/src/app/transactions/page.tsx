@@ -186,6 +186,9 @@ export default function TransactionsPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <PlaidLinkButton label="Connect bank or card" onLinked={() => void loadPlaid()} />
+              <Link href="/transactions/insights" className="btn btn-ghost">
+                Insights
+              </Link>
               <Link href="/workspace/plaid" className="btn btn-ghost">
                 Manage banks
               </Link>

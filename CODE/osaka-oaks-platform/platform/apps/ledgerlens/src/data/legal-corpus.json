@@ -1,0 +1,141 @@
+{
+  "corpus_version": "2026.08.01",
+  "pins": {
+    "usc": {
+      "source": "U.S. House Office of the Law Revision Counsel preliminary edition",
+      "verified_as_of": "2026-08-01",
+      "laws_in_effect_through": "2026-07-17",
+      "url": "https://uscode.house.gov/"
+    },
+    "cfr": {
+      "source": "eCFR point-in-time API",
+      "as_of": "2026-07-30",
+      "url": "https://www.ecfr.gov/current/title-12/chapter-X/part-1022",
+      "note": "eCFR is continuously updated and is NOT the official legal edition."
+    }
+  },
+  "authorities": [
+    {
+      "id": "usc-15-1681c-a-4",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681c(a)(4)",
+      "popular_name": "Fair Credit Reporting Act",
+      "heading": "Information excluded — accounts placed for collection",
+      "text": "Except as authorized under subsection (b), no consumer reporting agency may make any consumer report containing any of the following items of information: ... (4) Accounts placed for collection or charged to profit and loss which antedate the report by more than seven years.",
+      "effective_from": "2003-12-04",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681c",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681c-c-1",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681c(c)(1)",
+      "heading": "Running of reporting period for delinquent accounts",
+      "text": "The 7-year period referred to in paragraphs (4) and (6)(F) of subsection (a) shall begin, with respect to any delinquent account of a consumer placed for collection (internally or by referral to a third party, whichever is earlier), charged to profit and loss, or subjected to any similar action, upon the expiration of the 180-day period beginning on the date of the commencement of the delinquency which immediately preceded the collection activity, charge to profit and loss, or similar action.",
+      "effective_from": "1998-01-01",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681c",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681c-a-1",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681c(a)(1)",
+      "heading": "Information excluded — bankruptcies",
+      "text": "Cases under title 11 or under the Bankruptcy Act that, from the date of entry of the order for relief or the date of adjudication, as the case may be, antedate the report by more than 10 years.",
+      "effective_from": "1998-01-01",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681c",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681e-b",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681e(b)",
+      "heading": "Accuracy of report",
+      "text": "Whenever a consumer reporting agency prepares a consumer report it shall follow reasonable procedures to assure maximum possible accuracy of the information concerning the individual about whom the report relates.",
+      "effective_from": "1971-04-25",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681e",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681i-a-1-A",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681i(a)(1)(A)",
+      "heading": "Reinvestigation of disputed information",
+      "text": "Subject to subsection (f) and except as provided in subsection (g), if the completeness or accuracy of any item of information contained in a consumer's file at a consumer reporting agency is disputed by the consumer and the consumer notifies the agency directly, or indirectly through a reseller, of such dispute, the agency shall, free of charge, conduct a reasonable reinvestigation to determine whether the disputed information is inaccurate and record the current status of the disputed information, or delete the item from the file in accordance with paragraph (5), before the end of the 30-day period beginning on the date on which the agency receives the notice of the dispute from the consumer or reseller.",
+      "effective_from": "2003-12-04",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681i",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681i-a-3",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681i(a)(3)",
+      "heading": "Determination that dispute is frivolous or irrelevant",
+      "text": "Notwithstanding paragraph (1), a consumer reporting agency may terminate a reinvestigation of information disputed by a consumer under that paragraph if the agency reasonably determines that the dispute by the consumer is frivolous or irrelevant, including by reason of a failure by a consumer to provide sufficient information to investigate the disputed information.",
+      "effective_from": "1997-09-30",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681i",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1681s2-b",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1681s-2(b)",
+      "heading": "Duties of furnishers upon notice of dispute",
+      "text": "After receiving notice pursuant to section 1681i(a)(2) of this title of a dispute with regard to the completeness or accuracy of any information provided by a person to a consumer reporting agency, the person shall — (A) conduct an investigation with respect to the disputed information; (B) review all relevant information provided by the consumer reporting agency ...; (C) report the results of the investigation to the consumer reporting agency; (D) if the investigation finds that the information is incomplete or inaccurate, report those results to all other consumer reporting agencies ...; and (E) if an item of information disputed by a consumer is found to be inaccurate or incomplete or cannot be verified after any reinvestigation ..., for purposes of reporting to a consumer reporting agency only, as appropriate, based on the results of the reinvestigation promptly — (i) modify that item of information; (ii) delete that item of information; or (iii) permanently block the reporting of that item of information.",
+      "effective_from": "2003-12-04",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1681s-2",
+      "verbatim": true
+    },
+    {
+      "id": "cfr-12-1022-43",
+      "jurisdiction": "federal",
+      "authority_type": "regulation",
+      "citation": "12 C.F.R. § 1022.43",
+      "popular_name": "Regulation V",
+      "heading": "Direct disputes",
+      "text": "(a) General rule. Except as otherwise provided in this section, a furnisher must conduct a reasonable investigation of a direct dispute if it relates to: (1) The consumer's liability for a credit account or other debt with the furnisher; (2) The terms of a credit account or other debt with the furnisher; (3) The consumer's performance or other conduct concerning an account or other relationship with the furnisher; or (4) Any other information contained in a consumer report regarding an account or other relationship with the furnisher that bears on the consumer's creditworthiness, credit standing, credit capacity, character, general reputation, personal characteristics, or mode of living.",
+      "effective_from": "2011-12-30",
+      "source_system": "ecfr",
+      "source_url": "https://www.ecfr.gov/current/title-12/chapter-X/part-1022/subpart-E/section-1022.43",
+      "verbatim": true
+    },
+    {
+      "id": "usc-15-1679b",
+      "jurisdiction": "federal",
+      "authority_type": "statute",
+      "citation": "15 U.S.C. § 1679b(a)(1)",
+      "popular_name": "Credit Repair Organizations Act",
+      "heading": "Prohibited practices",
+      "text": "No person may make any statement, or counsel or advise any consumer to make any statement, which is untrue or misleading (or which, upon the exercise of reasonable care, should be known by the credit repair organization, officer, employee, agent, or other person to be untrue or misleading) with respect to any consumer's credit worthiness, credit standing, or credit capacity to — (A) any consumer reporting agency ...; or (B) any person — (i) who has extended credit to the consumer; or (ii) to whom the consumer has applied or is applying for an extension of credit.",
+      "effective_from": "1997-04-01",
+      "source_system": "uscode_house",
+      "source_url": "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title15-section1679b",
+      "verbatim": true
+    },
+    {
+      "id": "tx-fi-393",
+      "jurisdiction": "texas",
+      "authority_type": "statute",
+      "citation": "Tex. Fin. Code ch. 393",
+      "heading": "Credit Services Organizations",
+      "text": "Registration, bonding, contract, disclosure, and prohibited-practice requirements for persons who, for payment, improve a consumer's credit record or provide advice or assistance regarding it. COMPLIANCE-CRITICAL for a paid product.",
+      "source_system": "texas_statutes",
+      "source_url": "https://statutes.capitol.texas.gov/Docs/FI/htm/FI.393.htm",
+      "verbatim": false
+    }
+  ]
+}

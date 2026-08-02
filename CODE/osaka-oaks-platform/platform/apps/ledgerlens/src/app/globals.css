@@ -1649,3 +1649,60 @@ html[data-entity-type='business'] .entity-shell {
   flex-shrink: 0;
   margin-top: 0.15rem;
 }
+
+/* Spending insights */
+.insight-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.insight-stat h2 {
+  margin: 0 0 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.insight-stat-val {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.insight-stat-val.in {
+  color: var(--mint-dim, #1b7355);
+}
+.insight-stat-val.out {
+  color: var(--danger, #a8322e);
+}
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+.insight-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+}
+.insight-legend i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  display: inline-block;
+  margin-right: 0.3rem;
+}
+.insight-swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  display: inline-block;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+.insight-ax {
+  font-size: 10px;
+  fill: hsl(var(--muted-foreground));
+}

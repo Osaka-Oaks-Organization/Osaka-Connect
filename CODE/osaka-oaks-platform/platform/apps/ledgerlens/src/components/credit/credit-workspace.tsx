@@ -17,6 +17,9 @@ import { formatUsd } from '@/domain/finance';
 import { isAuthenticatedStatus } from '@/lib/client-persist';
 import type { CreditEstimate, PaydownScenario } from '@platform/credit-score';
 import type { DisputeLetterDraft } from '@/domain/dispute-letter';
+import type { ExplainedAuthority, LegalFinding } from '@/domain/legal/legal-engine';
+
+type ExplainedFinding = LegalFinding & { authorities: ExplainedAuthority[] };
 
 type Tab = 'overview' | 'report' | 'simulate' | 'dispute';
 
@@ -35,6 +38,8 @@ export function CreditWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadName, setUploadName] = useState<string | null>(null);
+  const [legalFindings, setLegalFindings] = useState<ExplainedFinding[]>([]);
+  const [assertedFacts, setAssertedFacts] = useState<Record<string, Record<string, boolean>>>({});
 
   const liabilityAccounts = useMemo(() => {
     if (analysis?.tradelines.length) {
@@ -132,6 +137,30 @@ export function CreditWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [analysis, debts.length]);
 
+  useEffect(() => {
+    if (!canPersist || !analysis?.tradelines.length) {
+      setLegalFindings([]);
+      return;
+    }
+    const tradelines = analysis.tradelines.map((t) => ({
+      id: t.id,
+      dofd: t.dateOfFirstDelinquency,
+      lastActivity: t.lastActivityDate,
+      isDerogatory: t.remarks.some((r) => /collection|charge_off|late/i.test(r)),
+      recordType: /bankrupt/i.test(t.accountType) ? 'bankruptcy' : undefined,
+      creditLimit: t.creditLimit,
+      balance: t.balance,
+    }));
+    void fetch('/api/credit/legal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tradelines, asserted: assertedFacts }),
+    })
+      .then((r) => r.json())
+      .then((data: { findings?: ExplainedFinding[] }) => setLegalFindings(data.findings ?? []))
+      .catch(() => setLegalFindings([]));
+  }, [analysis, assertedFacts, canPersist]);
+
   async function onUploadPdf(file: File | null) {
     if (!file) return;
     if (!canPersist) {
@@ -199,8 +228,7 @@ export function CreditWorkspace() {
         <span className="entity-key" data-t={entity.entityType}>
           {entity.entityKey}
         </span>{' '}
-        {entity.displayName} ·{' '}
-        <Link href="/workspace/hub">Change entity</Link>
+        {entity.displayName} · <Link href="/workspace/hub">Change entity</Link>
       </p>
       <p className="muted">
         Upload your own credit-report PDF from{' '}
@@ -248,7 +276,18 @@ export function CreditWorkspace() {
       ) : null}
 
       {tab === 'report' ? (
-        <ReportPanel analysis={analysis} onSelectDispute={() => setTab('dispute')} />
+        <ReportPanel
+          analysis={analysis}
+          legalFindings={legalFindings}
+          assertedFacts={assertedFacts}
+          onAssertFact={(tradelineId, key, checked) =>
+            setAssertedFacts((current) => ({
+              ...current,
+              [tradelineId]: { ...current[tradelineId], [key]: checked },
+            }))
+          }
+          onSelectDispute={() => setTab('dispute')}
+        />
       ) : null}
 
       {tab === 'simulate' ? (
@@ -375,9 +414,15 @@ function OverviewPanel({
 
 function ReportPanel({
   analysis,
+  legalFindings,
+  assertedFacts,
+  onAssertFact,
   onSelectDispute,
 }: {
   analysis: CreditReportAnalysis | null;
+  legalFindings: ExplainedFinding[];
+  assertedFacts: Record<string, Record<string, boolean>>;
+  onAssertFact: (tradelineId: string, key: string, checked: boolean) => void;
   onSelectDispute: () => void;
 }) {
   if (!analysis) {
@@ -418,6 +463,72 @@ function ReportPanel({
           <IssueCard key={issue.id} issue={issue} tradelines={analysis.tradelines} />
         ))
       )}
+
+      {legalFindings.length ? (
+        <section aria-labelledby="legal-findings-title" style={{ marginTop: '1.5rem' }}>
+          <h3 id="legal-findings-title">Law-linked observations</h3>
+          <p className="muted">
+            Deterministic comparisons against the reported data. These are review prompts, not
+            findings that anyone broke the law.
+          </p>
+          {legalFindings.map((finding) => (
+            <div
+              className="panel"
+              key={`${finding.tradelineId}-${finding.ruleCode}`}
+              style={{ marginBottom: '0.75rem' }}
+            >
+              <strong>{finding.headline}</strong>
+              {finding.authorities.map((authority) => (
+                <details key={authority.id} style={{ marginTop: '0.6rem' }}>
+                  <summary>
+                    {authority.citation} · {authority.heading}
+                  </summary>
+                  {authority.plain ? <p>{authority.plain}</p> : null}
+                  {authority.whenItMatters ? (
+                    <p className="muted">{authority.whenItMatters}</p>
+                  ) : null}
+                  {authority.sourceUrl ? (
+                    <a href={authority.sourceUrl} target="_blank" rel="noreferrer">
+                      Official source
+                    </a>
+                  ) : null}
+                  <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.75rem' }}>
+                    text hash {authority.contentHash}
+                  </span>
+                </details>
+              ))}
+              {finding.missingFacts.length ? (
+                <fieldset style={{ marginTop: '0.75rem' }}>
+                  <legend>Facts only you can confirm</legend>
+                  {finding.missingFacts.map((fact) => (
+                    <label
+                      key={fact.key}
+                      style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(assertedFacts[finding.tradelineId]?.[fact.key])}
+                        onChange={(event) =>
+                          onAssertFact(finding.tradelineId, fact.key, event.target.checked)
+                        }
+                      />
+                      <span>
+                        {fact.label}
+                        {fact.evidencePrompt ? ` — ${fact.evidencePrompt}` : ''}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+              <p className="muted" style={{ marginBottom: 0 }}>
+                {finding.letterEligible
+                  ? 'Required facts supplied; eligible to use as supporting context.'
+                  : 'Letter use remains locked until required facts are supplied.'}
+              </p>
+            </div>
+          ))}
+        </section>
+      ) : null}
 
       <h3 style={{ marginTop: '1.5rem' }}>Tradelines</h3>
       <div className="table-wrap">
@@ -590,6 +701,15 @@ function DisputePanel({
   const [draft, setDraft] = useState<DisputeLetterDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lawCards, setLawCards] = useState<
+    Array<{
+      citation: string;
+      heading: string;
+      plain: string | null;
+      whenItMatters: string | null;
+      sourceUrl: string;
+    }>
+  >([]);
 
   useEffect(() => {
     if (first) {
@@ -599,6 +719,25 @@ function DisputePanel({
     }
     if (firstIssue) setExplanation((v) => v || firstIssue.explanation);
   }, [first, firstIssue]);
+
+  useEffect(() => {
+    if (!firstIssue?.citation || !canPersist) {
+      setLawCards([]);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/credit/legal?citation=${encodeURIComponent(firstIssue.citation)}`)
+      .then((r) => r.json())
+      .then((data: { explanations?: typeof lawCards }) => {
+        if (!cancelled) setLawCards(data.explanations ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setLawCards([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [firstIssue?.citation, canPersist]);
 
   async function generate() {
     if (!canPersist) {
@@ -652,10 +791,50 @@ function DisputePanel({
 
   return (
     <div className="docs-grid">
+      {lawCards.length ? (
+        <div className="panel" style={{ gridColumn: '1 / -1' }}>
+          <h2>What the cited rules say (reviewed text)</h2>
+          <p className="muted">
+            Looked up from the pinned corpus — not generated by AI. Observations only; you still
+            assert the facts in your own words below.
+          </p>
+          {lawCards.map((card) => (
+            <div
+              key={card.citation}
+              style={{
+                borderTop: '1px solid var(--fog, hsl(var(--border)))',
+                paddingTop: '0.65rem',
+                marginTop: '0.65rem',
+              }}
+            >
+              <strong>{card.citation}</strong>
+              {card.heading ? (
+                <div className="muted" style={{ fontSize: '0.85rem' }}>
+                  {card.heading}
+                </div>
+              ) : null}
+              {card.plain ? <p style={{ margin: '0.35rem 0' }}>{card.plain}</p> : null}
+              {card.whenItMatters ? (
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                  When it matters: {card.whenItMatters}
+                </p>
+              ) : null}
+              {card.sourceUrl ? (
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem' }}>
+                  <a href={card.sourceUrl} target="_blank" rel="noreferrer">
+                    Source
+                  </a>
+                </p>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="panel">
         <h2>Fact checklist</h2>
         <p className="muted">
-          Answer before sending. Do not dispute solely because an item is negative.
+          Answer before sending. Do not dispute solely because an item is negative. Letters that
+          claim something is &quot;illegal&quot; or &quot;must be deleted&quot; are blocked.
         </p>
         <label>
           Your name

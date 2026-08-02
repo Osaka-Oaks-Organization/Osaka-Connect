@@ -1,146 +1,110 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { generateDisputeLetter, LetterGateError } from '@/server/lib/legal/letter-generator';
+import type { LetterRequest, DisputeItem } from '@/server/lib/legal/letter-generator';
 
-/**
- * POST /api/credit/dispute-letter
- * 
- * Generate CFPB-compliant dispute letter with attestation requirement.
- * User must attest that facts are accurate before letter is generated.
- */
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.personId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const body = await request.json();
     const {
-      recipientType,
+      consumer_name,
+      consumer_address,
+      consumer_city_state_zip,
+      report_number,
+      report_date,
       bureau,
-      issueType,
-      accountName,
-      disputedField,
-      reportedValue,
-      claimedValue,
-      factualExplanation,
-      attestation,
+      items,
+      enclosures,
+      attestation
     } = body;
 
-    // Require attestation
     if (!attestation) {
       return NextResponse.json(
         {
           error: 'Attestation required',
-          message: 'You must attest that the information provided is accurate to the best of your knowledge',
+          message: 'You must attest that the information provided is accurate to the best of your knowledge'
         },
         { status: 400 }
       );
     }
 
-    // Validate required fields
-    if (!recipientType || !issueType || !factualExplanation) {
+    if (!consumer_name || !consumer_address || !consumer_city_state_zip) {
       return NextResponse.json(
-        { error: 'Missing required fields' },
+        { error: 'Consumer information required (name, address, city/state/zip)' },
         { status: 400 }
       );
     }
 
-    // TODO: Generate letter using dispute-letter-generator.ts
-    // import { DisputeLetterGenerator } from '@/server/lib/dispute-letter-generator';
-    // const letter = DisputeLetterGenerator.generate({
-    //   recipientType,
-    //   bureau,
-    //   issueType,
-    //   accountName,
-    //   disputedField,
-    //   reportedValue,
-    //   claimedValue,
-    //   factualExplanation,
-    // });
+    if (!bureau || !['experian', 'equifax', 'transunion'].includes(bureau)) {
+      return NextResponse.json(
+        { error: 'Valid bureau required (experian, equifax, transunion)' },
+        { status: 400 }
+      );
+    }
 
-    // Save to database
-    // await db.query('INSERT INTO credit_disputes (...) VALUES (...)', [...]);
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return NextResponse.json(
+        { error: 'At least one dispute item required' },
+        { status: 400 }
+      );
+    }
 
-    // Mock CFPB-style letter
-    const letterText = `[Your Name]
-[Your Address]
-[City, State ZIP]
+    const letterRequest: LetterRequest = {
+      consumer_name,
+      consumer_address,
+      consumer_city_state_zip,
+      report_number,
+      report_date,
+      recipient_key: bureau,
+      items: items as DisputeItem[],
+      enclosures: enclosures || [],
+      letter_date: new Date()
+    };
 
-${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-
-${bureau === 'equifax' ? 'Equifax Information Services LLC\nP.O. Box 740256\nAtlanta, GA 30374' :
-  bureau === 'experian' ? 'Experian\nP.O. Box 4500\nAllen, TX 75013' :
-  'TransUnion LLC\nConsumer Dispute Center\nP.O. Box 2000\nChester, PA 19016'}
-
-RE: Dispute of Inaccurate Information in Credit Report
-
-To Whom It May Concern:
-
-I am writing to dispute information in my credit report. I have enclosed a copy of my report with the disputed items marked.
-
-DISPUTED ITEM:
-Account: ${accountName || '[Account Name]'}
-Field in Question: ${disputedField}
-Currently Reported As: ${reportedValue}
-Actual/Correct Value: ${claimedValue}
-
-FACTUAL BASIS FOR DISPUTE:
-${factualExplanation}
-
-Pursuant to the Fair Credit Reporting Act (15 U.S.C. § 1681i), I request that you investigate this dispute and correct or delete the inaccurate information within 30 days.
-
-I have enclosed copies of supporting documentation. Please update my credit file and send me a corrected copy of my credit report.
-
-Under 15 U.S.C. § 1681i(a)(5)(A), if you determine that the information is inaccurate or incomplete, you must promptly delete or modify the information.
-
-Thank you for your prompt attention to this matter.
-
-Sincerely,
-
-[Your Signature]
-[Your Printed Name]
-
-Enclosures:
-- Copy of credit report with disputed items marked
-- Supporting documentation`;
+    const letterText = generateDisputeLetter(letterRequest);
 
     return NextResponse.json({
       success: true,
       dispute: {
         id: `dispute_${Date.now()}`,
-        recipientType,
         bureau,
-        issueType,
         letterText,
-        subject: `Dispute - ${issueType.replace(/_/g, ' ')}`,
+        subject: `Dispute of inaccurate information in credit report`,
         status: 'draft',
         generatedAt: new Date().toISOString(),
         mailingInstructions: [
           'Print this letter and supporting documents',
-          'Sign the letter by hand',
+          'Sign the letter by hand above your printed name',
           'Make copies for your records',
-          'Send via USPS Certified Mail with Return Receipt',
-          'Keep the tracking number and receipt',
-          'Bureau must respond within 30 days of receipt',
+          'Send via USPS Certified Mail with Return Receipt Requested',
+          'Keep the tracking number and green receipt card',
+          'Bureau must respond within 30 days of receipt (45 days if you send additional info)'
         ],
         legalBasis: [
           'Fair Credit Reporting Act (15 U.S.C. § 1681i)',
           'Regulation V (12 CFR § 1022.43)',
-          'CFPB Sample Dispute Letter Format',
+          'CFPB Consumer Dispute Guidelines'
         ],
         warnings: [
-          'Do not make false statements or provide inaccurate information',
-          'Keep all receipts and certified mail tracking',
+          'DO NOT make false statements or provide inaccurate information',
+          'Keep all receipts, tracking numbers, and certified mail cards',
           'Document all communications with bureaus',
-          'Furnishers must also be notified if disputing with them',
-        ],
-      },
+          'If disputing directly with furnisher, do so in parallel with bureau dispute',
+          'Never use phrases like "violated", "must delete", or other legal conclusions'
+        ]
+      }
     });
   } catch (error) {
     console.error('Dispute letter generation error:', error);
+    
+    if (error instanceof LetterGateError) {
+      return NextResponse.json(
+        { error: 'Letter validation failed', details: error.message },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json(
-      { error: 'Failed to generate dispute letter' },
+      { error: 'Failed to generate dispute letter', details: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }
