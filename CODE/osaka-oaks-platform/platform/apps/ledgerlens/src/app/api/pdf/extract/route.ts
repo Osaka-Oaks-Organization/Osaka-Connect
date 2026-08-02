@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server';
 import { extractPdfText, ocrPdfToBytes } from '@/lib/adobe-pdf';
-import {
-  extractPdfTextLocal,
-  looksLikeScannedPdf,
-} from '@/lib/pdf-local';
+import { extractPdfTextLocal, looksLikeScannedPdf } from '@/lib/pdf-local';
 import {
   aggregateAmounts,
   appendTablesToText,
@@ -47,8 +44,7 @@ export async function POST(req: Request) {
   }
 
   const hasAdobe =
-    Boolean(process.env.ADOBE_PDF_CLIENT_ID) &&
-    Boolean(process.env.ADOBE_PDF_CLIENT_SECRET);
+    Boolean(process.env.ADOBE_PDF_CLIENT_ID) && Boolean(process.env.ADOBE_PDF_CLIENT_SECRET);
 
   try {
     let text = '';
@@ -66,9 +62,7 @@ export async function POST(req: Request) {
         pageCount = local.pageCount;
         pipeline.push('local:unpdf');
       } catch (e) {
-        pipeline.push(
-          `local:failed:${e instanceof Error ? e.message : 'error'}`,
-        );
+        pipeline.push(`local:failed:${e instanceof Error ? e.message : 'error'}`);
       }
     }
 
@@ -142,9 +136,7 @@ export async function POST(req: Request) {
     });
     pipeline.push(`classify:${bundle.meta.documentType}`);
     const creditAnalysis =
-      bundle.meta.documentType === 'credit_report'
-        ? analyzeCreditReport(text)
-        : undefined;
+      bundle.meta.documentType === 'credit_report' ? analyzeCreditReport(text) : undefined;
 
     return NextResponse.json({
       ok: true,
@@ -177,6 +169,7 @@ export async function POST(req: Request) {
         reviewCount: bundle.descriptors.reviewCount,
         records: bundle.descriptors.records,
       },
+      statementDetails: bundle.statementDetails,
       /** Pretty JSON for Processing tab / export */
       prettyJson: bundle.prettyJson,
       elementCount: Array.isArray((rawJson as { elements?: unknown[] })?.elements)

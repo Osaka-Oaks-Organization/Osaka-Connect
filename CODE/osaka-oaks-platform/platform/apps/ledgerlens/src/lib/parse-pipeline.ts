@@ -7,10 +7,7 @@ import {
   type ParserResult,
   type ParserWarning,
 } from '../domain/document-parse';
-import {
-  extractDescriptorCandidates,
-  parseDescriptors,
-} from '../domain/descriptor-parser';
+import { extractDescriptorCandidates, parseDescriptors } from '../domain/descriptor-parser';
 import {
   buildParserAggregate,
   fieldsFromAmounts,
@@ -18,7 +15,9 @@ import {
   recordsFromFields,
 } from '../domain/financial-classify';
 import { extractPartyLocation, formatPartyLocationLine } from '../domain/party-location';
+import { parseStatementByCountry } from '../domain/statement-dispatch';
 import type { AmountHit, RateHit } from '../domain/pdf-amounts';
+import { parseStatementDetails } from '../domain/statement-details';
 
 export type BuildParseBundleInput = {
   personId: string;
@@ -41,6 +40,7 @@ export type ParseBundle = {
   locationLabel: string;
   /** Owner-exportable pretty JSON */
   prettyJson: string;
+  statementDetails: ReturnType<typeof parseStatementDetails>;
 };
 
 export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
@@ -90,6 +90,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
 
   const descriptorLines = extractDescriptorCandidates(input.text);
   const descriptors = parseDescriptors(descriptorLines);
+  const statementDetails = parseStatementDetails(input.text);
   if (descriptors.records.length) parsersUsed.push('descriptor', 'dictionary');
 
   const company = party.company ?? institution;
@@ -149,6 +150,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
       reviewCount: descriptors.reviewCount,
       records: descriptors.records,
     },
+    statementDetails,
   };
 
   return {
@@ -157,5 +159,6 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     descriptors,
     locationLabel: formatPartyLocationLine(party),
     prettyJson: toPrettyJson(exportPayload),
+    statementDetails,
   };
 }

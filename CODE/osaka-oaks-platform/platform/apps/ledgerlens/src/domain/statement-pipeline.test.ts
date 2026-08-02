@@ -10,10 +10,25 @@ describe('statement pipeline', () => {
     expect(parseMoneyCents('$1,234.56')).toBe(123456n);
     expect(parseMoneyCents('(1,234.56)')).toBe(-123456n);
     expect(parseMoneyCents('1,234.56-')).toBe(-123456n);
+    expect(parseMoneyCents('1,250', 'JPY')).toBe(1250n);
   });
 
   it('requires reconciliation to tie to the cent', () => {
-    expect(reconcileDeposit({ previousBalanceCents: 10000n, creditsCents: 5000n, debitsCents: 2000n, endingBalanceCents: 13000n }).confidence).toBe('high');
-    expect(reconcileDeposit({ previousBalanceCents: 10000n, creditsCents: 5000n, debitsCents: 2000n, endingBalanceCents: 12999n }).confidence).toBe('review');
+    expect(
+      reconcileDeposit({
+        previousBalanceCents: 10000n,
+        creditsCents: 5000n,
+        debitsCents: 2000n,
+        endingBalanceCents: 13000n,
+      }).confidence,
+    ).toBe('high');
+    expect(
+      reconcileDeposit({
+        previousBalanceCents: 10000n,
+        creditsCents: 5000n,
+        debitsCents: 2000n,
+        endingBalanceCents: 12999n,
+      }).confidence,
+    ).toBe('review');
   });
 });

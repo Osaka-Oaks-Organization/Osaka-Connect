@@ -162,6 +162,41 @@ export function detectChannel(raw: string) {
   return { channel: 'unknown' as const, internal: false, blob: s };
 }
 
+/** Longest-suffix city gazetteer (seed). Production: Overture / GeoNames. */
+const CITY_GAZETTEER: Record<string, Set<string>> = {
+  TX: new Set([
+    'austin',
+    'georgetown',
+    'jarrell',
+    'round rock',
+    'dallas',
+    'houston',
+    'san antonio',
+    'cedar park',
+    'pflugerville',
+  ]),
+  CA: new Set(['los angeles', 'san francisco', 'cupertino', 'san jose']),
+  MN: new Set(['minneapolis', 'saint paul', 'chanhassen']),
+  OH: new Set(['columbus', 'cleveland', 'cincinnati']),
+  AZ: new Set(['phoenix', 'tempe', 'scottsdale']),
+};
+
+const AGGREGATORS: Record<string, string> = {
+  SQ: 'Square',
+  TST: 'Toast',
+  PP: 'PayPal',
+  PAYPAL: 'PayPal',
+  LTF: 'Life Time',
+  KLARNA: 'Klarna',
+  SP: 'Shopify',
+  WPY: 'WePay',
+  IC: 'Instacart',
+};
+
+const PHONE_CITY = /^\d{3}-\d{3}-\d{4}$/;
+const WEB_CITY =
+  /^(?:Www\.[A-Za-z0-9-]+|[A-Za-z0-9-]+\.(?:Com|Net|Org|Io|Co|Life))$/i;
+
 export function stripStructure(blob: string | null | undefined) {
   if (!blob) {
     return {
@@ -171,14 +206,61 @@ export function stripStructure(blob: string | null | undefined) {
       cityConfidence: 0,
       state: null as string | null,
       locationRaw: null as string | null,
+      aggregator: null as string | null,
+      phone: null as string | null,
+      website: null as string | null,
+      needsLlm: false,
     };
   }
 
   let work = blob.trim();
   let storeNumber: string | null = null;
   let state: string | null = null;
-  let city: string | null = null;
+  let city: null | string = null;
   let cityConfidence = 0;
+  let aggregator: string | null = null;
+  let phone: string | null = null;
+  let website: string | null = null;
+  let needsLlm = false;
+
+  const tokens = work.split(/\s+/).filter(Boolean);
+
+  if (tokens.length && US_STATES.has(tokens[tokens.length - 1]!.toUpperCase())) {
+    state = tokens.pop()!.toUpperCase();
+  }
+
+  if (tokens.length && PHONE_CITY.test(tokens[tokens.length - 1]!)) {
+    phone = tokens.pop()!;
+  } else if (tokens.length && WEB_CITY.test(tokens[tokens.length - 1]!)) {
+    website = tokens.pop()!;
+  } else if (state) {
+    const pool = CITY_GAZETTEER[state] ?? new Set<string>();
+    for (const n of [3, 2, 1]) {
+      if (tokens.length < n) continue;
+      const cand = tokens.slice(-n).join(' ').toLowerCase();
+      if (pool.has(cand)) {
+        city = tokens.slice(-n).join(' ');
+        cityConfidence = 0.92;
+        tokens.splice(-n, n);
+        break;
+      }
+    }
+    if (!city) {
+      // Fallback heuristic only when gazetteer misses
+      for (let n = Math.min(3, tokens.length - 1); n >= 1; n--) {
+        const candidate = tokens.slice(-n).join(' ');
+        if (/^[A-Za-z][A-Za-z\s.'-]+$/.test(candidate) && candidate.length <= 20) {
+          city = candidate;
+          cityConfidence = 0.45;
+          needsLlm = true;
+          tokens.splice(-n, n);
+          break;
+        }
+      }
+    }
+  }
+
+  work = tokens.join(' ').trim();
 
   const store = work.match(/\s*#\s*(\d{2,6})\b|\bSTORE\s+(\d{2,6})\b/i);
   if (store) {
@@ -186,37 +268,26 @@ export function stripStructure(blob: string | null | undefined) {
     work = work.replace(store[0], ' ').replace(/\s+/g, ' ').trim();
   }
 
-  const st = work.match(/\s([A-Za-z]{2})$/);
-  if (st && US_STATES.has(st[1].toUpperCase())) {
-    state = st[1].toUpperCase();
-    work = work.slice(0, st.index).trim();
-  }
-
-  if (state) {
-    const tokens = work.split(' ');
-    for (let n = Math.min(3, tokens.length - 1); n >= 1; n--) {
-      const candidate = tokens.slice(-n).join(' ');
-      if (/^\d/.test(candidate)) {
-        city = candidate;
-        cityConfidence = 0.2;
-        break;
-      }
-      if (/^[A-Za-z][A-Za-z\s.'-]+$/.test(candidate) && candidate.length <= 20) {
-        city = candidate;
-        cityConfidence = 0.55;
-        break;
-      }
+  const agg = work.match(/^([A-Za-z][A-Za-z0-9.-]*)\*\s*(.*)$/);
+  if (agg) {
+    const key = agg[1].toUpperCase().replace(/\.$/, '');
+    if (AGGREGATORS[key]) {
+      aggregator = AGGREGATORS[key];
+      work = (agg[2] || agg[1]).trim();
     }
   }
 
-  const merchantBlob = city ? work.slice(0, work.length - city.length).trim() : work;
   return {
-    merchantBlob: merchantBlob || work,
+    merchantBlob: work || null,
     storeNumber,
     city,
     cityConfidence,
     state,
-    locationRaw: [city, state].filter(Boolean).join(' ') || null,
+    locationRaw: [city, state].filter(Boolean).join(' ') || phone || website || null,
+    aggregator,
+    phone,
+    website,
+    needsLlm,
   };
 }
 
@@ -293,10 +364,18 @@ export function parseDescriptor(
   };
 
   if (!hit) {
-    return { ...record, needsLlm: true, needsReview: true, confidence: 0.2 };
+    return {
+      ...record,
+      needsLlm: true,
+      needsReview: true,
+      confidence: st.cityConfidence >= 0.9 ? 0.55 : 0.2,
+    };
   }
 
-  const remote = hit.remote || REMOTE_MERCHANTS.test(st.merchantBlob || '');
+  const remote =
+    hit.remote ||
+    REMOTE_MERCHANTS.test(st.merchantBlob || '') ||
+    Boolean(st.website || st.phone);
   return {
     ...record,
     merchantName: hit.name,
@@ -308,7 +387,8 @@ export function parseDescriptor(
     confidence: remote
       ? hit.confidence
       : Math.min(hit.confidence, 0.55 + st.cityConfidence * 0.4),
-    needsReview: hit.confidence < 0.9,
+    needsReview: hit.confidence < 0.9 || st.needsLlm,
+    needsLlm: st.needsLlm && !remote,
   };
 }
 

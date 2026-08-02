@@ -1,0 +1,27 @@
+# Descriptor parser dependencies
+# Install: pip install -r requirements-descriptor.txt
+
+# Core parsing
+pdfplumber>=0.11.0
+pymupdf>=1.24.0
+rapidfuzz>=3.9.0
+
+# Japanese support
+jaconv>=0.3.4
+sudachipy>=0.6.8
+sudachidict-core>=20240716
+pykakasi>=2.3.0
+posuto>=0.2.0
+
+# LLM fallback (Stage 4)
+ollama>=0.3.0
+pydantic>=2.7.0
+
+# Data sources (documentation only — download separately)
+# US: Overture Maps Foundation
+#   pip install overturemaps
+#   overturemaps download --bbox=-98.2,29.9,-97.2,30.8 -f geoparquet --type=place -o cities.parquet
+#
+# JP: 国税庁法人番号公表サイト
+#   https://www.houjin-bangou.nta.go.jp/download/zenken/
+#   Download 全件データ CSV (updated monthly)
