@@ -49,8 +49,7 @@ for (const [st, cities] of Object.entries(GAZETTEER)) {
 }
 
 const PHONE = /^\d{3}-\d{3}-\d{4}$/;
-const WEBSITE =
-  /^(?:Www\.[A-Za-z0-9-]+|[A-Za-z0-9-]+\.(?:Com|Net|Org|Io|Co|Life))$/i;
+const WEBSITE = /^(?:Www\.[A-Za-z0-9-]+|[A-Za-z0-9-]+\.(?:Com|Net|Org|Io|Co|Life))$/i;
 const STORE_NUM = /\s+(#\d+|[A-Z]-?\d{3,}|\d{4})(?=\s|$)/;
 const AGG_SPLIT = /^([A-Za-z][A-Za-z0-9.-]*)\*\s*(.*)$/;
 
@@ -68,10 +67,7 @@ const PATTERNS: Array<{ kind: string; re: RegExp }> = [
   },
   {
     kind: 'atm_fee',
-    re: new RegExp(
-      `^${MD}\\s+ATM Fee\\s*-\\s*Withdrawal\\s+${MDY}\\s+(?<desc>.+)$`,
-      'i',
-    ),
+    re: new RegExp(`^${MD}\\s+ATM Fee\\s*-\\s*Withdrawal\\s+${MDY}\\s+(?<desc>.+)$`, 'i'),
   },
   {
     kind: 'atm',
@@ -86,16 +82,11 @@ const PATTERNS: Array<{ kind: string; re: RegExp }> = [
   },
   {
     kind: 'zelle',
-    re: new RegExp(
-      `^${MD}\\s+Zelle\\s+(?<dir>DB|CR)\\s+(?<name>.+?)\\s+(?<st>[A-Z]{2})$`,
-    ),
+    re: new RegExp(`^${MD}\\s+Zelle\\s+(?<dir>DB|CR)\\s+(?<name>.+?)\\s+(?<st>[A-Z]{2})$`),
   },
   {
     kind: 'external',
-    re: new RegExp(
-      `^${MD}\\s+Paid To\\s*-\\s*(?<name>.+?)\\s+Chk\\s+(?<ref>\\d+)$`,
-      'i',
-    ),
+    re: new RegExp(`^${MD}\\s+Paid To\\s*-\\s*(?<name>.+?)\\s+Chk\\s+(?<ref>\\d+)$`, 'i'),
   },
   {
     kind: 'transfer',
@@ -160,9 +151,7 @@ export function splitCity(
   tokens: string[],
   state: string | null,
 ): { rest: string[]; city: string | null } {
-  const pool = state
-    ? GAZETTEER[state] ?? new Set<string>()
-    : new Set(ALL_CITIES.keys());
+  const pool = state ? (GAZETTEER[state] ?? new Set<string>()) : new Set(ALL_CITIES.keys());
   if (!pool.size) return { rest: tokens, city: null };
   for (const n of [3, 2, 1]) {
     if (tokens.length < n) continue;
@@ -284,10 +273,7 @@ export function parseUsLine(
 
   if (prev) {
     const stripped = raw.trim();
-    if (
-      (prev.kind === 'transfer' || prev.kind === 'transfer_bare') &&
-      !prev.counterparty
-    ) {
+    if ((prev.kind === 'transfer' || prev.kind === 'transfer_bare') && !prev.counterparty) {
       prev.counterparty = stripped;
       prev.notes = prev.notes.filter((n) => !n.includes('next line'));
       return { txn: null, consumed: true };
@@ -299,9 +285,7 @@ export function parseUsLine(
         const { city } = splitCity(toks, st);
         prev.region = st;
         prev.city = city;
-        prev.notes = prev.notes.filter(
-          (n) => !n.includes('truncated') && !n.includes('uncertain'),
-        );
+        prev.notes = prev.notes.filter((n) => !n.includes('truncated') && !n.includes('uncertain'));
         prev.notes.push('descriptor wrapped across two lines');
         prev.confidence = 0.9;
         prev.needsLlm = false;

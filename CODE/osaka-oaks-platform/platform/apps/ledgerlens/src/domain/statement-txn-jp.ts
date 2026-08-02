@@ -3,10 +3,7 @@
  * NFKC half-width katakana, Reiwa/Heisei era dates, JPY whole yen, 前株/後株.
  */
 
-import {
-  parseAmountForCurrency,
-  type NormalizedStatementTxn,
-} from './statement-txn';
+import { parseAmountForCurrency, type NormalizedStatementTxn } from './statement-txn';
 
 /** Seed municipalities (kana + kanji). Production: 全国地方公共団体コード + KEN_ALL. */
 const JP_PLACES = new Set([
@@ -62,7 +59,10 @@ function emptyTxn(partial: Partial<NormalizedStatementTxn>): NormalizedStatement
 
 /** Step zero for Zengin half-width katakana. */
 export function normalizeJpText(input: string): string {
-  return input.normalize('NFKC').replace(/\u3000/g, ' ').trim();
+  return input
+    .normalize('NFKC')
+    .replace(/\u3000/g, ' ')
+    .trim();
 }
 
 /**
@@ -110,15 +110,11 @@ export function expandKabushiki(name: string): {
 } {
   const s = normalizeJpText(name);
   if (/^(?:カ\)|㈱|株式会社)/.test(s) || /^カ\)/.test(s)) {
-    const rest = s
-      .replace(/^(?:カ\)|㈱|株式会社)\s*/, '')
-      .replace(/^カ\)\s*/, '');
+    const rest = s.replace(/^(?:カ\)|㈱|株式会社)\s*/, '').replace(/^カ\)\s*/, '');
     return { clean: `株式会社${rest}`, position: 'mae' };
   }
   if (/(?:\(カ|㈱|株式会社)$/.test(s) || /\(カ$/.test(s)) {
-    const rest = s
-      .replace(/\s*(?:\(カ|㈱|株式会社)$/, '')
-      .replace(/\s*\(カ$/, '');
+    const rest = s.replace(/\s*(?:\(カ|㈱|株式会社)$/, '').replace(/\s*\(カ$/, '');
     return { clean: `${rest}株式会社`, position: 'ato' };
   }
   // Half-width forms already NFKC'd to カ)

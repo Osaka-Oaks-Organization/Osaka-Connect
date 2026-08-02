@@ -75,18 +75,12 @@ function classifyBalanceType(raw: string): BalanceBucketType {
 }
 
 function labeledMoney(text: string, labels: string[]): number | null {
-  const re = new RegExp(
-    `(?:${labels.join('|')})\\s*[:]?\\s*\\$?\\s*([\\d,]+\\.\\d{2})`,
-    'i',
-  );
+  const re = new RegExp(`(?:${labels.join('|')})\\s*[:]?\\s*\\$?\\s*([\\d,]+\\.\\d{2})`, 'i');
   return parseMoney(text.match(re)?.[1]);
 }
 
 function labeledPct(text: string, labels: string[]): number | null {
-  const re = new RegExp(
-    `(?:${labels.join('|')})\\s*[:]?\\s*([\\d.]+)\\s*%`,
-    'i',
-  );
+  const re = new RegExp(`(?:${labels.join('|')})\\s*[:]?\\s*([\\d.]+)\\s*%`, 'i');
   return parsePct(text.match(re)?.[1]);
 }
 
@@ -132,18 +126,12 @@ export function extractCreditCardSummary(text: string): CreditCardSummary {
       'Total\\s*Balance',
       'Outstanding\\s*Balance',
     ]),
-    availableCredit: labeledMoney(head, [
-      'Available\\s*Credit',
-      'Credit\\s*Available',
-    ]),
+    availableCredit: labeledMoney(head, ['Available\\s*Credit', 'Credit\\s*Available']),
     statementCloseDate: labeledDate(head, [
       'Statement\\s*(?:Closing|Close)\\s*Date',
       'Closing\\s*Date',
     ]),
-    paymentDueDate: labeledDate(head, [
-      'Payment\\s*Due\\s*Date',
-      'Due\\s*Date',
-    ]),
+    paymentDueDate: labeledDate(head, ['Payment\\s*Due\\s*Date', 'Due\\s*Date']),
     rateRows: [],
     warnings,
   };
@@ -199,10 +187,7 @@ export function extractCreditCardSummary(text: string): CreditCardSummary {
     });
   }
 
-  if (
-    summary.totalOutstandingBalance == null &&
-    summary.outstandingPrincipalBalance != null
-  ) {
+  if (summary.totalOutstandingBalance == null && summary.outstandingPrincipalBalance != null) {
     const parts = [
       summary.outstandingPrincipalBalance,
       summary.outstandingInterestCharge ?? 0,
@@ -219,13 +204,8 @@ export function extractCreditCardSummary(text: string): CreditCardSummary {
     summary.creditLimit != null &&
     summary.totalOutstandingBalance != null
   ) {
-    summary.availableCredit = Math.max(
-      0,
-      summary.creditLimit - summary.totalOutstandingBalance,
-    );
-    warnings.push(
-      'Available credit derived from credit limit − total outstanding',
-    );
+    summary.availableCredit = Math.max(0, summary.creditLimit - summary.totalOutstandingBalance);
+    warnings.push('Available credit derived from credit limit − total outstanding');
   }
 
   if (!summary.rateRows.length && summary.interestRatePercent == null) {

@@ -31,15 +31,33 @@ export interface Tradeline {
   creditorName: string;
   accountNumberMasked: string;
   accountType: string; // credit_card, installment, mortgage, auto_loan, etc.
+  balanceType?: string; // revolving, installment, mortgage
   
+  // Dates
   openedDate?: string;
   closedDate?: string;
   lastReportedDate?: string;
+  effectiveDates?: string[]; // Rate change dates, promo period dates
   
+  // Balances and Limits
   balance?: number;
   creditLimit?: number;
   highBalance?: number;
+  outstandingPrincipalBalance?: number;
+  outstandingInterestCharge?: number;
+  outstandingFees?: number;
+  totalOutstandingBalance?: number;
+  availableCredit?: number;
+  
+  // Rates
+  apr?: number; // Annual Percentage Rate
+  interestRate?: number;
+  dailyPeriodicRate?: number;
+  
+  // Payments and Charges
   monthlyPayment?: number;
+  minimumPayment?: number;
+  interestCharges?: number; // Interest charged this period
   pastDueAmount?: number;
   
   paymentStatus?: PaymentStatus;

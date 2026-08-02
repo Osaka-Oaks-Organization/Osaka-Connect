@@ -41,6 +41,7 @@ export type ParseBundle = {
   /** Owner-exportable pretty JSON */
   prettyJson: string;
   statementDetails: ReturnType<typeof parseStatementDetails>;
+  statement: ReturnType<typeof parseStatementByCountry>;
 };
 
 export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
@@ -91,6 +92,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
   const descriptorLines = extractDescriptorCandidates(input.text);
   const descriptors = parseDescriptors(descriptorLines);
   const statementDetails = parseStatementDetails(input.text);
+  const statement = parseStatementByCountry(input.text);
   if (descriptors.records.length) parsersUsed.push('descriptor', 'dictionary');
 
   const company = party.company ?? institution;
@@ -151,6 +153,7 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
       records: descriptors.records,
     },
     statementDetails,
+    statement,
   };
 
   return {
@@ -160,5 +163,6 @@ export function buildParseBundle(input: BuildParseBundleInput): ParseBundle {
     locationLabel: formatPartyLocationLine(party),
     prettyJson: toPrettyJson(exportPayload),
     statementDetails,
+    statement,
   };
 }

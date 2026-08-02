@@ -48,14 +48,10 @@ export function detectStatementCountry(
 ): StatementCountry {
   if (hint === 'US' || hint === 'JP') return hint;
   const head = text.slice(0, 4000);
-  if (
-    /[\u3040-\u30ff\u4e00-\u9faf]|令和|平成|㈱|株式会社|ｶ\)|ﾊﾝｶｸ|円/.test(head)
-  ) {
+  if (/[\u3040-\u30ff\u4e00-\u9faf]|令和|平成|㈱|株式会社|ｶ\)|ﾊﾝｶｸ|円/.test(head)) {
     return 'JP';
   }
-  if (
-    /\b(POS Debit|ACH|Zelle|Debit Card|Checking|Credit Union)\b/i.test(head)
-  ) {
+  if (/\b(POS Debit|ACH|Zelle|Debit Card|Checking|Credit Union)\b/i.test(head)) {
     return 'US';
   }
   return 'UNKNOWN';
@@ -68,10 +64,7 @@ export function currencyForCountry(country: StatementCountry): StatementCurrency
 }
 
 /** Never divide JPY by 100 — drive off currency_code. */
-export function parseAmountForCurrency(
-  raw: string,
-  currency: StatementCurrency,
-): number | null {
+export function parseAmountForCurrency(raw: string, currency: StatementCurrency): number | null {
   const cleaned = raw.replace(/[¥￥$,\s円]/g, '').replace(/^\((.*)\)$/, '-$1');
   const n = Number(cleaned);
   if (!Number.isFinite(n)) return null;

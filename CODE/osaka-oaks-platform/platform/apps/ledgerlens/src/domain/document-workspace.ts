@@ -64,6 +64,8 @@ export type WorkspaceDocument = {
   /** Mailing / service location line */
   locationLabel?: string | null;
   creditAnalysis?: CreditReportAnalysis;
+  /** Credit-card balances/rates + country-dispatched txns */
+  statementDetails?: StatementDetails;
 };
 
 export function uid(): string {
