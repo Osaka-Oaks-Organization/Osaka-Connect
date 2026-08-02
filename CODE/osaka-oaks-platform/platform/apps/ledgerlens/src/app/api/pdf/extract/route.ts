@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { extractPdfText, ocrPdfToBytes } from '@/lib/adobe-pdf';
-import { extractPdfTextLocal, looksLikeScannedPdf } from '@/lib/pdf-local';
+import {
+  creditReportNeedsOcr,
+  extractPdfTextLocal,
+  looksLikeCreditReportFilename,
+  looksLikeScannedPdf,
+} from '@/lib/pdf-local';
 import {
   aggregateAmounts,
   appendTablesToText,
@@ -14,6 +19,8 @@ import { analyzeCreditReport } from '@/domain/credit-report';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+/** Vercel Pro / local — Adobe OCR of 100+ page credit reports needs several minutes. */
+export const maxDuration = 800;
 
 type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both';
 
@@ -66,20 +73,25 @@ export async function POST(req: Request) {
       }
     }
 
+    const forceCreditOcr =
+      mode === 'auto' && creditReportNeedsOcr(text, file.name);
     const needsAdobe =
       mode === 'extract' ||
       mode === 'ocr' ||
       mode === 'both' ||
-      (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1));
+      (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1)) ||
+      forceCreditOcr;
+
+    if (forceCreditOcr) pipeline.push('credit:force-ocr');
 
     if (needsAdobe) {
       if (!hasAdobe) {
-        if (!text) {
+        if (!text || forceCreditOcr || looksLikeCreditReportFilename(file.name)) {
           return NextResponse.json(
             {
               ok: false,
               error:
-                'Scanned PDF needs Adobe OCR. Set ADOBE_PDF_CLIENT_ID / ADOBE_PDF_CLIENT_SECRET (or use a text PDF).',
+                'This looks like a scanned credit-report PDF. Adobe OCR is required — set ADOBE_PDF_CLIENT_ID / ADOBE_PDF_CLIENT_SECRET, then re-upload. Large Equifax PDFs can take several minutes.',
               pipeline,
             },
             { status: 503 },
@@ -88,12 +100,13 @@ export async function POST(req: Request) {
         pipeline.push('adobe:skipped-no-credentials');
       } else {
         let workBytes: Buffer = bytes;
-
-        if (
+        const runOcr =
           mode === 'ocr' ||
           mode === 'both' ||
-          (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1))
-        ) {
+          forceCreditOcr ||
+          (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1));
+
+        if (runOcr) {
           const ocr = await ocrPdfToBytes(workBytes, file.name);
           workBytes = Buffer.from(ocr.bytes);
           ocrNote = ocr.message;
@@ -136,7 +149,35 @@ export async function POST(req: Request) {
     });
     pipeline.push(`classify:${bundle.meta.documentType}`);
     const creditAnalysis =
-      bundle.meta.documentType === 'credit_report' ? analyzeCreditReport(text) : undefined;
+      bundle.meta.documentType === 'credit_report'
+        ? analyzeCreditReport(text, file.name)
+        : undefined;
+
+    if (
+      bundle.meta.documentType === 'credit_report' &&
+      creditAnalysis &&
+      creditAnalysis.tradelines.length === 0
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            text.replace(/\s+/g, '').length < 200
+              ? 'OCR did not return usable text from this credit-report PDF. Confirm Adobe credentials, wait for OCR to finish (100+ page scans can take several minutes), then re-upload.'
+              : 'Text was extracted, but no account/tradeline sections were recognized. Re-upload and let Adobe OCR finish, or confirm this is a full bureau credit report.',
+          filename: file.name,
+          pipeline,
+          ocrNote,
+          pageCount: pageCount || undefined,
+          documentType: bundle.meta.documentType,
+          bureau: creditAnalysis.bureau,
+          warnings: creditAnalysis.warnings,
+          textChars: text.length,
+          textPreview: text.slice(0, 500),
+        },
+        { status: 422 },
+      );
+    }
 
     return NextResponse.json({
       ok: true,

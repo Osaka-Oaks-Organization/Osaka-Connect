@@ -39,4 +39,31 @@ Payment Status: Collection`);
     expect(result.tradelines[0]?.dateOfFirstDelinquency).toBe('01/15/2017');
     expect(result.tradelines[0]?.lastActivityDate).toBe('12/01/2016');
   });
+
+  it('parses Adobe-style Equifax label/value rows without colons', () => {
+    const result = analyzeCreditReport(
+      `EQUIFAX CREDIT REPORT
+Account Name
+CHASE CARD
+Account Number
+XXXX1234
+Account Type
+Revolving
+Balance
+$1,250
+Credit Limit
+$5,000
+Payment Status
+Current
+Date Opened
+03/14/2021`,
+      'EQUIFAX_creditReport.pdf',
+    );
+
+    expect(result.bureau).toBe('equifax');
+    expect(result.tradelines).toHaveLength(1);
+    expect(result.tradelines[0]?.creditorName).toBe('CHASE CARD');
+    expect(result.tradelines[0]?.balance).toBe(1250);
+    expect(result.tradelines[0]?.creditLimit).toBe(5000);
+  });
 });

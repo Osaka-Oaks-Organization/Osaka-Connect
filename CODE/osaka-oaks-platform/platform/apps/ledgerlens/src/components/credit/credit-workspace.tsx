@@ -173,44 +173,50 @@ export function CreditWorkspace() {
     try {
       const body = new FormData();
       body.set('file', file);
-      body.set('mode', 'auto');
+      // Credit reports are table-heavy. Force Adobe OCR -> Extract when configured;
+      // native text alone often preserves words but loses field relationships.
+      body.set('mode', 'both');
       const res = await fetch('/api/pdf/extract', { method: 'POST', body });
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
         text?: string;
         documentType?: string;
+        pipeline?: string[];
         creditAnalysis?: CreditReportAnalysis;
       };
-      if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
+      if (!res.ok || !data.ok) {
+        const pipe = data.pipeline?.length ? ` [${data.pipeline.join(' → ')}]` : '';
+        throw new Error(`${data.error ?? 'Extract failed'}${pipe}`);
+      }
 
-      let next = data.creditAnalysis ?? null;
-      if (!next && data.text) {
-        const r = await fetch('/api/credit/report', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text: data.text, filename: file.name }),
-        });
-        const parsed = (await r.json()) as {
-          ok?: boolean;
-          error?: string;
-          analysis?: CreditReportAnalysis;
-        };
-        if (!r.ok || !parsed.ok || !parsed.analysis) {
-          throw new Error(parsed.error ?? 'Credit report parse failed');
-        }
-        next = parsed.analysis;
+      if (!data.text?.trim()) {
+        throw new Error(
+          'OCR returned no text. Keep this tab open longer on re-upload — 100+ page Equifax scans often need several minutes.',
+        );
       }
-      if (!next) {
-        throw new Error('Could not build credit analysis. Confirm the PDF is a credit report.');
+
+      const saved = await fetch('/api/credit/report', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: data.text, filename: file.name }),
+      });
+      const savedData = (await saved.json()) as {
+        ok?: boolean;
+        analysis?: CreditReportAnalysis;
+        error?: string;
+      };
+      if (!saved.ok || !savedData.analysis) {
+        throw new Error(
+          savedData.error ??
+            'Accounts were not recognized after OCR. Nothing was saved — re-upload and wait for Adobe OCR to finish.',
+        );
       }
-      if (data.creditAnalysis && data.text) {
-        const saved = await fetch('/api/credit/report', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text: data.text, filename: file.name }),
-        });
-        if (!saved.ok) throw new Error('Analysis completed but could not be saved');
+      const next = savedData.analysis;
+      if (!next.tradelines.length) {
+        throw new Error(
+          'OCR finished but no credit accounts were recognized. Use the official bureau download (not a print-to-PDF screenshot).',
+        );
       }
       setAnalysis(next);
       setEstimate(next.estimate);
@@ -269,6 +275,7 @@ export function CreditWorkspace() {
           analysis={analysis}
           uploadName={uploadName}
           canPersist={canPersist}
+          busy={busy}
           onUpload={onUploadPdf}
           onUseDemo={() => void loadEstimate({ useDemo: true })}
           debtCount={debts.length}
@@ -326,6 +333,7 @@ function OverviewPanel({
   analysis,
   uploadName,
   canPersist,
+  busy,
   onUpload,
   onUseDemo,
   debtCount,
@@ -334,6 +342,7 @@ function OverviewPanel({
   analysis: CreditReportAnalysis | null;
   uploadName: string | null;
   canPersist: boolean;
+  busy: boolean;
   onUpload: (f: File | null) => void;
   onUseDemo: () => void;
   debtCount: number;
@@ -378,14 +387,22 @@ function OverviewPanel({
       <div className="panel">
         <h2>Import credit report</h2>
         <p className="muted">
-          PDF only. Uses native extract + OCR fallback, then tradeline parsing.
+          PDF only. Scanned Equifax/Experian/TransUnion reports run through Adobe OCR (can take
+          several minutes for 100+ pages), then tradeline parsing fills Overview, Report &amp;
+          review, Payoff impact, and Dispute letter.
         </p>
         <input
           type="file"
           accept="application/pdf,.pdf"
-          disabled={!canPersist}
+          disabled={!canPersist || busy}
           onChange={(e) => onUpload(e.target.files?.[0] ?? null)}
         />
+        {busy ? (
+          <p className="muted" style={{ marginTop: '0.5rem' }}>
+            Running Adobe OCR + extract… keep this tab open. Large credit reports often need 3–10
+            minutes.
+          </p>
+        ) : null}
         {!canPersist ? <p className="muted">Sign in to upload and keep report metadata.</p> : null}
         {uploadName ? (
           <p className="muted" style={{ marginTop: '0.5rem' }}>
@@ -683,16 +700,21 @@ function DisputePanel({
   analysis: CreditReportAnalysis | null;
   canPersist: boolean;
 }) {
-  const first = analysis?.tradelines[0];
-  const firstIssue = analysis?.potentialIssues[0];
+  const [selectedTradelineId, setSelectedTradelineId] = useState(analysis?.tradelines[0]?.id ?? '');
+  const selectedTradeline =
+    analysis?.tradelines.find((tradeline) => tradeline.id === selectedTradelineId) ??
+    analysis?.tradelines[0];
+  const selectedIssue =
+    analysis?.potentialIssues.find((issue) => issue.tradelineId === selectedTradeline?.id) ??
+    analysis?.potentialIssues[0];
   const [consumerName, setConsumerName] = useState('');
   const [consumerAddress, setConsumerAddress] = useState('');
-  const [accountName, setAccountName] = useState(first?.creditorName ?? '');
-  const [masked, setMasked] = useState(first?.accountNumberMasked ?? '****');
+  const [accountName, setAccountName] = useState(selectedTradeline?.creditorName ?? '');
+  const [masked, setMasked] = useState(selectedTradeline?.accountNumberMasked ?? '****');
   const [disputedField, setDisputedField] = useState('payment status');
-  const [reportedValue, setReportedValue] = useState(first?.paymentStatus ?? '');
+  const [reportedValue, setReportedValue] = useState(selectedTradeline?.paymentStatus ?? '');
   const [claimed, setClaimed] = useState('');
-  const [explanation, setExplanation] = useState(firstIssue?.explanation ?? '');
+  const [explanation, setExplanation] = useState(selectedIssue?.explanation ?? '');
   const [recipientType, setRecipientType] = useState<'credit_bureau' | 'furnisher'>(
     'credit_bureau',
   );
@@ -712,21 +734,28 @@ function DisputePanel({
   >([]);
 
   useEffect(() => {
-    if (first) {
-      setAccountName((v) => v || first.creditorName);
-      setMasked((v) => (v === '****' ? first.accountNumberMasked : v));
-      setReportedValue((v) => v || first.paymentStatus || String(first.balance ?? ''));
+    if (!selectedTradelineId && analysis?.tradelines[0]?.id) {
+      setSelectedTradelineId(analysis.tradelines[0].id);
     }
-    if (firstIssue) setExplanation((v) => v || firstIssue.explanation);
-  }, [first, firstIssue]);
+  }, [analysis, selectedTradelineId]);
 
   useEffect(() => {
-    if (!firstIssue?.citation || !canPersist) {
+    if (selectedTradeline) {
+      setAccountName(selectedTradeline.creditorName);
+      setMasked(selectedTradeline.accountNumberMasked);
+      setReportedValue(selectedTradeline.paymentStatus || String(selectedTradeline.balance ?? ''));
+    }
+    setExplanation(selectedIssue?.explanation ?? '');
+    setDraft(null);
+  }, [selectedIssue, selectedTradeline]);
+
+  useEffect(() => {
+    if (!selectedIssue?.citation || !canPersist) {
       setLawCards([]);
       return;
     }
     let cancelled = false;
-    void fetch(`/api/credit/legal?citation=${encodeURIComponent(firstIssue.citation)}`)
+    void fetch(`/api/credit/legal?citation=${encodeURIComponent(selectedIssue.citation)}`)
       .then((r) => r.json())
       .then((data: { explanations?: typeof lawCards }) => {
         if (!cancelled) setLawCards(data.explanations ?? []);
@@ -737,7 +766,7 @@ function DisputePanel({
     return () => {
       cancelled = true;
     };
-  }, [firstIssue?.citation, canPersist]);
+  }, [selectedIssue?.citation, canPersist]);
 
   async function generate() {
     if (!canPersist) {
@@ -768,7 +797,7 @@ function DisputePanel({
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
-          issue: firstIssue?.type,
+          issue: selectedIssue?.type,
           attestation,
         }),
       });
@@ -836,6 +865,23 @@ function DisputePanel({
           Answer before sending. Do not dispute solely because an item is negative. Letters that
           claim something is &quot;illegal&quot; or &quot;must be deleted&quot; are blocked.
         </p>
+        {analysis?.tradelines.length ? (
+          <label>
+            Account to dispute
+            <select
+              value={selectedTradeline?.id ?? ''}
+              onChange={(event) => setSelectedTradelineId(event.target.value)}
+              style={{ display: 'block', width: '100%' }}
+            >
+              {analysis.tradelines.map((tradeline) => (
+                <option key={tradeline.id} value={tradeline.id}>
+                  {tradeline.creditorName} · {tradeline.accountNumberMasked} ·{' '}
+                  {tradeline.balance != null ? formatUsd(tradeline.balance) : 'no balance'}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label>
           Your name
           <input

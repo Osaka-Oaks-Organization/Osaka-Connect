@@ -22,3 +22,20 @@ export function looksLikeScannedPdf(text: string, pageCount: number): boolean {
   const minChars = Math.max(40, pageCount * 25);
   return compact.length < minChars;
 }
+
+/** Credit-report PDFs from AnnualCreditReport are often fully scanned images. */
+export function looksLikeCreditReportFilename(filename: string): boolean {
+  return /credit\s*report|equifax|experian|transunion|trans.?union|fico|annualcredit/i.test(
+    filename,
+  );
+}
+
+/** Need OCR when native text lacks account anchors — even if a few header chars exist. */
+export function creditReportNeedsOcr(text: string, filename: string): boolean {
+  if (!looksLikeCreditReportFilename(filename) && !/credit\s*report|equifax|experian|transunion/i.test(text.slice(0, 8000))) {
+    return false;
+  }
+  const compact = text.replace(/\s+/g, '');
+  if (compact.length < 200) return true;
+  return !/account\s*(number|#|no\.?)|account\s+number\s+ending/i.test(text);
+}

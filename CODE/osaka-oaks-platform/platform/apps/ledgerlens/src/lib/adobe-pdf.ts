@@ -76,13 +76,16 @@ async function uploadPdf(
   return assetID;
 }
 
+/** Large scanned credit reports (100+ pages) routinely need several minutes. */
 async function pollJob(
   token: string,
   clientId: string,
   statusUrl: string,
+  maxAttempts = 240,
+  intervalMs = 2500,
 ): Promise<AdobeJobResult> {
-  for (let i = 0; i < 60; i++) {
-    await new Promise((r) => setTimeout(r, 1500));
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, intervalMs));
     const res = await fetch(statusUrl, {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -98,7 +101,9 @@ async function pollJob(
       throw new Error('Adobe job failed');
     }
   }
-  throw new Error('Adobe job timed out');
+  throw new Error(
+    `Adobe job timed out after ${Math.round((maxAttempts * intervalMs) / 1000)}s`,
+  );
 }
 
 function isZip(buf: Buffer): boolean {

@@ -54,6 +54,18 @@ export async function POST(req: Request) {
     }
 
     const analysis = analyzeCreditReport(text, body.filename);
+    if (!analysis.tradelines.length) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Text extraction completed, but no recognizable account/tradeline sections were found. The empty result was not saved.',
+          bureau: analysis.bureau,
+          warnings: analysis.warnings,
+        },
+        { status: 422 },
+      );
+    }
     const accounts = tradelinesToLiabilities(analysis.tradelines);
     const port = createLiabilitiesProxyCreditPort();
     const simulation =

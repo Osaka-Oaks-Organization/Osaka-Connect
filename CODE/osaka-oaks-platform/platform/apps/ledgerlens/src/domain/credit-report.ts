@@ -136,23 +136,107 @@ function inferAccountType(blob: string): string {
   return 'unknown';
 }
 
+const ACCOUNT_ANCHOR =
+  /Account\s*(?:Number|#|No\.?)(?:\s+ending\s+in)?|Acct\.?\s*(?:Number|#|No\.?)/i;
+
+/**
+ * Adobe / OCR often emits Label on one line and the value on the next.
+ * Collapse those pairs so Label: value matchers work reliably.
+ */
+export function normalizeCreditReportText(text: string): string {
+  const labels = [
+    'Account\\s*Number(?:\\s+ending\\s+in)?',
+    'Account\\s*#',
+    'Account\\s*No\\.?',
+    'Acct\\.?\\s*No\\.?',
+    'Account\\s*Name',
+    'Creditor(?:\\s*Name)?',
+    'Furnisher',
+    'Account\\s*Type',
+    'Portfolio\\s*Type',
+    'Balance',
+    'Amount\\s*Owed',
+    'Credit\\s*Limit\\s*/\\s*High\\s*Credit',
+    'Credit\\s*Limit',
+    'High\\s*Credit',
+    'High\\s*Balance',
+    'Payment\\s*Status',
+    'Account\\s*Status',
+    'Status',
+    'Date\\s*Opened',
+    'Opened',
+    'Date\\s*Closed',
+    'Closed',
+    'Date\\s*(?:Reported|Updated)',
+    'Last\\s*Reported',
+    'Date\\s*of\\s*First\\s*Delinquency',
+    'First\\s*Delinquency',
+    'DOFD',
+    'Date\\s*of\\s*Last\\s*Activity',
+    'Last\\s*Activity',
+    'Last\\s*Payment',
+    'Past\\s*Due',
+    'Amount\\s*Past\\s*Due',
+    'Monthly\\s*Payment',
+  ];
+  const labelOnly = new RegExp(`^(?:${labels.join('|')})\\s*:?\\s*$`, 'i');
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) {
+      out.push('');
+      continue;
+    }
+    if (labelOnly.test(line) && i + 1 < lines.length) {
+      const next = lines[i + 1].trim();
+      if (next && !labelOnly.test(next)) {
+        out.push(`${line.replace(/:\s*$/, '')}: ${next}`);
+        i += 1;
+        continue;
+      }
+    }
+    const same = line.match(
+      /^(Account\s*(?:Number|#|No\.?)(?:\s+ending\s+in)?|Acct\.?\s*(?:Number|#|No\.?))\s+(.+)$/i,
+    );
+    if (same && !line.includes(':')) {
+      out.push(`${same[1]}: ${same[2]}`);
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 function field(block: string, labels: string[]): string | undefined {
-  const re = new RegExp(`(?:${labels.join('|')})\\s*:\\s*([^\\n]+)`, 'i');
-  return block.match(re)?.[1]?.trim();
+  const joined = labels.join('|');
+  const sameLine = block.match(
+    new RegExp(`(?:^|\\n)[ \\t]*(?:${joined})[ \\t]*:[ \\t]*([^\\n]+)`, 'i'),
+  )?.[1];
+  if (sameLine?.trim()) return sameLine.trim().replace(/\s{2,}.*$/, '').trim();
+
+  const nextLine = block.match(
+    new RegExp(`(?:^|\\n)[ \\t]*(?:${joined})[ \\t]*:?[ \\t]*\\n[ \\t]*([^\\n]+)`, 'i'),
+  )?.[1];
+  return nextLine?.trim();
 }
 
 /**
- * Split credit-report text into account-ish blocks starting at Account Number lines.
+ * Split credit-report text into account-ish blocks.
  */
 function extractAccountBlocks(text: string): string[] {
-  const normalized = text.replace(/\r\n/g, '\n');
-  const parts = normalized.split(/(?=Account\s*Number\s*:)/i);
+  const normalized = normalizeCreditReportText(text);
+  const parts = normalized.split(
+    /(?=Account\s*(?:Number|#|No\.?)(?:\s+ending\s+in)?\s*:|Acct\.?\s*(?:Number|#|No\.?)\s*:)/i,
+  );
   const blocks: string[] = [];
   for (const part of parts) {
-    if (!/Account\s*Number\s*:/i.test(part)) continue;
-    // Include preceding creditor line(s)
+    if (!ACCOUNT_ANCHOR.test(part)) continue;
+    if (!/Account\s*(?:Number|#|No\.?)(?:\s+ending\s+in)?\s*:\s*\S|Acct\.?\s*(?:Number|#|No\.?)\s*:\s*\S/i.test(part)) {
+      continue;
+    }
     const idx = normalized.indexOf(part);
-    const before = normalized.slice(Math.max(0, idx - 120), idx);
+    const before = normalized.slice(Math.max(0, idx - 160), idx);
     const nameLine =
       before
         .split('\n')
@@ -165,27 +249,49 @@ function extractAccountBlocks(text: string): string[] {
 }
 
 function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
-  const accountNumber = field(block, ['Account\\s*Number', 'Account\\s*#', 'Acct\\.?\\s*No\\.?']);
+  const accountNumber = field(block, [
+    'Account\\s*Number(?:\\s+ending\\s+in)?',
+    'Account\\s*#',
+    'Account\\s*No\\.?',
+    'Acct\\.?\\s*No\\.?',
+  ]);
   if (!accountNumber) return null;
+  if (/inquir|report|page|total/i.test(accountNumber) && !/[xX*]{2,}|\d{3,}/.test(accountNumber)) {
+    return null;
+  }
 
   const lines = block
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
   let creditorName =
-    field(block, ['Creditor', 'Account\\s*Name', 'Furnisher']) ??
+    field(block, ['Creditor(?:\\s*Name)?', 'Account\\s*Name', 'Furnisher']) ??
     lines.find(
       (l) =>
-        !/account\s*number|balance|credit\s*limit|payment|status|type|date/i.test(l) &&
-        /^[A-Za-z0-9]/.test(l),
+        !ACCOUNT_ANCHOR.test(l) &&
+        !/^(balance|credit\s*limit|payment|status|type|date|opened|closed|high\s*credit)/i.test(
+          l,
+        ) &&
+        /^[A-Za-z0-9]/.test(l) &&
+        l.length >= 3 &&
+        l.length < 80,
     ) ??
     'Unknown creditor';
 
-  creditorName = creditorName.replace(/\s+/g, ' ').trim();
+  creditorName = creditorName.replace(/\s+/g, ' ').replace(/:$/, '').trim();
 
   const balance = parseMoney(field(block, ['Balance', 'Amount\\s*Owed']));
-  const creditLimit = parseMoney(field(block, ['Credit\\s*Limit', 'High\\s*Credit', 'Limit']));
-  const accountType = field(block, ['Account\\s*Type', 'Type']) ?? inferAccountType(block);
+  const creditLimit = parseMoney(
+    field(block, [
+      'Credit\\s*Limit\\s*/\\s*High\\s*Credit',
+      'Credit\\s*Limit',
+      'High\\s*Credit',
+      'High\\s*Balance',
+      'Limit',
+    ]),
+  );
+  const accountType =
+    field(block, ['Account\\s*Type', 'Portfolio\\s*Type', 'Type']) ?? inferAccountType(block);
   const paymentStatus = field(block, ['Payment\\s*Status', 'Account\\s*Status', 'Status']);
   const openedDate = field(block, ['Date\\s*Opened', 'Opened']);
   const closedDate = field(block, ['Date\\s*Closed', 'Closed']);
@@ -201,6 +307,7 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
     'Last\\s*Payment',
   ]);
   const pastDueAmount = parseMoney(field(block, ['Past\\s*Due', 'Amount\\s*Past\\s*Due']));
+  const monthlyPayment = parseMoney(field(block, ['Monthly\\s*Payment']));
 
   const remarks: string[] = [];
   if (/collection/i.test(block)) remarks.push('collection');
@@ -222,6 +329,7 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
     lastActivityDate,
     balance,
     creditLimit,
+    monthlyPayment,
     pastDueAmount,
     accountStatus: paymentStatus,
     paymentStatus,
@@ -236,16 +344,17 @@ function parseBlock(block: string, bureau: CreditBureau): Tradeline | null {
  * Heuristic tradeline extraction from OCR / native PDF text.
  */
 export function parseTradelinesFromText(text: string, filename?: string): ParsedCreditReport {
-  const bureau = detectBureau(text, filename);
+  const normalized = normalizeCreditReportText(text);
+  const bureau = detectBureau(normalized, filename);
   const warnings: string[] = [];
   const tradelines: Tradeline[] = [];
 
   const reportDate =
-    text.match(
+    normalized.match(
       /(?:Report\s+Date|Date\s+of\s+Report|Generated)[:\s]+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\w+\s+\d{1,2},\s+\d{4})/i,
     )?.[1] ?? null;
 
-  for (const block of extractAccountBlocks(text)) {
+  for (const block of extractAccountBlocks(normalized)) {
     const t = parseBlock(block, bureau);
     if (t) tradelines.push(t);
   }
@@ -254,6 +363,11 @@ export function parseTradelinesFromText(text: string, filename?: string): Parsed
     warnings.push(
       'No tradelines detected. Confirm this is a credit-report PDF and that text/OCR extracted account sections.',
     );
+    if (text.replace(/\s+/g, '').length < 200) {
+      warnings.push(
+        'Extracted text is nearly empty — this PDF is likely a scan. Adobe OCR must finish before accounts can be read.',
+      );
+    }
   }
 
   const inquiries: ParsedCreditReport['inquiries'] = [];
