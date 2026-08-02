@@ -5,6 +5,12 @@ import type { MoneyFlow } from '@/domain/finance';
 import { formatUsd } from '@/domain/finance';
 import { toDateInputValue, toMilitaryDate, toIsoDate } from '@/domain/military-date';
 import {
+  REVIEW_FIELD_PATTERNS,
+  parseAmountInput,
+  parseDateInput,
+  parseLast4,
+} from '@/domain/review-field-patterns';
+import {
   emptyReviewTxn,
   type ReviewTxn,
   type ReviewTxnStatus,
@@ -38,6 +44,7 @@ export function ReviewTxnsPanel({
 }) {
   const [filter, setFilter] = useState<Filter>('needs');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const groups = useMemo(
     () => ({
@@ -80,6 +87,17 @@ export function ReviewTxnsPanel({
     patch(id, { reviewStatus, posted: reviewStatus === 'confirmed' ? false : undefined });
   }
 
+  function dismiss(id: string) {
+    // Remove from active list (ignored) — not sent to Records
+    setStatus(id, 'ignored');
+    if (expandedId === id) setExpandedId(null);
+  }
+
+  function remove(id: string) {
+    onChange(txns.filter((x) => x.id !== id));
+    if (expandedId === id) setExpandedId(null);
+  }
+
   function addRow() {
     const row = emptyReviewTxn({
       documentId,
@@ -99,6 +117,16 @@ export function ReviewTxnsPanel({
     setFilter('needs');
   }
 
+  function setErr(id: string, field: string, msg: string | null) {
+    const key = `${id}:${field}`;
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (!msg) delete next[key];
+      else next[key] = msg;
+      return next;
+    });
+  }
+
   return (
     <section className="panel txn-review-panel" style={{ marginBottom: '1rem' }}>
       <div
@@ -114,8 +142,9 @@ export function ReviewTxnsPanel({
         <div>
           <h3 style={{ margin: 0 }}>Transactions — review before Records</h3>
           <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>
-            Dates shown in military format (DD MMM YYYY). Edit merchant, location, amounts,
-            and account links, then confirm. Confirmed rows go to Records / ledger.
+            Edit merchant, military dates, location, amounts, and account keys. Use{' '}
+            <strong>Dismiss</strong> to drop junk (mailer / HQ / unused). Confirmed rows go to
+            Records.
           </p>
           <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
             <strong>Account:</strong>{' '}
@@ -151,7 +180,7 @@ export function ReviewTxnsPanel({
           [
             ['needs', `Needs review ${groups.needs.length}`],
             ['confirmed', `Confirmed ${groups.confirmed.length}`],
-            ['ignored', `Ignored ${groups.ignored.length}`],
+            ['ignored', `Dismissed ${groups.ignored.length}`],
             ['all', `All ${txns.length}`],
           ] as const
         ).map(([id, label]) => (
@@ -178,15 +207,15 @@ export function ReviewTxnsPanel({
               <th>Location</th>
               <th>Card / acct</th>
               <th className="num">Amount</th>
-              <th className="num">Balance</th>
               <th>Status</th>
+              <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="txn-empty">
-                  No transactions in this filter. Add one or re-upload the statement.
+                  No transactions in this filter. Add one, or dismiss junk from All.
                 </td>
               </tr>
             ) : (
@@ -194,25 +223,35 @@ export function ReviewTxnsPanel({
                 const open = expandedId === t.id;
                 return (
                   <Fragment key={t.id}>
-                    <tr
-                      className={open ? 'txn-row-open' : undefined}
-                      onClick={() => setExpandedId(open ? null : t.id)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <td>
+                    <tr className={open ? 'txn-row-open' : undefined}>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         <div className="txn-when">{t.postedMilitary}</div>
                         <div className="muted" style={{ fontSize: '0.7rem' }}>
                           {t.postedDateIso ?? '—'}
                         </div>
                       </td>
-                      <td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         <div className="txn-when">{t.transactionMilitary}</div>
                         <div className="muted" style={{ fontSize: '0.7rem' }}>
                           {t.transactionDateIso ?? '—'}
                         </div>
                       </td>
-                      <td>{t.itemType}</td>
-                      <td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
+                        {t.itemType}
+                      </td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         <strong>{t.merchant || t.description || '—'}</strong>
                         {t.company && t.company !== t.merchant ? (
                           <div className="muted">{t.company}</div>
@@ -221,21 +260,37 @@ export function ReviewTxnsPanel({
                           {t.description !== t.merchant ? t.description : null}
                         </div>
                       </td>
-                      <td>{t.location || '—'}</td>
-                      <td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
+                        {t.location || '—'}
+                      </td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         {t.cardLast4 ? `card ····${t.cardLast4}` : '—'}
                         {t.accountLast4 ? (
                           <div className="muted">acct ····{t.accountLast4}</div>
                         ) : null}
+                        <div className="muted" style={{ fontSize: '0.7rem' }}>
+                          {t.documentKey}
+                          {t.accountKey ? ` · ${t.accountKey}` : ''}
+                        </div>
                       </td>
-                      <td className={`num txn-amt ${t.flow === 'income' ? 'in' : 'out'}`}>
+                      <td
+                        className={`num txn-amt ${t.flow === 'income' ? 'in' : 'out'}`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         {t.direction === 'credit' || t.flow === 'income' ? '+' : '−'}
                         {formatUsd(Math.abs(t.amount))}
                       </td>
-                      <td className="num">
-                        {t.runningBalance != null ? formatUsd(t.runningBalance) : '—'}
-                      </td>
-                      <td>
+                      <td
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setExpandedId(open ? null : t.id)}
+                      >
                         <span className="muted">{t.reviewStatus}</span>
                         {t.posted ? (
                           <div className="muted" style={{ fontSize: '0.7rem' }}>
@@ -243,26 +298,87 @@ export function ReviewTxnsPanel({
                           </div>
                         ) : null}
                       </td>
+                      <td className="txn-row-actions">
+                        <button
+                          type="button"
+                          className="btn secondary txn-dismiss-btn"
+                          title="Dismiss — remove from Needs (not used)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dismiss(t.id);
+                          }}
+                        >
+                          Dismiss
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ fontSize: '0.75rem' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedId(open ? null : t.id);
+                          }}
+                        >
+                          {open ? 'Close' : 'Edit'}
+                        </button>
+                      </td>
                     </tr>
                     {open ? (
                       <tr className="txn-edit-row">
                         <td colSpan={9}>
                           <div className="txn-edit-grid" onClick={(e) => e.stopPropagation()}>
                             <label>
-                              Posted (military)
+                              Posted (military / ISO)
+                              <input
+                                inputMode="text"
+                                placeholder="14 NOV 2025"
+                                pattern={REVIEW_FIELD_PATTERNS.date}
+                                title="DD MMM YYYY, YYYY-MM-DD, or MM/DD/YYYY"
+                                defaultValue={t.postedMilitary !== '—' ? t.postedMilitary : ''}
+                                key={`posted-${t.id}-${t.postedDateIso}`}
+                                onBlur={(e) => {
+                                  const iso = parseDateInput(e.target.value);
+                                  if (e.target.value.trim() && !iso) {
+                                    setErr(t.id, 'posted', 'Use 14 NOV 2025 or YYYY-MM-DD');
+                                    return;
+                                  }
+                                  setErr(t.id, 'posted', null);
+                                  patch(t.id, { postedDateIso: iso });
+                                }}
+                              />
                               <input
                                 type="date"
                                 value={toDateInputValue(t.postedDateIso)}
                                 onChange={(e) =>
-                                  patch(t.id, {
-                                    postedDateIso: toIsoDate(e.target.value),
-                                  })
+                                  patch(t.id, { postedDateIso: toIsoDate(e.target.value) })
                                 }
                               />
                               <span className="muted">{toMilitaryDate(t.postedDateIso)}</span>
+                              {fieldErrors[`${t.id}:posted`] ? (
+                                <span className="field-error">{fieldErrors[`${t.id}:posted`]}</span>
+                              ) : null}
                             </label>
                             <label>
                               Transacted
+                              <input
+                                inputMode="text"
+                                placeholder="14 NOV 2025"
+                                pattern={REVIEW_FIELD_PATTERNS.date}
+                                title="DD MMM YYYY, YYYY-MM-DD, or MM/DD/YYYY"
+                                defaultValue={
+                                  t.transactionMilitary !== '—' ? t.transactionMilitary : ''
+                                }
+                                key={`txn-${t.id}-${t.transactionDateIso}`}
+                                onBlur={(e) => {
+                                  const iso = parseDateInput(e.target.value);
+                                  if (e.target.value.trim() && !iso) {
+                                    setErr(t.id, 'txn', 'Use 14 NOV 2025 or YYYY-MM-DD');
+                                    return;
+                                  }
+                                  setErr(t.id, 'txn', null);
+                                  patch(t.id, { transactionDateIso: iso });
+                                }}
+                              />
                               <input
                                 type="date"
                                 value={toDateInputValue(t.transactionDateIso)}
@@ -275,11 +391,15 @@ export function ReviewTxnsPanel({
                               <span className="muted">
                                 {toMilitaryDate(t.transactionDateIso)}
                               </span>
+                              {fieldErrors[`${t.id}:txn`] ? (
+                                <span className="field-error">{fieldErrors[`${t.id}:txn`]}</span>
+                              ) : null}
                             </label>
                             <label>
                               Item type
                               <input
                                 value={t.itemType}
+                                pattern={REVIEW_FIELD_PATTERNS.merchant}
                                 onChange={(e) => patch(t.id, { itemType: e.target.value })}
                               />
                             </label>
@@ -305,6 +425,8 @@ export function ReviewTxnsPanel({
                               Merchant
                               <input
                                 value={t.merchant ?? ''}
+                                pattern={REVIEW_FIELD_PATTERNS.merchant}
+                                title="Letters, numbers, & . ' * - / # , ( )"
                                 onChange={(e) =>
                                   patch(t.id, {
                                     merchant: e.target.value || null,
@@ -317,6 +439,7 @@ export function ReviewTxnsPanel({
                               Company
                               <input
                                 value={t.company ?? ''}
+                                pattern={REVIEW_FIELD_PATTERNS.merchant}
                                 onChange={(e) =>
                                   patch(t.id, { company: e.target.value || null })
                                 }
@@ -334,34 +457,33 @@ export function ReviewTxnsPanel({
                             <label>
                               Amount
                               <input
-                                type="number"
-                                step="0.01"
-                                value={t.amount || ''}
-                                onChange={(e) =>
-                                  patch(t.id, {
-                                    amount: Math.abs(Number(e.target.value) || 0),
-                                  })
-                                }
+                                inputMode="decimal"
+                                pattern={REVIEW_FIELD_PATTERNS.amount}
+                                title="e.g. 215.67"
+                                defaultValue={t.amount || ''}
+                                key={`amt-${t.id}-${t.amount}`}
+                                onBlur={(e) => {
+                                  const n = parseAmountInput(e.target.value);
+                                  if (e.target.value.trim() && n == null) {
+                                    setErr(t.id, 'amount', 'Use digits with optional .cc');
+                                    return;
+                                  }
+                                  setErr(t.id, 'amount', null);
+                                  if (n != null) patch(t.id, { amount: n });
+                                }}
                               />
-                            </label>
-                            <label>
-                              Running balance
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={t.runningBalance ?? ''}
-                                onChange={(e) =>
-                                  patch(t.id, {
-                                    runningBalance:
-                                      e.target.value === '' ? null : Number(e.target.value),
-                                  })
-                                }
-                              />
+                              {fieldErrors[`${t.id}:amount`] ? (
+                                <span className="field-error">
+                                  {fieldErrors[`${t.id}:amount`]}
+                                </span>
+                              ) : null}
                             </label>
                             <label>
                               City
                               <input
                                 value={t.city ?? ''}
+                                pattern={REVIEW_FIELD_PATTERNS.city}
+                                title="City name"
                                 onChange={(e) =>
                                   patch(t.id, { city: e.target.value || null })
                                 }
@@ -371,8 +493,13 @@ export function ReviewTxnsPanel({
                               State / region
                               <input
                                 value={t.region ?? ''}
+                                maxLength={2}
+                                pattern={REVIEW_FIELD_PATTERNS.state}
+                                title="2-letter state"
                                 onChange={(e) =>
-                                  patch(t.id, { region: e.target.value || null })
+                                  patch(t.id, {
+                                    region: e.target.value.toUpperCase() || null,
+                                  })
                                 }
                               />
                             </label>
@@ -381,11 +508,19 @@ export function ReviewTxnsPanel({
                               <input
                                 value={t.cardLast4 ?? ''}
                                 maxLength={4}
-                                onChange={(e) =>
+                                pattern={REVIEW_FIELD_PATTERNS.last4}
+                                inputMode="numeric"
+                                title="4 digits"
+                                onChange={(e) => {
+                                  const last4 = parseLast4(e.target.value);
                                   patch(t.id, {
-                                    cardLast4: e.target.value.replace(/\D/g, '').slice(0, 4) || null,
-                                  })
-                                }
+                                    cardLast4:
+                                      e.target.value.replace(/\D/g, '').slice(0, 4) || null,
+                                  });
+                                  if (e.target.value && last4 == null && e.target.value.length >= 4) {
+                                    setErr(t.id, 'card', 'Need exactly 4 digits');
+                                  } else setErr(t.id, 'card', null);
+                                }}
                               />
                             </label>
                             <label>
@@ -393,13 +528,18 @@ export function ReviewTxnsPanel({
                               <input
                                 value={t.accountLast4 ?? ''}
                                 maxLength={4}
+                                pattern={REVIEW_FIELD_PATTERNS.last4}
+                                inputMode="numeric"
+                                title="4 digits"
                                 onChange={(e) => {
-                                  const last4 =
-                                    e.target.value.replace(/\D/g, '').slice(0, 4) || null;
+                                  const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                  const last4 = digits.length === 4 ? digits : digits || null;
                                   patch(t.id, {
-                                    accountLast4: last4,
-                                    accountNumberMasked: last4 ? `•••• ${last4}` : null,
-                                    accountKey: last4 ? `acct:${last4}` : null,
+                                    accountLast4: last4 && last4.length === 4 ? last4 : digits || null,
+                                    accountNumberMasked:
+                                      last4 && last4.length === 4 ? `•••• ${last4}` : null,
+                                    accountKey:
+                                      last4 && last4.length === 4 ? `acct:${last4}` : null,
                                   });
                                 }}
                               />
@@ -408,6 +548,7 @@ export function ReviewTxnsPanel({
                               Store #
                               <input
                                 value={t.storeNumber ?? ''}
+                                pattern={REVIEW_FIELD_PATTERNS.storeNumber}
                                 onChange={(e) =>
                                   patch(t.id, { storeNumber: e.target.value || null })
                                 }
@@ -428,6 +569,7 @@ export function ReviewTxnsPanel({
                                 display: 'flex',
                                 flexWrap: 'wrap',
                                 gap: '0.5rem',
+                                alignItems: 'center',
                               }}
                             >
                               <button
@@ -443,23 +585,24 @@ export function ReviewTxnsPanel({
                               </button>
                               <button
                                 type="button"
-                                className="btn secondary"
+                                className="btn secondary txn-dismiss-btn"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setStatus(t.id, 'ignored');
+                                  dismiss(t.id);
                                 }}
                               >
-                                Ignore
+                                Dismiss (not using)
                               </button>
                               <button
                                 type="button"
-                                className="btn secondary"
+                                className="btn btn-ghost"
+                                style={{ color: 'var(--danger, #9f1239)' }}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onChange(txns.filter((x) => x.id !== t.id));
+                                  remove(t.id);
                                 }}
                               >
-                                Delete
+                                Remove permanently
                               </button>
                               <span className="muted" style={{ fontSize: '0.75rem' }}>
                                 keys: {t.documentKey}

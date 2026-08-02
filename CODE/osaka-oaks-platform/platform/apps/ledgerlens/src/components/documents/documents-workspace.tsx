@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useLedgerStore } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
@@ -16,6 +16,14 @@ import {
   extractStatementAccount,
   type ReviewTxn,
 } from '@/domain/review-txn';
+import {
+  REVIEW_FIELD_PATTERNS,
+  isInstitutionMailCity,
+  parseAmountInput,
+  parseDateInput,
+  parseLast4,
+  splitDatedDescriptor,
+} from '@/domain/review-field-patterns';
 import { toMilitaryDate } from '@/domain/military-date';
 import {
   AMOUNT_FREQUENCIES,
@@ -363,6 +371,7 @@ export function DocumentsWorkspace() {
             company,
             account: accountInfo,
             amounts,
+            includeAll: true,
           });
         }
         const rates = collapseRateFields(tagHitsWithDoc(result.rates, file.name));
@@ -1403,6 +1412,39 @@ function ReviewTab({
   canPersist: boolean;
 }) {
   /** Prefer txn review whenever upload built a reviewTxns array (even if empty — user can Add). */
+  // Promote older amount-card sessions into full txn review (no re-upload needed).
+  useEffect(() => {
+    if (doc.reviewTxns != null) return;
+    if (!doc.amounts.length && !doc.statementDetails?.transactions?.length) return;
+    const account =
+      doc.accountInfo ??
+      extractStatementAccount(
+        doc.text,
+        doc.name,
+        doc.statementDetails?.accountNumbers ?? [],
+      );
+    let reviewTxns = buildReviewTxnsFromStatement({
+      documentId: doc.id,
+      sourceDocumentId: doc.meta?.documentId ?? null,
+      documentName: doc.name,
+      company: doc.company,
+      account,
+      transactions: doc.statementDetails?.transactions ?? [],
+    });
+    if (!reviewTxns.length) {
+      reviewTxns = buildReviewTxnsFromAmounts({
+        documentId: doc.id,
+        sourceDocumentId: doc.meta?.documentId ?? null,
+        company: doc.company,
+        account,
+        amounts: doc.amounts,
+        includeAll: true,
+      });
+    }
+    onDocPatch({ reviewTxns, accountInfo: account });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- migrate once when reviewTxns missing
+  }, [doc.id, doc.reviewTxns]);
+
   const useTxnReview = doc.reviewTxns != null;
   const groups = {
     needs: doc.amounts.filter(
@@ -1608,8 +1650,25 @@ function ReviewTab({
 
       {rows.map((amount) => {
         const open = expandedId === amount.id;
+        const split = splitDatedDescriptor(amount.label || amount.context);
+        const merchant =
+          amount.descriptor?.merchantName ||
+          split.merchant ||
+          amount.label ||
+          'Merchant needs review';
+        const posted =
+          amount.transaction?.postedDate ??
+          amount.transaction?.transactionDate ??
+          split.dateIso;
+        const txnDate = amount.transaction?.transactionDate ?? posted;
+        const city = isInstitutionMailCity(amount.descriptor?.city)
+          ? null
+          : amount.descriptor?.city;
+        const state = isInstitutionMailCity(amount.descriptor?.city)
+          ? null
+          : amount.descriptor?.state;
         return (
-          <div key={amount.id} className="docs-field">
+          <div key={amount.id} className="docs-field review-amount-card">
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
               <input
                 type="checkbox"
@@ -1635,38 +1694,49 @@ function ReviewTab({
                   padding: 0,
                 }}
               >
-                <strong style={{ display: 'block' }}>
-                  {amount.descriptor?.merchantName || amount.label || 'Merchant needs review'}
-                </strong>
-                <span>
-                  {amount.transaction?.transactionDate || amount.transaction?.postedDate
-                    ? `${formatMilitaryDate(
-                        amount.transaction.transactionDate ?? amount.transaction.postedDate,
-                      )} · `
-                    : ''}
-                  {amount.descriptor?.channel && amount.descriptor.channel !== 'unknown'
-                    ? `${amount.descriptor.channel.replace(/_/g, ' ')} · `
-                    : ''}
-                  {amount.descriptor?.cardLast4
-                    ? `····${amount.descriptor.cardLast4} · `
-                    : ''}
+                <strong style={{ display: 'block' }}>{merchant}</strong>
+                <span style={{ display: 'block', fontSize: '0.88rem' }}>
+                  {formatMilitaryDate(posted)} posted
+                  {' · '}
+                  {formatMilitaryDate(txnDate)} txn
+                  {' · '}
                   {formatUsd(Math.abs(amount.amount))}
                   {amount.suggestedFlow ? ` · ${amount.suggestedFlow}` : ' · untyped'}
-                  {' · '}
-                  {Math.round(amount.confidence * 100)}%
                 </span>
                 <span className="muted" style={{ display: 'block', fontSize: '0.82rem' }}>
                   {[
+                    amount.descriptor?.channel && amount.descriptor.channel !== 'unknown'
+                      ? amount.descriptor.channel.replace(/_/g, ' ')
+                      : null,
+                    amount.descriptor?.cardLast4
+                      ? `card ····${amount.descriptor.cardLast4}`
+                      : null,
+                    amount.transaction?.accountNumber
+                      ? `acct ${amount.transaction.accountNumber.slice(-4)}`
+                      : doc.accountInfo?.accountLast4
+                        ? `acct ····${doc.accountInfo.accountLast4}`
+                        : null,
                     amount.descriptor?.storeNumber
                       ? `Store #${amount.descriptor.storeNumber}`
                       : null,
-                    amount.descriptor?.city,
-                    amount.descriptor?.state,
+                    city,
+                    state,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'Location needs review'}
-                  {amount.descriptor?.locationIsMerchantHq ? ' · merchant HQ / remote' : ''}
+                    .join(' · ') || 'Location / account needs review'}
                 </span>
+                <span className="muted" style={{ display: 'block', fontSize: '0.75rem' }}>
+                  {(amount.transaction?.description || amount.context).slice(0, 100)}
+                  {(amount.transaction?.description || amount.context).length > 100 ? '…' : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn secondary txn-dismiss-btn"
+                title="Dismiss — not using this item"
+                onClick={() => onIgnore(amount)}
+              >
+                Dismiss
               </button>
             </div>
             {open ? (
@@ -1725,6 +1795,8 @@ function ReviewTab({
                     Record title{' '}
                     <input
                       value={amount.label}
+                      pattern={REVIEW_FIELD_PATTERNS.merchant}
+                      title="Merchant / title"
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           label: e.target.value,
@@ -1736,7 +1808,39 @@ function ReviewTab({
                     />
                   </label>
                   <label>
-                    Posted date{' '}
+                    Posted (military){' '}
+                    <input
+                      placeholder="14 NOV 2025"
+                      pattern={REVIEW_FIELD_PATTERNS.date}
+                      title="DD MMM YYYY or YYYY-MM-DD"
+                      defaultValue={
+                        amount.transaction?.postedDate
+                          ? formatMilitaryDate(amount.transaction.postedDate)
+                          : ''
+                      }
+                      key={`p-${amount.id}-${amount.transaction?.postedDate}`}
+                      onBlur={(e) => {
+                        const iso = parseDateInput(e.target.value);
+                        if (e.target.value.trim() && !iso) return;
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            postedDate: iso,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        });
+                      }}
+                    />
                     <input
                       type="date"
                       value={amount.transaction?.postedDate ?? ''}
@@ -1790,16 +1894,20 @@ function ReviewTab({
                   <label>
                     Amount{' '}
                     <input
-                      type="number"
-                      step="0.01"
-                      value={amount.amount}
-                      onChange={(e) =>
+                      inputMode="decimal"
+                      pattern={REVIEW_FIELD_PATTERNS.amount}
+                      title="e.g. 215.67"
+                      defaultValue={amount.amount}
+                      key={`a-${amount.id}-${amount.amount}`}
+                      onBlur={(e) => {
+                        const n = parseAmountInput(e.target.value);
+                        if (n == null) return;
                         onUpdate(doc.id, amount.id, {
-                          amount: Number(e.target.value),
+                          amount: n,
                           reviewStatus: 'edited',
                           posted: false,
-                        })
-                      }
+                        });
+                      }}
                       style={{ width: '8rem' }}
                     />
                   </label>
@@ -1861,6 +1969,9 @@ function ReviewTab({
                     Account number / key{' '}
                     <input
                       value={amount.transaction?.accountNumber ?? ''}
+                      pattern={REVIEW_FIELD_PATTERNS.accountNumber}
+                      inputMode="numeric"
+                      title="4–17 digits"
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           transaction: {
@@ -1874,12 +1985,47 @@ function ReviewTab({
                               runningBalance: null,
                               direction: null,
                             }),
-                            accountNumber: e.target.value || null,
+                            accountNumber: e.target.value.replace(/\D/g, '') || null,
                           },
                           reviewStatus: 'edited',
                           posted: false,
                         })
                       }
+                    />
+                  </label>
+                  <label>
+                    Card last4{' '}
+                    <input
+                      value={amount.transaction?.cardLast4 ?? amount.descriptor?.cardLast4 ?? ''}
+                      maxLength={4}
+                      pattern={REVIEW_FIELD_PATTERNS.last4}
+                      inputMode="numeric"
+                      title="4 digits"
+                      onChange={(e) => {
+                        const last4 = parseLast4(e.target.value);
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 4) || null;
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            cardLast4: last4 ?? digits,
+                          },
+                          descriptor: {
+                            ...(amount.descriptor ?? parseDescriptor(amount.context)),
+                            cardLast4: last4 ?? digits,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        });
+                      }}
                     />
                   </label>
                   <div style={{ flex: '1 1 100%' }}>
@@ -1903,6 +2049,7 @@ function ReviewTab({
                     <input
                       value={amount.descriptor?.merchantName ?? ''}
                       placeholder="e.g. H-E-B, Apple, Navy Federal"
+                      pattern={REVIEW_FIELD_PATTERNS.merchant}
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           descriptor: {
@@ -1923,6 +2070,7 @@ function ReviewTab({
                     Store #{' '}
                     <input
                       value={amount.descriptor?.storeNumber ?? ''}
+                      pattern={REVIEW_FIELD_PATTERNS.storeNumber}
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           descriptor: {
@@ -1941,6 +2089,7 @@ function ReviewTab({
                     City{' '}
                     <input
                       value={amount.descriptor?.city ?? ''}
+                      pattern={REVIEW_FIELD_PATTERNS.city}
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           descriptor: {
@@ -1959,6 +2108,8 @@ function ReviewTab({
                     <input
                       value={amount.descriptor?.state ?? ''}
                       maxLength={2}
+                      pattern={REVIEW_FIELD_PATTERNS.state}
+                      title="2-letter state"
                       onChange={(e) =>
                         onUpdate(doc.id, amount.id, {
                           descriptor: {
@@ -1992,9 +2143,13 @@ function ReviewTab({
                     Remote / merchant HQ
                   </label>
                 </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button type="button" className="btn btn-ghost" onClick={() => onIgnore(amount)}>
-                    Ignore
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn secondary txn-dismiss-btn"
+                    onClick={() => onIgnore(amount)}
+                  >
+                    Dismiss (not using)
                   </button>
                   <button
                     type="button"

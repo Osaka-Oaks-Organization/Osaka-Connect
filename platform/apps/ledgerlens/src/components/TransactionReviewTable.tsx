@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Edit2, Check, X, MapPin, Building2, Calendar, DollarSign, FileText, Save } from 'lucide-react';
+import { Edit2, Check, X, MapPin, Building2, Calendar, DollarSign, FileText, Save, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 
 export interface ReviewTransaction {
   id: string;
@@ -29,6 +29,31 @@ export interface ReviewTransaction {
   documentId?: string;
   documentName?: string;
   notes?: string;
+  // Metadata
+  confidence?: number; // 0-100
+  parseMethod?: 'deterministic' | 'heuristic' | 'llm';
+  cardNetwork?: string; // Visa, Mastercard, Amex, Discover
+  cardLast4?: string;
+  interestRate?: number;
+  paymentChannel?: string; // in store, online, mobile
+  rawText?: string; // Original text from PDF
+}
+
+// Validation regex patterns
+const VALIDATION_PATTERNS = {
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  amount: /^-?\d+(\.\d{1,2})?$/,
+  zipCode: /^\d{5}(-\d{4})?$/,
+  phone: /^\+?1?\d{10}$/,
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  merchant: /^[a-zA-Z0-9\s\-'&.,]+$/,
+  cardLast4: /^\d{4}$/,
+  interestRate: /^\d+(\.\d{1,2})?%?$/,
+};
+
+interface ValidationError {
+  field: string;
+  message: string;
 }
 
 interface TransactionReviewTableProps {
@@ -50,24 +75,77 @@ export function TransactionReviewTable({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>('');
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedTxns, setSelectedTxns] = useState<Set<string>>(
     new Set(transactions.map(t => t.id))
   );
+  const [dismissedTxns, setDismissedTxns] = useState<Set<string>>(new Set());
+
+  const validateField = (field: string, value: string): string | null => {
+    if (!value && ['date', 'merchant', 'amount'].includes(field)) {
+      return 'This field is required';
+    }
+
+    switch (field) {
+      case 'date':
+        if (!VALIDATION_PATTERNS.date.test(value)) {
+          return 'Date must be in YYYY-MM-DD format';
+        }
+        break;
+      case 'amount':
+        if (!VALIDATION_PATTERNS.amount.test(value)) {
+          return 'Invalid amount format (e.g., 123.45 or -123.45)';
+        }
+        break;
+      case 'merchant':
+      case 'merchantName':
+        if (!VALIDATION_PATTERNS.merchant.test(value)) {
+          return 'Merchant name contains invalid characters';
+        }
+        break;
+      case 'location.postalCode':
+        if (value && !VALIDATION_PATTERNS.zipCode.test(value)) {
+          return 'Invalid ZIP code format';
+        }
+        break;
+      case 'cardLast4':
+        if (value && !VALIDATION_PATTERNS.cardLast4.test(value)) {
+          return 'Card last 4 must be exactly 4 digits';
+        }
+        break;
+      case 'interestRate':
+        if (value && !VALIDATION_PATTERNS.interestRate.test(value.replace('%', ''))) {
+          return 'Invalid interest rate format';
+        }
+        break;
+    }
+
+    return null;
+  };
 
   const startEdit = (txnId: string, field: string, currentValue: any) => {
     setEditingId(txnId);
     setEditingField(field);
     setEditValue(String(currentValue || ''));
+    setValidationError(null);
   };
 
   const cancelEdit = () => {
     setEditingId(null);
     setEditingField(null);
     setEditValue('');
+    setValidationError(null);
   };
 
   const saveEdit = (txnId: string, field: string) => {
+    // Validate before saving
+    const error = validateField(field, editValue);
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+
     setTransactions(prev =>
       prev.map(txn => {
         if (txn.id !== txnId) return txn;
@@ -92,6 +170,14 @@ export function TransactionReviewTable({
           };
         }
 
+        // Handle interest rate (remove % if present)
+        if (field === 'interestRate') {
+          return {
+            ...txn,
+            [field]: parseFloat(editValue.replace('%', '')) || 0,
+          };
+        }
+
         return {
           ...txn,
           [field]: editValue,
@@ -99,6 +185,28 @@ export function TransactionReviewTable({
       })
     );
     cancelEdit();
+  };
+
+  const dismissTransaction = (txnId: string) => {
+    setDismissedTxns(prev => {
+      const next = new Set(prev);
+      next.add(txnId);
+      return next;
+    });
+    // Also deselect
+    setSelectedTxns(prev => {
+      const next = new Set(prev);
+      next.delete(txnId);
+      return next;
+    });
+  };
+
+  const undoDismiss = (txnId: string) => {
+    setDismissedTxns(prev => {
+      const next = new Set(prev);
+      next.delete(txnId);
+      return next;
+    });
   };
 
   const toggleSelection = (txnId: string) => {
@@ -135,50 +243,74 @@ export function TransactionReviewTable({
     field: string,
     value: any,
     type: 'text' | 'date' | 'number' | 'select' = 'text',
-    selectOptions?: Array<{ value: string; label: string }>
+    selectOptions?: Array<{ value: string; label: string }>,
+    placeholder?: string
   ) => {
     const isEditing = editingId === txn.id && editingField === field;
 
     if (isEditing) {
       return (
-        <div className="flex items-center space-x-2">
-          {type === 'select' ? (
-            <select
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              className="text-sm border border-blue-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              autoFocus
+        <div className="space-y-1">
+          <div className="flex items-center space-x-2">
+            {type === 'select' ? (
+              <select
+                value={editValue}
+                onChange={(e) => {
+                  setEditValue(e.target.value);
+                  setValidationError(null);
+                }}
+                className={`text-sm border rounded px-2 py-1 focus:outline-none focus:ring-2 ${
+                  validationError
+                    ? 'border-red-300 focus:ring-red-500'
+                    : 'border-blue-300 focus:ring-blue-500'
+                }`}
+                autoFocus
+              >
+                <option value="">None</option>
+                {selectOptions?.map(opt => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type={type}
+                value={editValue}
+                onChange={(e) => {
+                  setEditValue(e.target.value);
+                  setValidationError(null);
+                }}
+                placeholder={placeholder}
+                className={`text-sm border rounded px-2 py-1 w-full focus:outline-none focus:ring-2 ${
+                  validationError
+                    ? 'border-red-300 focus:ring-red-500'
+                    : 'border-blue-300 focus:ring-blue-500'
+                }`}
+                autoFocus
+              />
+            )}
+            <button
+              onClick={() => saveEdit(txn.id, field)}
+              className="p-1 text-green-600 hover:text-green-800"
+              title="Save"
             >
-              <option value="">None</option>
-              {selectOptions?.map(opt => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type={type}
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              className="text-sm border border-blue-300 rounded px-2 py-1 w-full focus:outline-none focus:ring-2 focus:ring-blue-500"
-              autoFocus
-            />
+              <Check className="h-4 w-4" />
+            </button>
+            <button
+              onClick={cancelEdit}
+              className="p-1 text-red-600 hover:text-red-800"
+              title="Cancel"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {validationError && (
+            <div className="flex items-center space-x-1 text-xs text-red-600">
+              <AlertCircle className="h-3 w-3" />
+              <span>{validationError}</span>
+            </div>
           )}
-          <button
-            onClick={() => saveEdit(txn.id, field)}
-            className="p-1 text-green-600 hover:text-green-800"
-            title="Save"
-          >
-            <Check className="h-4 w-4" />
-          </button>
-          <button
-            onClick={cancelEdit}
-            className="p-1 text-red-600 hover:text-red-800"
-            title="Cancel"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
       );
     }
@@ -235,13 +367,14 @@ export function TransactionReviewTable({
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left">
+                <th className="px-4 py-3 text-left w-10">
                   <input
                     type="checkbox"
-                    checked={selectedTxns.size === transactions.length}
+                    checked={selectedTxns.size === transactions.filter(t => !dismissedTxns.has(t.id)).length}
                     onChange={(e) => {
+                      const activeTxns = transactions.filter(t => !dismissedTxns.has(t.id));
                       if (e.target.checked) {
-                        setSelectedTxns(new Set(transactions.map(t => t.id)));
+                        setSelectedTxns(new Set(activeTxns.map(t => t.id)));
                       } else {
                         setSelectedTxns(new Set());
                       }
@@ -258,11 +391,11 @@ export function TransactionReviewTable({
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                   <div className="flex items-center space-x-1">
                     <Building2 className="h-3 w-3" />
-                    <span>Merchant</span>
+                    <span>Merchant / Company</span>
                   </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  Description
+                  Description / Details
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                   <div className="flex items-center space-x-1">
@@ -277,10 +410,10 @@ export function TransactionReviewTable({
                   </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  Type
+                  Type / Category
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  Account
+                  Card / Account
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                   <div className="flex items-center space-x-1">
@@ -289,25 +422,38 @@ export function TransactionReviewTable({
                   </div>
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  Notes
+                  Quality
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase w-10">
+                  Action
                 </th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {transactions.map((txn) => (
-                <tr
-                  key={txn.id}
-                  className={`hover:bg-gray-50 ${selectedTxns.has(txn.id) ? 'bg-blue-50' : ''}`}
-                >
-                  {/* Checkbox */}
-                  <td className="px-4 py-4">
-                    <input
-                      type="checkbox"
-                      checked={selectedTxns.has(txn.id)}
-                      onChange={() => toggleSelection(txn.id)}
-                      className="rounded border-gray-300"
-                    />
-                  </td>
+              {transactions.map((txn) => {
+                const isDismissed = dismissedTxns.has(txn.id);
+                
+                return (
+                  <tr
+                    key={txn.id}
+                    className={`hover:bg-gray-50 transition-opacity ${
+                      isDismissed
+                        ? 'opacity-40 bg-gray-100'
+                        : selectedTxns.has(txn.id)
+                        ? 'bg-blue-50'
+                        : ''
+                    }`}
+                  >
+                    {/* Checkbox */}
+                    <td className="px-4 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedTxns.has(txn.id)}
+                        onChange={() => toggleSelection(txn.id)}
+                        disabled={isDismissed}
+                        className="rounded border-gray-300 disabled:opacity-50"
+                      />
+                    </td>
 
                   {/* Date (Military Format: YYYY-MM-DD) */}
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -319,42 +465,70 @@ export function TransactionReviewTable({
                     )}
                   </td>
 
-                  {/* Merchant */}
-                  <td className="px-6 py-4">
-                    <div className="space-y-1">
-                      {renderEditableCell(txn, 'merchantName', txn.merchantName || txn.merchant)}
-                      {txn.location.storeNumber && (
-                        <div className="text-xs text-gray-500">Store #{txn.location.storeNumber}</div>
-                      )}
-                    </div>
-                  </td>
+                    {/* Merchant / Company */}
+                    <td className="px-6 py-4">
+                      <div className="space-y-1">
+                        <div className="font-medium">
+                          {renderEditableCell(txn, 'merchantName', txn.merchantName || txn.merchant, 'text', undefined, 'Merchant name')}
+                        </div>
+                        {txn.location.storeNumber && (
+                          <div className="text-xs text-gray-500">
+                            Store #{renderEditableCell(txn, 'location.storeNumber', txn.location.storeNumber, 'text', undefined, 'Store #')}
+                          </div>
+                        )}
+                        {txn.paymentChannel && (
+                          <div className="text-xs text-gray-500 capitalize">{txn.paymentChannel}</div>
+                        )}
+                      </div>
+                    </td>
 
-                  {/* Description */}
-                  <td className="px-6 py-4">
-                    {renderEditableCell(txn, 'description', txn.description)}
-                  </td>
+                    {/* Description / Details */}
+                    <td className="px-6 py-4 max-w-md">
+                      <div className="space-y-1">
+                        {renderEditableCell(txn, 'description', txn.description, 'text', undefined, 'Transaction description')}
+                        {txn.rawText && txn.rawText !== txn.description && (
+                          <details className="text-xs text-gray-500">
+                            <summary className="cursor-pointer hover:text-gray-700">Raw text</summary>
+                            <pre className="mt-1 p-2 bg-gray-50 rounded text-xs overflow-x-auto">{txn.rawText}</pre>
+                          </details>
+                        )}
+                      </div>
+                    </td>
 
-                  {/* Location */}
-                  <td className="px-6 py-4">
-                    <div className="space-y-1 text-sm">
-                      {txn.location.city && (
+                    {/* Location */}
+                    <td className="px-6 py-4">
+                      <div className="space-y-1 text-sm">
+                        {txn.location.address && (
+                          <div className="text-xs">
+                            {renderEditableCell(txn, 'location.address', txn.location.address, 'text', undefined, 'Street address')}
+                          </div>
+                        )}
                         <div className="flex items-center space-x-2">
-                          {renderEditableCell(txn, 'location.city', txn.location.city)}
+                          {txn.location.city && renderEditableCell(txn, 'location.city', txn.location.city, 'text', undefined, 'City')}
                           {txn.location.region && (
-                            <span className="text-gray-500">{txn.location.region}</span>
+                            <span className="text-gray-500">
+                              {renderEditableCell(txn, 'location.region', txn.location.region, 'text', undefined, 'State')}
+                            </span>
                           )}
                         </div>
-                      )}
-                      {txn.location.address && (
-                        <div className="text-xs text-gray-500">{txn.location.address}</div>
-                      )}
-                      {txn.location.lat && txn.location.lon && (
-                        <div className="text-xs text-gray-400">
-                          📍 {txn.location.lat.toFixed(4)}, {txn.location.lon.toFixed(4)}
-                        </div>
-                      )}
-                    </div>
-                  </td>
+                        {txn.location.postalCode && (
+                          <div className="text-xs">
+                            ZIP: {renderEditableCell(txn, 'location.postalCode', txn.location.postalCode, 'text', undefined, '12345')}
+                          </div>
+                        )}
+                        {txn.location.lat && txn.location.lon && (
+                          <a
+                            href={`https://www.google.com/maps?q=${txn.location.lat},${txn.location.lon}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-600 hover:text-blue-800 flex items-center space-x-1"
+                          >
+                            <MapPin className="h-3 w-3" />
+                            <span>{txn.location.lat.toFixed(4)}, {txn.location.lon.toFixed(4)}</span>
+                          </a>
+                        )}
+                      </div>
+                    </td>
 
                   {/* Amount */}
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -379,50 +553,112 @@ export function TransactionReviewTable({
                     )}
                   </td>
 
-                  {/* Type */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                      {txn.transactionType?.replace('_', ' ')}
-                    </span>
-                    {txn.category && txn.category.length > 0 && (
-                      <div className="text-xs text-gray-500 mt-1">{txn.category[0]}</div>
-                    )}
-                  </td>
+                    {/* Type / Category */}
+                    <td className="px-6 py-4">
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                          {txn.transactionType?.replace('_', ' ')}
+                        </span>
+                        {txn.category && txn.category.length > 0 && (
+                          <div className="text-xs text-gray-600">{txn.category.join(' > ')}</div>
+                        )}
+                      </div>
+                    </td>
 
-                  {/* Account */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {renderEditableCell(
-                      txn,
-                      'accountId',
-                      txn.accountName || `••••${txn.accountMask}`,
-                      'select',
-                      accounts.map(acc => ({
-                        value: acc.id,
-                        label: `${acc.name} ••••${acc.mask}`,
-                      }))
-                    )}
-                  </td>
+                    {/* Card / Account */}
+                    <td className="px-6 py-4">
+                      <div className="space-y-1">
+                        {renderEditableCell(
+                          txn,
+                          'accountId',
+                          txn.accountName || `••••${txn.accountMask || txn.cardLast4}`,
+                          'select',
+                          accounts.map(acc => ({
+                            value: acc.id,
+                            label: `${acc.name} ••••${acc.mask}`,
+                          })),
+                          'Select account'
+                        )}
+                        {txn.cardNetwork && (
+                          <div className="text-xs text-gray-500">
+                            {txn.cardNetwork} {txn.cardLast4 && `••••${txn.cardLast4}`}
+                          </div>
+                        )}
+                        {txn.interestRate !== undefined && txn.interestRate > 0 && (
+                          <div className="text-xs text-orange-600 font-medium">
+                            APR: {renderEditableCell(txn, 'interestRate', `${txn.interestRate}%`, 'text', undefined, '17.90%')}
+                          </div>
+                        )}
+                      </div>
+                    </td>
 
-                  {/* Document */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {renderEditableCell(
-                      txn,
-                      'documentId',
-                      txn.documentName || 'None',
-                      'select',
-                      documents.map(doc => ({
-                        value: doc.id,
-                        label: doc.name,
-                      }))
-                    )}
-                  </td>
+                    {/* Document */}
+                    <td className="px-6 py-4">
+                      {renderEditableCell(
+                        txn,
+                        'documentId',
+                        txn.documentName || 'None',
+                        'select',
+                        documents.map(doc => ({
+                          value: doc.id,
+                          label: doc.name,
+                        })),
+                        'Link to document'
+                      )}
+                    </td>
 
-                  {/* Notes */}
-                  <td className="px-6 py-4">
-                    {renderEditableCell(txn, 'notes', txn.notes || '')}
-                  </td>
-                </tr>
-              ))}
+                    {/* Quality Indicator */}
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="space-y-1">
+                        {txn.confidence !== undefined && (
+                          <div className="flex items-center space-x-1">
+                            {txn.confidence >= 90 ? (
+                              <CheckCircle className="h-4 w-4 text-green-600" />
+                            ) : txn.confidence >= 70 ? (
+                              <AlertCircle className="h-4 w-4 text-yellow-600" />
+                            ) : (
+                              <AlertCircle className="h-4 w-4 text-red-600" />
+                            )}
+                            <span className="text-xs text-gray-600">{txn.confidence}%</span>
+                          </div>
+                        )}
+                        {txn.parseMethod && (
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                            txn.parseMethod === 'deterministic'
+                              ? 'bg-green-100 text-green-800'
+                              : txn.parseMethod === 'heuristic'
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            {txn.parseMethod}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Dismiss Action */}
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {isDismissed ? (
+                        <button
+                          onClick={() => undoDismiss(txn.id)}
+                          className="p-2 text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                          title="Undo dismiss"
+                        >
+                          <Check className="h-4 w-4" />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => dismissTransaction(txn.id)}
+                          className="p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors"
+                          title="Dismiss transaction"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -431,32 +667,36 @@ export function TransactionReviewTable({
       {/* Summary */}
       <div className="bg-white rounded-lg shadow p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Import Summary</h3>
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-5 gap-4">
           <div>
             <p className="text-sm text-gray-500">Total Selected</p>
             <p className="text-2xl font-bold text-gray-900">{selectedTxns.size}</p>
           </div>
           <div>
+            <p className="text-sm text-gray-500">Dismissed</p>
+            <p className="text-2xl font-bold text-gray-400">{dismissedTxns.size}</p>
+          </div>
+          <div>
             <p className="text-sm text-gray-500">Total Debits</p>
             <p className="text-2xl font-bold text-red-600">
-              {transactions.filter(t => selectedTxns.has(t.id) && t.amount < 0).length}
+              {transactions.filter(t => selectedTxns.has(t.id) && !dismissedTxns.has(t.id) && t.amount < 0).length}
             </p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Total Credits</p>
             <p className="text-2xl font-bold text-green-600">
-              {transactions.filter(t => selectedTxns.has(t.id) && t.amount > 0).length}
+              {transactions.filter(t => selectedTxns.has(t.id) && !dismissedTxns.has(t.id) && t.amount > 0).length}
             </p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Net Amount</p>
             <p className={`text-2xl font-bold ${
-              transactions.filter(t => selectedTxns.has(t.id)).reduce((sum, t) => sum - t.amount, 0) >= 0
+              transactions.filter(t => selectedTxns.has(t.id) && !dismissedTxns.has(t.id)).reduce((sum, t) => sum - t.amount, 0) >= 0
                 ? 'text-green-600'
                 : 'text-red-600'
             }`}>
               {formatCurrency(
-                transactions.filter(t => selectedTxns.has(t.id)).reduce((sum, t) => sum - t.amount, 0)
+                transactions.filter(t => selectedTxns.has(t.id) && !dismissedTxns.has(t.id)).reduce((sum, t) => sum - t.amount, 0)
               )}
             </p>
           </div>

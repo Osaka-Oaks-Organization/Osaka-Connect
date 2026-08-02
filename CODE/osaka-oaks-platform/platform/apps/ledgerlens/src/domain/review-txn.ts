@@ -139,8 +139,8 @@ export function buildReviewTxnsFromStatement(input: {
         descriptor: {
           ...descriptor,
           merchantName: t.merchantClean ?? descriptor.merchantName,
-          city: t.city ?? descriptor.city,
-          state: t.region ?? descriptor.state,
+          city,
+          state: region,
           storeNumber: t.storeNumber ?? descriptor.storeNumber,
           cardLast4: t.cardLast4 ?? descriptor.cardLast4,
         },

@@ -1627,3 +1627,25 @@ html[data-entity-type='business'] .entity-shell {
   border-radius: 6px;
   background: hsl(var(--background));
 }
+.txn-edit-grid input:invalid {
+  border-color: var(--danger, #9f1239);
+}
+.field-error {
+  color: var(--danger, #9f1239);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+.txn-row-actions {
+  white-space: nowrap;
+  vertical-align: middle !important;
+}
+.txn-dismiss-btn {
+  font-size: 0.75rem !important;
+  padding: 0.3rem 0.55rem !important;
+  border-color: color-mix(in oklab, var(--danger, #9f1239) 45%, hsl(var(--border))) !important;
+  color: var(--danger, #9f1239) !important;
+}
+.review-amount-card .txn-dismiss-btn {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
