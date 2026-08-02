@@ -1450,7 +1450,12 @@ function ReviewTab({
                   {amount.descriptor?.merchantName || amount.label || 'Merchant needs review'}
                 </strong>
                 <span>
-                  {amount.descriptor?.merchantName && amount.label ? `${amount.label} · ` : ''}
+                  {amount.descriptor?.channel && amount.descriptor.channel !== 'unknown'
+                    ? `${amount.descriptor.channel.replace(/_/g, ' ')} · `
+                    : ''}
+                  {amount.descriptor?.cardLast4
+                    ? `····${amount.descriptor.cardLast4} · `
+                    : ''}
                   {formatUsd(Math.abs(amount.amount))}
                   {amount.suggestedFlow ? ` · ${amount.suggestedFlow}` : ' · untyped'}
                   {' · '}
@@ -1779,7 +1784,9 @@ function StatementDetailsPanel({
                 <th>Posted</th>
                 <th>Transacted</th>
                 <th>Merchant</th>
+                <th>Card / account</th>
                 <th>Location</th>
+                <th>Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -1788,8 +1795,31 @@ function StatementDetailsPanel({
                   <td>{t.itemType}</td>
                   <td>{t.postedDate ?? '—'}</td>
                   <td>{t.transactionDate ?? '—'}</td>
-                  <td>{t.merchantClean ?? (t.description.slice(0, 40) || '—')}</td>
+                  <td>
+                    <strong>{t.merchantClean ?? t.counterparty ?? 'Needs review'}</strong>
+                    {t.storeNumber ? (
+                      <span className="muted" style={{ display: 'block' }}>
+                        Store {t.storeNumber}
+                      </span>
+                    ) : null}
+                    <span className="muted" style={{ display: 'block' }} title={t.description}>
+                      {t.description.slice(0, 64) || '—'}
+                    </span>
+                  </td>
+                  <td>{t.cardLast4 ? `•••• ${t.cardLast4}` : '—'}</td>
                   <td>{[t.city, t.region].filter(Boolean).join(', ') || '—'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {t.amount != null
+                      ? `${t.direction === 'credit' ? '+' : '−'}${
+                          t.currencyCode === 'JPY'
+                            ? new Intl.NumberFormat('ja-JP', {
+                                style: 'currency',
+                                currency: 'JPY',
+                              }).format(Math.abs(t.amount))
+                            : formatUsd(Math.abs(t.amount))
+                        }`
+                      : '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

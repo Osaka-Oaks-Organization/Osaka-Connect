@@ -53,12 +53,20 @@ export function parseStatementByCountry(
     );
   const creditCardSummary = looksLikeCard ? extractCreditCardSummary(text) : null;
 
+  // Drop leftover unparsed chrome if any slipped through
+  const cleaned = transactions.filter(
+    (t) =>
+      t.kind !== 'unparsed' ||
+      (Boolean(t.amount) && Boolean(t.descriptorRaw) && t.descriptorRaw.length >= 12),
+  );
+
   return {
-    country: transactions[0]?.country ?? country,
-    currency: transactions[0]?.currency ?? currency,
-    transactions,
-    deterministicCount: transactions.filter((t) => !t.needsLlm).length,
-    needsLlmCount: transactions.filter((t) => t.needsLlm).length,
+    country: cleaned[0]?.country ?? country,
+    currency: cleaned[0]?.currency ?? currency,
+    transactions: cleaned,
+    deterministicCount: cleaned.filter((t) => !t.needsLlm && t.kind !== 'unparsed')
+      .length,
+    needsLlmCount: cleaned.filter((t) => t.needsLlm).length,
     creditCardSummary,
   };
 }

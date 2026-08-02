@@ -58,14 +58,21 @@ const CHANNELS: ChannelDef[] = [
   {
     id: 'pos_debit',
     internal: false,
-    re: /^POS\s*Debit\s*-?\s*Debit\s*Card\s*(\d{4})\s+(\d{2}-\d{2}-\d{2})\s+(.+)$/i,
+    // Optional "Transaction" between card and date (NFCU / credit-union forms)
+    re: /^POS\s*Debit\s*-?\s*Debit\s*Card\s*(\d{4})(?:\s+Transaction)?\s+(\d{2}-\d{2}-\d{2})\s+(.+)$/i,
     map: (m) => ({ cardLast4: m[1], postedDate: m[2], blob: m[3] }),
   },
   {
     id: 'pos_credit',
     internal: false,
-    re: /^POS\s*Credit\s*-?\s*Debit\s*Card\s*(\d{4})\s+(\d{2}-\d{2}-\d{2})\s+(.+)$/i,
+    re: /^POS\s*Credit\s*-?\s*Debit\s*Card\s*(\d{4})(?:\s+Transaction)?\s+(\d{2}-\d{2}-\d{2})\s+(.+)$/i,
     map: (m) => ({ cardLast4: m[1], postedDate: m[2], blob: m[3], isRefund: true }),
+  },
+  {
+    id: 'atm',
+    internal: false,
+    re: /^ATM\s+(?:Fee\s*-?\s*)?Withdrawal\s+(\d{2}-\d{2}-\d{2})\s+(.+)$/i,
+    map: (m) => ({ postedDate: m[1], blob: m[2] }),
   },
   {
     id: 'atm',
@@ -82,8 +89,20 @@ const CHANNELS: ChannelDef[] = [
   {
     id: 'ach_credit',
     internal: false,
-    re: /^(?:ACH\s+Credit|Direct\s+Deposit|Deposit\s*-\s*ACH)\s*-?\s*(.+)$/i,
+    re: /^(?:ACH\s+Credit|Direct\s+Deposit|Deposit\s*-\s*ACH(?:\s+Paid\s+From)?)\s*-?\s*(.+)$/i,
     map: (m) => ({ blob: m[1], isCredit: true }),
+  },
+  {
+    id: 'ach_credit',
+    internal: false,
+    re: /^Zelle\s+(CR)\s+(.+?)(?:\s+[A-Z]{2})?$/i,
+    map: (m) => ({ blob: m[2], isCredit: true, counterAccount: m[2] }),
+  },
+  {
+    id: 'ach_debit',
+    internal: false,
+    re: /^Zelle\s+(DB)\s+(.+?)(?:\s+[A-Z]{2})?$/i,
+    map: (m) => ({ blob: m[2], counterAccount: m[2] }),
   },
   {
     id: 'loc_advance',
@@ -153,8 +172,18 @@ export function dictKey(blob: string | null | undefined): string {
     .slice(0, 40);
 }
 
+/** Strip posted date + trailing amount/balance columns from a statement line. */
+export function normalizeDescriptorLine(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^\d{2}-\d{2}(?:-\d{2})?\s+/, '')
+    .replace(/\s+[\d,]+\.\d{2}-?(?:\s+[\d,]+\.\d{2})?\s*$/, '')
+    .trim();
+}
+
 export function detectChannel(raw: string) {
-  const s = raw.trim().replace(/\s+/g, ' ');
+  const s = normalizeDescriptorLine(raw);
   for (const c of CHANNELS) {
     const m = s.match(c.re);
     if (m) return { channel: c.id, internal: c.internal, ...c.map(m) };
@@ -213,7 +242,10 @@ export function stripStructure(blob: string | null | undefined) {
     };
   }
 
-  let work = blob.trim();
+  let work = blob
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s+[\d,]+\.\d{2}-?(?:\s+[\d,]+\.\d{2})?\s*$/, '');
   let storeNumber: string | null = null;
   let state: string | null = null;
   let city: null | string = null;
@@ -431,15 +463,25 @@ export function parseDescriptors(
   };
 }
 
+const DESCRIPTOR_HINT =
+  /\b(POS\s*Debit|POS\s*Credit|ATM\s|ACH\s|Transfer\s|Zelle\s|Deposit\s*-\s*ACH|Direct\s+Deposit|Preauthorized|Check\s*#|Government\s+Shutdown)/i;
+
 /** Pull likely transaction descriptor lines from statement text. */
 export function extractDescriptorCandidates(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(
-      (l) =>
-        l.length >= 12 &&
-        /^(POS\s|ACH\s|Transfer\s|ATM\s|Check\s|Direct\s+Deposit|Preauthorized)/i.test(l),
-    )
-    .slice(0, 80);
+  // Lazy import avoided circular deps — inline chrome check mirrors statement-noise.
+  const chrome =
+    /\b(?:MARK\s*["']?X["']?\s*TO\s*CHANGE|DEPOSIT\s+VOUCHER|FOR\s+MAIL\s+USE|PAPERLESS\s+STATEMENTS|ITEMS\s+ON\s+REVERSE)\b/i;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.length < 12 || !DESCRIPTOR_HINT.test(line) || chrome.test(line)) continue;
+    // Keep posted date on the line when present — parsers strip it.
+    const key = normalizeDescriptorLine(line).toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(line.replace(/\s+/g, ' '));
+    if (out.length >= 120) break;
+  }
+  return out;
 }

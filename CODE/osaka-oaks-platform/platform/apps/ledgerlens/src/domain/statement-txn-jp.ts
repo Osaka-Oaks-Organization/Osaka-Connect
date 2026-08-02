@@ -3,6 +3,7 @@
  * NFKC half-width katakana, Reiwa/Heisei era dates, JPY whole yen, 前株/後株.
  */
 
+import { isStatementBoilerplate } from './statement-noise';
 import { parseAmountForCurrency, type NormalizedStatementTxn } from './statement-txn';
 
 /** Seed municipalities (kana + kanji). Production: 全国地方公共団体コード + KEN_ALL. */
@@ -132,11 +133,13 @@ const LINE_RE =
 
 export function parseJpLine(line: string): NormalizedStatementTxn | null {
   const raw = normalizeJpText(line);
-  if (!raw || raw.length < 4) return null;
+  if (!raw || raw.length < 4 || isStatementBoilerplate(raw)) return null;
 
   // Date-leading transfer / deposit / withdrawal lines
   const m = raw.match(LINE_RE);
   if (!m?.groups) {
+    // Skip non-txn Japanese chrome; only keep amount-shaped leftovers for review.
+    if (!/[\d,]+(?:円)?/.test(raw) || raw.length < 10) return null;
     return emptyTxn({
       kind: 'unparsed',
       descriptorRaw: raw,

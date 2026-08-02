@@ -19,9 +19,13 @@ export type StatementTransaction = {
   effectiveDate: string | null;
   description: string;
   merchantClean: string | null;
+  cardLast4: string | null;
+  storeNumber: string | null;
+  counterparty: string | null;
   city: string | null;
   region: string | null;
   amount: number | null;
+  direction: 'credit' | 'debit' | null;
   currencyCode: 'USD' | 'JPY';
   confidence: number;
   needsLlm: boolean;
@@ -112,16 +116,32 @@ function detectCountry(text: string): StatementCountry {
 }
 
 function mapTxn(t: NormalizedStatementTxn): StatementTransaction {
+  const channel =
+    t.kind === 'pos' || t.kind === 'pos_credit'
+      ? t.direction === 'credit'
+        ? 'POS Credit'
+        : 'POS Debit'
+      : t.kind === 'ach_credit'
+        ? 'ACH Deposit'
+        : t.kind === 'zelle'
+          ? t.direction === 'credit'
+            ? 'Zelle credit'
+            : 'Zelle debit'
+          : t.kind.replace(/_/g, ' ');
   return {
-    itemType: t.kind,
+    itemType: channel,
     transactionDate: t.transactionDate,
     postedDate: t.postedDate,
     effectiveDate: null,
     description: t.descriptorRaw || t.merchantClean || '',
     merchantClean: t.merchantClean,
+    cardLast4: t.cardLast4,
+    storeNumber: t.storeNumber,
+    counterparty: t.counterparty,
     city: t.city,
     region: t.region,
     amount: t.amount,
+    direction: t.direction,
     currencyCode: t.currency === 'JPY' ? 'JPY' : 'USD',
     confidence: t.confidence,
     needsLlm: t.needsLlm,

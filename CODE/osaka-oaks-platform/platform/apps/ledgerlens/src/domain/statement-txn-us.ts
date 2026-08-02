@@ -3,6 +3,10 @@
  * Gazetteer longest-suffix city split — not LLM-first.
  */
 
+import {
+  isStatementBoilerplate,
+  looksLikeTransactionLine,
+} from './statement-noise';
 import type { NormalizedStatementTxn } from './statement-txn';
 
 const US_STATES = new Set(
@@ -66,6 +70,13 @@ const PATTERNS: Array<{ kind: string; re: RegExp }> = [
     ),
   },
   {
+    kind: 'pos_credit',
+    re: new RegExp(
+      `^${MD}\\s+POS Credit\\s*-\\s*${CARD}(?:\\s+Transaction)?\\s+${MDY}\\s+(?<desc>.+)$`,
+      'i',
+    ),
+  },
+  {
     kind: 'atm_fee',
     re: new RegExp(`^${MD}\\s+ATM Fee\\s*-\\s*Withdrawal\\s+${MDY}\\s+(?<desc>.+)$`, 'i'),
   },
@@ -82,7 +93,9 @@ const PATTERNS: Array<{ kind: string; re: RegExp }> = [
   },
   {
     kind: 'zelle',
-    re: new RegExp(`^${MD}\\s+Zelle\\s+(?<dir>DB|CR)\\s+(?<name>.+?)\\s+(?<st>[A-Z]{2})$`),
+    re: new RegExp(
+      `^${MD}\\s+Zelle\\s+(?<dir>DB|CR)\\s+(?<name>.+?)(?:\\s+(?<st>[A-Z]{2}))?$`,
+    ),
   },
   {
     kind: 'external',
@@ -227,25 +240,77 @@ export function parseUsDescriptorBody(
   return t;
 }
 
+/** Peel Amount($) / Balance($) from a credit-union ledger line. */
+function peelLedgerAmounts(line: string): {
+  body: string;
+  amount: number | null;
+  direction: 'credit' | 'debit' | null;
+} {
+  const m = line
+    .trim()
+    .match(/^(.*?)(?:\s+([\d,]+\.\d{2})(-)?)(?:\s+([\d,]+\.\d{2}))?\s*$/);
+  if (!m || !m[2]) {
+    return { body: line.trim(), amount: null, direction: null };
+  }
+  // Avoid peeling dates like 11-13-25 that aren't money
+  const abs = Number(m[2].replace(/,/g, ''));
+  if (!Number.isFinite(abs)) {
+    return { body: line.trim(), amount: null, direction: null };
+  }
+  const body = m[1].trim();
+  // Require the body to still look like a txn detail (not a bare date)
+  if (body.length < 8) {
+    return { body: line.trim(), amount: null, direction: null };
+  }
+  return {
+    body,
+    amount: abs,
+    direction: m[3] === '-' ? 'debit' : 'credit',
+  };
+}
+
 export function parseUsLine(
   line: string,
   stmtYear: number,
   prev: NormalizedStatementTxn | null,
 ): { txn: NormalizedStatementTxn | null; consumed: boolean } {
-  const raw = line.trimEnd();
+  const original = line.trimEnd();
+  if (!original.trim()) return { txn: null, consumed: false };
+
+  // Counterparty / wrap lines may look like plain text — allow before chrome filter.
+  const maybeContinuation =
+    Boolean(prev) &&
+    (((prev!.kind === 'transfer' || prev!.kind === 'transfer_bare') &&
+      !prev!.counterparty) ||
+      (prev!.kind === 'pos' && !prev!.region));
+
+  if (isStatementBoilerplate(original) && !maybeContinuation) {
+    return { txn: null, consumed: false };
+  }
+
+  const peeled = peelLedgerAmounts(original);
+  const raw = peeled.body;
   if (!raw.trim()) return { txn: null, consumed: false };
 
   for (const { kind, re } of PATTERNS) {
     const m = re.exec(raw);
     if (!m?.groups) continue;
     const g = m.groups;
-    const t = emptyTxn({ kind, confidence: 0.95 });
+    const t = emptyTxn({
+      kind,
+      confidence: 0.95,
+      amount: peeled.amount,
+      direction:
+        peeled.direction ??
+        (kind === 'ach_credit' || kind === 'zelle' ? null : 'debit'),
+    });
     if (g.posted) t.postedDate = mmdd(g.posted, stmtYear);
     if (g.txn) t.transactionDate = mmddyy(g.txn);
     if (g.card) t.cardLast4 = g.card;
 
-    if (kind === 'pos' || kind === 'atm' || kind === 'atm_fee') {
+    if (kind === 'pos' || kind === 'pos_credit' || kind === 'atm' || kind === 'atm_fee') {
       parseUsDescriptorBody(g.desc ?? '', t);
+      if (kind === 'pos_credit') t.direction = 'credit';
     } else if (kind === 'ach_credit') {
       const company = g.company ?? '';
       t.reference = g.ref ?? null;
@@ -259,6 +324,9 @@ export function parseUsLine(
       t.region = g.st ?? null;
       t.merchantClean = g.name ?? null;
       t.direction = g.dir === 'CR' ? 'credit' : 'debit';
+      if (t.direction === 'credit' && peeled.direction == null) {
+        t.direction = 'credit';
+      }
     } else if (kind === 'external') {
       t.counterparty = g.name ?? null;
       t.reference = g.ref ?? null;
@@ -274,7 +342,13 @@ export function parseUsLine(
   if (prev) {
     const stripped = raw.trim();
     if ((prev.kind === 'transfer' || prev.kind === 'transfer_bare') && !prev.counterparty) {
+      // `raw` is already amount-peeled; amounts live on outer `peeled`.
       prev.counterparty = stripped;
+      if (peeled.amount != null) {
+        prev.amount = peeled.amount;
+        prev.direction = peeled.direction ?? 'debit';
+      }
+      prev.merchantClean = `Transfer to ${prev.counterparty}`;
       prev.notes = prev.notes.filter((n) => !n.includes('next line'));
       return { txn: null, consumed: true };
     }
@@ -294,12 +368,20 @@ export function parseUsLine(
     }
   }
 
+  // Do not flood the UI with mailer / address / voucher lines as "needs LLM".
+  if (!looksLikeTransactionLine(original) && !looksLikeTransactionLine(raw)) {
+    return { txn: null, consumed: false };
+  }
+
   return {
     txn: emptyTxn({
       kind: 'unparsed',
       descriptorRaw: raw,
-      confidence: 0,
+      amount: peeled.amount,
+      direction: peeled.direction,
+      confidence: 0.15,
       needsLlm: true,
+      notes: ['matched date/amount shape but not Stage-2 grammar'],
     }),
     consumed: false,
   };

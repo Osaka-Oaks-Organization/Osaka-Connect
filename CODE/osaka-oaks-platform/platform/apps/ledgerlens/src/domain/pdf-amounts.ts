@@ -244,24 +244,98 @@ export function toMonthlyAmount(
  * Parse currency-like amounts with surrounding context + flow hints.
  * Prefer `$` / `USD` matches; also catch `1,234.56` when nearby finance words.
  */
+/**
+ * Credit-union style rows:
+ *   11-14 POS Debit - … Austin TX 104.00- 1,244.58
+ * Trailing minus = debit. Prefer these over bare decimal scraping.
+ */
+export function parseStatementLedgerLines(text: string): AmountHit[] {
+  const rowRe =
+    /^(\d{2}-\d{2})\s+(.+?)\s+([\d,]+\.\d{2})(-)?(?:\s+([\d,]+\.\d{2}))?\s*$/;
+  const hint =
+    /\b(POS\s*Debit|POS\s*Credit|ATM\s|ACH\s|Zelle\s|Transfer\s|Deposit\s*-\s*ACH|Direct\s+Deposit|Check\s*#|Fee|Withdrawal|Government\s+Shutdown)/i;
+  const chrome =
+    /\b(?:MARK\s*["']?X["']?\s*TO\s*CHANGE|DEPOSIT\s+VOUCHER|FOR\s+MAIL\s+USE|PAPERLESS\s+STATEMENTS|ITEMS\s+ON\s+REVERSE|ADDRESS\s*\/?\s*ORDER)\b/i;
+  const out: AmountHit[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim().replace(/\s+/g, ' ');
+    if (line.length < 16 || !hint.test(line) || chrome.test(line)) continue;
+    const m = line.match(rowRe);
+    if (!m) continue;
+    const detail = m[2];
+    const abs = Number(m[3].replace(/,/g, ''));
+    if (!Number.isFinite(abs) || abs === 0) continue;
+    const isDebit = Boolean(m[4]);
+    const key = `${m[1]}|${detail.slice(0, 80)}|${abs.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    let flow: MoneyFlow | null = 'expense';
+    let confidence = 0.88;
+    if (
+      /Deposit|Zelle\s+CR|POS\s*Credit|ACH\s+Credit|Direct\s+Deposit|Interest\s+Paid/i.test(
+        detail,
+      )
+    ) {
+      flow = 'income';
+    } else if (/Loan|Line\s+Of\s+Credit|Principal/i.test(detail)) {
+      flow = 'debt';
+    } else if (isDebit || /POS\s*Debit|ATM|Withdrawal|Transfer\s+To|Fee|Zelle\s+DB/i.test(detail)) {
+      flow = 'expense';
+    }
+
+    // Merchant-ish label from detail (drop channel boilerplate)
+    const merchantish = detail
+      .replace(
+        /^(?:POS\s*Debit|POS\s*Credit)\s*-?\s*Debit\s*Card\s*\d{4}(?:\s+Transaction)?\s+\d{2}-\d{2}-\d{2}\s+/i,
+        '',
+      )
+      .replace(/^ATM\s+(?:Fee\s*-?\s*)?Withdrawal\s+\d{2}-\d{2}-\d{2}\s+/i, '')
+      .replace(/^Deposit\s*-\s*ACH\s+Paid\s+From\s+/i, '')
+      .replace(/^Zelle\s+(?:CR|DB)\s+/i, '')
+      .replace(/^Transfer\s+To\s+/i, 'Transfer to ')
+      .trim();
+
+    out.push({
+      amount: abs,
+      context: line,
+      label: (merchantish || detail).slice(0, 80),
+      suggestedFlow: flow,
+      confidence,
+      frequency: 'monthly',
+      noise: false,
+    });
+  }
+  return out;
+}
+
 export function parseAmountsFromText(text: string): AmountHit[] {
+  // Statement ledger rows first — they carry full POS/merchant context.
+  const fromRows = parseStatementLedgerLines(text);
+  const rowKeys = new Set(
+    fromRows.map((h) => `${h.amount.toFixed(2)}|${h.context.slice(0, 40)}`),
+  );
+
   const patterns: RegExp[] = [
-    // $1,234.56 | $1234.56 | $1234 | USD 12.34
+    // $1,234.56 | trailing-minus credit-union form 1,234.56-
     /(?:USD|US\$|\$)\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|-?\d+(?:\.\d{1,2})?)\b/gi,
-    // 1,234.56 or 1234.56 without currency symbol
-    /(?<![A-Za-z0-9.$])(-?\d{1,3}(?:,\d{3})+\.\d{2}|-?\d+\.\d{2})(?!\d)/g,
+    /(?<![A-Za-z0-9.$])(-?\d{1,3}(?:,\d{3})+\.\d{2}|-?\d+\.\d{2})(-)?(?!\d)/g,
   ];
 
   const seen = new Set<string>();
-  const out: AmountHit[] = [];
+  const out: AmountHit[] = [...fromRows];
 
   for (const re of patterns) {
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
+      const trailingMinus = m[2] === '-';
       const raw = m[1].replace(/,/g, '');
-      const amount = Number(raw);
+      let amount = Number(raw);
       if (!Number.isFinite(amount) || amount === 0) continue;
+      if (trailingMinus) amount = -Math.abs(amount);
       // A bare decimal immediately followed by % is a rate, not currency.
       if (text.slice(m.index + m[0].length).trimStart().startsWith('%')) continue;
 
@@ -272,16 +346,22 @@ export function parseAmountsFromText(text: string): AmountHit[] {
       if (shouldSkipRaw(raw, context)) continue;
 
       // Deduplicate same amount + overlapping context window
-      const key = `${amount.toFixed(2)}|${context.slice(0, 60)}`;
-      if (seen.has(key)) continue;
+      const key = `${Math.abs(amount).toFixed(2)}|${context.slice(0, 60)}`;
+      if (seen.has(key) || rowKeys.has(`${Math.abs(amount).toFixed(2)}|${context.slice(0, 40)}`)) {
+        continue;
+      }
       seen.add(key);
 
-      const { flow, confidence } = suggestFlow(context);
+      let { flow, confidence } = suggestFlow(context);
+      if (trailingMinus && !flow) {
+        flow = 'expense';
+        confidence = Math.max(confidence, 0.65);
+      }
       const noise = isNoiseHit(context, confidence);
       out.push({
-        amount,
+        amount: Math.abs(amount),
         context,
-        label: labelForHit(context, amount),
+        label: labelForHit(context, Math.abs(amount)),
         suggestedFlow: flow,
         confidence,
         frequency: suggestFrequency(context),
@@ -290,14 +370,14 @@ export function parseAmountsFromText(text: string): AmountHit[] {
     }
   }
 
-  // Prefer higher confidence / dollar-sign contexts first; push noise down
+  // Prefer statement rows / higher confidence; push noise down
   out.sort(
     (a, b) =>
       Number(Boolean(a.noise)) - Number(Boolean(b.noise)) ||
       b.confidence - a.confidence ||
       Math.abs(b.amount) - Math.abs(a.amount),
   );
-  return out.slice(0, 120).map((hit) => ({
+  return out.slice(0, 160).map((hit) => ({
     ...hit,
     label: hit.label || labelForHit(hit.context, hit.amount, hit.sourceDoc),
   }));
