@@ -142,6 +142,7 @@ function emptyTxn(partial: Partial<NormalizedStatementTxn>): NormalizedStatement
     counterparty: null,
     reference: null,
     amount: null,
+    balance: null,
     direction: null,
     confidence: 0,
     needsLlm: false,
@@ -244,27 +245,29 @@ export function parseUsDescriptorBody(
 function peelLedgerAmounts(line: string): {
   body: string;
   amount: number | null;
+  balance: number | null;
   direction: 'credit' | 'debit' | null;
 } {
   const m = line
     .trim()
     .match(/^(.*?)(?:\s+([\d,]+\.\d{2})(-)?)(?:\s+([\d,]+\.\d{2}))?\s*$/);
   if (!m || !m[2]) {
-    return { body: line.trim(), amount: null, direction: null };
+    return { body: line.trim(), amount: null, balance: null, direction: null };
   }
   // Avoid peeling dates like 11-13-25 that aren't money
   const abs = Number(m[2].replace(/,/g, ''));
   if (!Number.isFinite(abs)) {
-    return { body: line.trim(), amount: null, direction: null };
+    return { body: line.trim(), amount: null, balance: null, direction: null };
   }
   const body = m[1].trim();
   // Require the body to still look like a txn detail (not a bare date)
   if (body.length < 8) {
-    return { body: line.trim(), amount: null, direction: null };
+    return { body: line.trim(), amount: null, balance: null, direction: null };
   }
   return {
     body,
     amount: abs,
+    balance: m[4] ? Number(m[4].replace(/,/g, '')) : null,
     direction: m[3] === '-' ? 'debit' : 'credit',
   };
 }
@@ -300,6 +303,7 @@ export function parseUsLine(
       kind,
       confidence: 0.95,
       amount: peeled.amount,
+      balance: peeled.balance,
       direction:
         peeled.direction ??
         (kind === 'ach_credit' || kind === 'zelle' ? null : 'debit'),
@@ -346,6 +350,7 @@ export function parseUsLine(
       prev.counterparty = stripped;
       if (peeled.amount != null) {
         prev.amount = peeled.amount;
+        prev.balance = peeled.balance;
         prev.direction = peeled.direction ?? 'debit';
       }
       prev.merchantClean = `Transfer to ${prev.counterparty}`;
@@ -378,6 +383,7 @@ export function parseUsLine(
       kind: 'unparsed',
       descriptorRaw: raw,
       amount: peeled.amount,
+      balance: peeled.balance,
       direction: peeled.direction,
       confidence: 0.15,
       needsLlm: true,

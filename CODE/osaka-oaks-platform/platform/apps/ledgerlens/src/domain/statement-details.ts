@@ -25,6 +25,7 @@ export type StatementTransaction = {
   city: string | null;
   region: string | null;
   amount: number | null;
+  balance: number | null;
   direction: 'credit' | 'debit' | null;
   currencyCode: 'USD' | 'JPY';
   confidence: number;
@@ -49,6 +50,13 @@ export type StatementDetails = {
   statementCloseDate: string | null;
   paymentDueDate: string | null;
   allDates: string[];
+  accountNumbers: string[];
+  reconciliation: {
+    checked: number;
+    matched: number;
+    mismatched: number;
+    status: 'matched' | 'review' | 'not_available';
+  };
   rateRows: CreditCardRateRow[];
   transactions: StatementTransaction[];
   deterministicTxnCount: number;
@@ -141,6 +149,7 @@ function mapTxn(t: NormalizedStatementTxn): StatementTransaction {
     city: t.city,
     region: t.region,
     amount: t.amount,
+    balance: t.balance,
     direction: t.direction,
     currencyCode: t.currency === 'JPY' ? 'JPY' : 'USD',
     confidence: t.confidence,
@@ -181,6 +190,20 @@ export function parseStatementDetails(raw: string): StatementDetails {
 
   const availableCredit =
     money(text, ['Available Credit', '利用可能額']) ?? card.availableCredit;
+
+  const transactions = dispatched.transactions.map(mapTxn).slice(0, 500);
+  const tieChecks = transactions.slice(1).flatMap((current, index) => {
+    const previous = transactions[index];
+    if (previous.balance == null || current.balance == null || current.amount == null) return [];
+    const signedAmount = current.direction === 'credit' ? current.amount : -current.amount;
+    return [Math.abs(previous.balance + signedAmount - current.balance) < 0.011];
+  });
+  const matched = tieChecks.filter(Boolean).length;
+  const accountNumbers = [
+    ...text.matchAll(
+      /(?:account|checking|savings|share|loan|credit\s*card)(?:\s+(?:number|no\.?))?\s*(?:-|:|#)?\s*(?:[*xX•-]*)(\d{4,17})/gi,
+    ),
+  ].map((match) => match[1]);
 
   return {
     country,
@@ -240,8 +263,20 @@ export function parseStatementDetails(raw: string): StatementDetails {
         card.paymentDueDate,
       ].filter(Boolean) as string[]),
     ],
+    accountNumbers: [...new Set(accountNumbers)],
+    reconciliation: {
+      checked: tieChecks.length,
+      matched,
+      mismatched: tieChecks.length - matched,
+      status:
+        tieChecks.length === 0
+          ? 'not_available'
+          : matched === tieChecks.length
+            ? 'matched'
+            : 'review',
+    },
     rateRows: card.rateRows,
-    transactions: dispatched.transactions.map(mapTxn).slice(0, 500),
+    transactions,
     deterministicTxnCount: dispatched.deterministicCount,
     needsLlmTxnCount: dispatched.needsLlmCount,
   };

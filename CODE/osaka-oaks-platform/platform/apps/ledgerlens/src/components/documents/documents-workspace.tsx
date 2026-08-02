@@ -5,10 +5,18 @@ import { useSession } from 'next-auth/react';
 import { useLedgerStore } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
 import { LabelPicker, merchantPlaceLabel } from '@/components/label-picker';
+import { ReviewTxnsPanel } from '@/components/documents/review-txns-panel';
 import { draftDebtFromOcr } from '@/domain/debt';
 import { parseDescriptor } from '@/domain/descriptor-parser';
 import { ISSUE_LABELS } from '@/domain/credit-report';
 import type { LocationVerificationResult } from '@/domain/location-verify';
+import {
+  buildReviewTxnsFromAmounts,
+  buildReviewTxnsFromStatement,
+  extractStatementAccount,
+  type ReviewTxn,
+} from '@/domain/review-txn';
+import { toMilitaryDate } from '@/domain/military-date';
 import {
   AMOUNT_FREQUENCIES,
   formatFrequency,
@@ -57,6 +65,14 @@ function prettyName(name: string): string {
     .replace(/\.pdf$/i, '')
     .replace(/[_-]+/g, ' ')
     .trim();
+}
+
+function formatMilitaryDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return value;
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  return `${match[3]} ${months[Number(match[2]) - 1]} ${match[1]}`;
 }
 
 export function DocumentsWorkspace() {
@@ -284,15 +300,46 @@ export function DocumentsWorkspace() {
                 .filter(Boolean)
                 .join(' · ') || null
             : null);
+        const statementTransactions = result.statementDetails?.transactions ?? [];
+        const accountInfo = extractStatementAccount(
+          result.text,
+          file.name,
+          result.statementDetails?.accountNumbers ?? [],
+        );
+        const claimedTransactions = new Set<number>();
         const amounts = toWorkspaceAmounts(
           tagHitsWithDoc(result.amounts, file.name).map(ensureLabeled),
         ).map((amount) => {
           const descriptor = parseDescriptor(amount.context);
+          const transactionIndex = statementTransactions.findIndex((transaction, index) => {
+            if (claimedTransactions.has(index) || transaction.amount == null) return false;
+            if (Math.abs(Math.abs(transaction.amount) - Math.abs(amount.amount)) > 0.001) return false;
+            const clue = transaction.merchantClean ?? transaction.counterparty ?? transaction.description;
+            return !clue || amount.context.toLowerCase().includes(clue.slice(0, 18).toLowerCase());
+          });
+          const transaction = transactionIndex >= 0 ? statementTransactions[transactionIndex] : null;
+          if (transactionIndex >= 0) claimedTransactions.add(transactionIndex);
           const isStatementField =
             amount.suggestedFlow === 'debt' ||
             /balance|interest|principal|credit|payment|fee/i.test(amount.label || amount.context);
           return {
             ...amount,
+            label: transaction?.merchantClean ?? transaction?.counterparty ?? amount.label,
+            transaction: transaction
+              ? {
+                  itemType: transaction.itemType,
+                  postedDate: transaction.postedDate,
+                  transactionDate: transaction.transactionDate,
+                  description: transaction.description,
+                  accountNumber:
+                    accountInfo.accountNumber ??
+                    result.statementDetails?.accountNumbers[0] ??
+                    null,
+                  cardLast4: transaction.cardLast4,
+                  runningBalance: transaction.balance,
+                  direction: transaction.direction,
+                }
+              : undefined,
             descriptor: {
               ...descriptor,
               // Keep statement totals under the document company; leave purchase
@@ -305,8 +352,29 @@ export function DocumentsWorkspace() {
             },
           };
         });
+        let reviewTxns = buildReviewTxnsFromStatement({
+          documentId: docId,
+          sourceDocumentId: result.meta?.documentId ?? null,
+          documentName: file.name,
+          company,
+          account: accountInfo,
+          transactions: statementTransactions,
+        });
+        if (!reviewTxns.length) {
+          reviewTxns = buildReviewTxnsFromAmounts({
+            documentId: docId,
+            sourceDocumentId: result.meta?.documentId ?? null,
+            company,
+            account: accountInfo,
+            amounts,
+          });
+        }
         const rates = collapseRateFields(tagHitsWithDoc(result.rates, file.name));
-        const need = amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
+        const need = reviewTxns.length
+          ? reviewTxns.filter(
+              (t) => t.reviewStatus === 'unreviewed' || t.reviewStatus === 'edited',
+            ).length
+          : amounts.filter((a) => a.reviewStatus === 'unreviewed').length;
         setDocs((prev) =>
           prev.map((d) =>
             d.id === docId
@@ -331,11 +399,16 @@ export function DocumentsWorkspace() {
                   company,
                   locationLabel,
                   creditAnalysis: result.creditAnalysis,
+                  accountInfo,
+                  reviewTxns,
                 }
               : d,
           ),
         );
-        log('ocr', `Parsed ${file.name} (${amounts.length} amounts, ${rates.length} rates)`);
+        log(
+          'ocr',
+          `Parsed ${file.name} (${reviewTxns.length} txns, ${amounts.length} amounts, ${rates.length} rates)`,
+        );
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Upload failed';
         setDocs((prev) =>
@@ -374,6 +447,74 @@ export function DocumentsWorkspace() {
 
   function postConfirmed(doc: WorkspaceDocument) {
     if (!canPersist) return;
+
+    if (doc.reviewTxns?.length) {
+      const records = doc.reviewTxns.filter(
+        (t) => t.reviewStatus === 'confirmed' && !t.posted && t.flow && t.amount > 0,
+      );
+      if (!records.length) return;
+      records.forEach((t) => {
+        const flow = t.flow!;
+        addLine({
+          flow,
+          frequency: 'monthly',
+          label: (t.merchant || t.description || 'Statement txn').slice(0, 80),
+          amount: Math.abs(t.amount),
+          category: t.itemType || flow,
+          date: t.postedDateIso || t.transactionDateIso || new Date().toISOString().slice(0, 10),
+          source: 'ocr',
+          sourceDoc: doc.name,
+          tags: ['document', 'ocr', flow, ...(doc.labels ?? []), ...t.labels],
+          metadata: {
+            documentId: doc.meta?.documentId ?? doc.id,
+            documentKey: t.documentKey,
+            documentType: doc.meta?.documentType ?? doc.classifiedAs ?? 'unknown',
+            institution: doc.company ?? doc.meta?.institution ?? null,
+            company: t.company ?? doc.company ?? null,
+            parser: 'statement-review',
+            confidence: t.confidence,
+            rawContext: t.rawContext.slice(0, 500),
+            reviewStatus: t.reviewStatus,
+            retainedByOwner: Boolean(doc.meta?.retained),
+            merchant: t.merchant,
+            storeNumber: t.storeNumber,
+            city: t.city,
+            state: t.region,
+            locationRaw: t.location,
+            cardLast4: t.cardLast4,
+            accountLast4: t.accountLast4 ?? doc.accountInfo?.accountLast4 ?? null,
+            accountNumberMasked:
+              t.accountNumberMasked ?? doc.accountInfo?.accountNumberMasked ?? null,
+            accountKey: t.accountKey ?? doc.accountInfo?.accountKey ?? null,
+            accountTitle: t.accountTitle ?? doc.accountInfo?.accountTitle ?? null,
+            postedDate: t.postedDateIso,
+            transactionDate: t.transactionDateIso,
+            postedMilitary: t.postedMilitary,
+            transactionMilitary: t.transactionMilitary,
+            itemType: t.itemType,
+            direction: t.direction,
+            labels: [...(doc.labels ?? []), ...t.labels],
+          },
+        });
+      });
+      const postedIds = new Set(records.map((r) => r.id));
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === doc.id
+            ? {
+                ...d,
+                status: 'completed',
+                reviewTxns: (d.reviewTxns ?? []).map((t) =>
+                  postedIds.has(t.id) ? { ...t, posted: true } : t,
+                ),
+              }
+            : d,
+        ),
+      );
+      setTab('records');
+      return;
+    }
+
     const records = doc.amounts.filter(
       (a) => a.reviewStatus === 'confirmed' && !a.posted && a.suggestedFlow,
     );
@@ -386,7 +527,10 @@ export function DocumentsWorkspace() {
         label: (amount.label || 'OCR amount').slice(0, 80),
         amount: Math.abs(amount.amount),
         category: flow,
-        date: new Date().toISOString().slice(0, 10),
+        date:
+          amount.transaction?.transactionDate ??
+          amount.transaction?.postedDate ??
+          new Date().toISOString().slice(0, 10),
         source: 'ocr',
         sourceDoc: doc.name,
         tags: ['document', 'ocr', flow, ...(doc.labels ?? []), ...(amount.labels ?? [])],
@@ -407,6 +551,19 @@ export function DocumentsWorkspace() {
           locationRaw: amount.descriptor?.locationRaw ?? null,
           locationIsMerchantHq: amount.descriptor?.locationIsMerchantHq ?? false,
           merchantResolvedBy: amount.descriptor?.resolvedBy ?? null,
+          transactionType: amount.transaction?.itemType ?? null,
+          postedDate: amount.transaction?.postedDate ?? null,
+          transactionDate: amount.transaction?.transactionDate ?? null,
+          postedMilitary: toMilitaryDate(amount.transaction?.postedDate),
+          transactionMilitary: toMilitaryDate(amount.transaction?.transactionDate),
+          accountNumber: amount.transaction?.accountNumber ?? null,
+          accountLast4: doc.accountInfo?.accountLast4 ?? null,
+          accountNumberMasked: doc.accountInfo?.accountNumberMasked ?? null,
+          accountKey: doc.accountInfo?.accountKey ?? null,
+          cardLast4: amount.transaction?.cardLast4 ?? amount.descriptor?.cardLast4 ?? null,
+          runningBalance: amount.transaction?.runningBalance ?? null,
+          direction: amount.transaction?.direction ?? null,
+          transactionDescription: amount.transaction?.description ?? amount.context,
           labels: [...(doc.labels ?? []), ...(amount.labels ?? [])],
         },
       });
@@ -425,6 +582,7 @@ export function DocumentsWorkspace() {
           : d,
       ),
     );
+    setTab('records');
   }
 
   function createDebt(doc: WorkspaceDocument) {
@@ -817,6 +975,12 @@ export function DocumentsWorkspace() {
                       prev.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)),
                     )
                   }
+                  onReviewTxnsChange={(reviewTxns) =>
+                    setDocs((prev) =>
+                      prev.map((d) => (d.id === selected.id ? { ...d, reviewTxns } : d)),
+                    )
+                  }
+                  onConfirmTxnsToRecords={() => postConfirmed(selected)}
                   canPersist={Boolean(canPersist)}
                 />
               ) : null}
@@ -1221,6 +1385,8 @@ function ReviewTab({
   onConfirm,
   onIgnore,
   onDocPatch,
+  onReviewTxnsChange,
+  onConfirmTxnsToRecords,
   canPersist,
 }: {
   doc: WorkspaceDocument;
@@ -1235,8 +1401,11 @@ function ReviewTab({
   onConfirm: (a: WorkspaceAmount) => void;
   onIgnore: (a: WorkspaceAmount) => void;
   onDocPatch: (patch: Partial<WorkspaceDocument>) => void;
+  onReviewTxnsChange: (txns: ReviewTxn[]) => void;
+  onConfirmTxnsToRecords: () => void;
   canPersist: boolean;
 }) {
+  const useTxnReview = Boolean(doc.reviewTxns?.length);
   const groups = {
     needs: doc.amounts.filter(
       (a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited',
@@ -1258,6 +1427,29 @@ function ReviewTab({
 
   return (
     <div>
+      <PartyLocationPanel doc={doc} onDocPatch={onDocPatch} />
+
+      {doc.statementDetails ? <StatementDetailsPanel details={doc.statementDetails} /> : null}
+
+      {doc.creditAnalysis ? <CreditReportSummary analysis={doc.creditAnalysis} /> : null}
+
+      {useTxnReview ? (
+        <ReviewTxnsPanel
+          documentId={doc.id}
+          accountMasked={doc.accountInfo?.accountNumberMasked}
+          accountTitle={doc.accountInfo?.accountTitle}
+          accountLast4={doc.accountInfo?.accountLast4}
+          accountKey={doc.accountInfo?.accountKey}
+          company={doc.company}
+          txns={doc.reviewTxns ?? []}
+          onChange={onReviewTxnsChange}
+          onConfirmToRecords={onConfirmTxnsToRecords}
+          canPersist={canPersist}
+        />
+      ) : null}
+
+      {!useTxnReview ? (
+        <>
       <div
         style={{
           display: 'flex',
@@ -1293,12 +1485,11 @@ function ReviewTab({
           </button>
         ))}
       </div>
+        </>
+      ) : null}
 
-      <PartyLocationPanel doc={doc} onDocPatch={onDocPatch} />
-
-      {doc.statementDetails ? <StatementDetailsPanel details={doc.statementDetails} /> : null}
-
-      {doc.creditAnalysis ? <CreditReportSummary analysis={doc.creditAnalysis} /> : null}
+      {!useTxnReview ? (
+        <>
 
       {selectedIds.size > 0 ? (
         <div
@@ -1450,6 +1641,11 @@ function ReviewTab({
                   {amount.descriptor?.merchantName || amount.label || 'Merchant needs review'}
                 </strong>
                 <span>
+                  {amount.transaction?.transactionDate || amount.transaction?.postedDate
+                    ? `${formatMilitaryDate(
+                        amount.transaction.transactionDate ?? amount.transaction.postedDate,
+                      )} · `
+                    : ''}
                   {amount.descriptor?.channel && amount.descriptor.channel !== 'unknown'
                     ? `${amount.descriptor.channel.replace(/_/g, ' ')} · `
                     : ''}
@@ -1528,7 +1724,7 @@ function ReviewTab({
                     </select>
                   </label>
                   <label style={{ flex: 1, minWidth: '12rem' }}>
-                    Description{' '}
+                    Record title{' '}
                     <input
                       value={amount.label}
                       onChange={(e) =>
@@ -1539,6 +1735,153 @@ function ReviewTab({
                         })
                       }
                       style={{ width: '100%' }}
+                    />
+                  </label>
+                  <label>
+                    Posted date{' '}
+                    <input
+                      type="date"
+                      value={amount.transaction?.postedDate ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            postedDate: e.target.value || null,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Transaction date{' '}
+                    <input
+                      type="date"
+                      value={amount.transaction?.transactionDate ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            transactionDate: e.target.value || null,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Amount{' '}
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={amount.amount}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          amount: Number(e.target.value),
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '8rem' }}
+                    />
+                  </label>
+                  <label>
+                    Running balance{' '}
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={amount.transaction?.runningBalance ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            runningBalance: e.target.value === '' ? null : Number(e.target.value),
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '8rem' }}
+                    />
+                  </label>
+                  <label style={{ flex: 1, minWidth: '16rem' }}>
+                    Full transaction detail{' '}
+                    <input
+                      value={amount.transaction?.description ?? amount.context}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            description: e.target.value,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
+                      style={{ width: '100%' }}
+                    />
+                  </label>
+                  <label>
+                    Account number / key{' '}
+                    <input
+                      value={amount.transaction?.accountNumber ?? ''}
+                      onChange={(e) =>
+                        onUpdate(doc.id, amount.id, {
+                          transaction: {
+                            ...(amount.transaction ?? {
+                              itemType: amount.descriptor?.channel ?? 'unknown',
+                              postedDate: null,
+                              transactionDate: null,
+                              description: amount.context,
+                              accountNumber: null,
+                              cardLast4: amount.descriptor?.cardLast4 ?? null,
+                              runningBalance: null,
+                              direction: null,
+                            }),
+                            accountNumber: e.target.value || null,
+                          },
+                          reviewStatus: 'edited',
+                          posted: false,
+                        })
+                      }
                     />
                   </label>
                   <div style={{ flex: '1 1 100%' }}>
@@ -1671,6 +2014,8 @@ function ReviewTab({
       })}
 
       {!rows.length ? <p className="muted">No items in this group.</p> : null}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -1724,7 +2069,21 @@ function StatementDetailsPanel({
       'Available credit',
       details.availableCredit != null ? formatUsd(details.availableCredit) : '—',
     ],
-    ['Dates', details.allDates.length ? details.allDates.slice(0, 8).join(', ') : '—'],
+    [
+      'Dates (military)',
+      details.allDates.length
+        ? details.allDates.slice(0, 8).map(formatMilitaryDate).join(', ')
+        : '—',
+    ],
+    ['Account number(s)', details.accountNumbers.length ? details.accountNumbers.join(', ') : '—'],
+    [
+      'Balance tie-out',
+      details.reconciliation.status === 'matched'
+        ? `${details.reconciliation.matched}/${details.reconciliation.checked} matched`
+        : details.reconciliation.status === 'review'
+          ? `${details.reconciliation.mismatched} mismatch(es) need review`
+          : 'Running balances not available',
+    ],
     [
       'Txns parsed',
       `${details.deterministicTxnCount} deterministic · ${details.needsLlmTxnCount} need LLM`,
@@ -1787,14 +2146,15 @@ function StatementDetailsPanel({
                 <th>Card / account</th>
                 <th>Location</th>
                 <th>Amount</th>
+                <th>Balance</th>
               </tr>
             </thead>
             <tbody>
               {details.transactions.slice(0, 12).map((t, i) => (
                 <tr key={`${t.itemType}-${i}`}>
                   <td>{t.itemType}</td>
-                  <td>{t.postedDate ?? '—'}</td>
-                  <td>{t.transactionDate ?? '—'}</td>
+                  <td>{formatMilitaryDate(t.postedDate)}</td>
+                  <td>{formatMilitaryDate(t.transactionDate)}</td>
                   <td>
                     <strong>{t.merchantClean ?? t.counterparty ?? 'Needs review'}</strong>
                     {t.storeNumber ? (
@@ -1820,6 +2180,7 @@ function StatementDetailsPanel({
                         }`
                       : '—'}
                   </td>
+                  <td>{t.balance != null ? formatUsd(t.balance) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1914,12 +2275,79 @@ function CreditReportSummary({
 }
 
 function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
-  const rows = doc.amounts.filter((a) => a.reviewStatus === 'confirmed');
+  const txnRows = (doc.reviewTxns ?? []).filter((t) => t.reviewStatus === 'confirmed');
+  const amountRows = doc.amounts.filter((a) => a.reviewStatus === 'confirmed');
+  const useTxns = txnRows.length > 0;
+
   return (
     <div>
       <h3 style={{ marginTop: 0 }}>Normalized records</h3>
-      {!rows.length ? (
+      {doc.accountInfo?.accountNumberMasked || doc.accountInfo?.accountTitle ? (
+        <p className="muted" style={{ marginTop: 0 }}>
+          Account:{' '}
+          {doc.accountInfo.accountTitle ? `${doc.accountInfo.accountTitle} · ` : ''}
+          {doc.accountInfo.accountNumberMasked ?? '—'}
+          {doc.accountInfo.accountKey ? ` · ${doc.accountInfo.accountKey}` : ''}
+        </p>
+      ) : null}
+      {!useTxns && !amountRows.length ? (
         <p className="muted">Confirm items in Review to build this table.</p>
+      ) : useTxns ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Posted</th>
+                <th>Transacted</th>
+                <th>Merchant / company</th>
+                <th>Location</th>
+                <th>Type</th>
+                <th>Card / acct</th>
+                <th>Amount</th>
+                <th>Keys</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {txnRows.map((t) => (
+                <tr key={t.id}>
+                  <td>
+                    <div>{t.postedMilitary}</div>
+                    <div className="muted" style={{ fontSize: '0.7rem' }}>
+                      {t.postedDateIso ?? '—'}
+                    </div>
+                  </td>
+                  <td>
+                    <div>{t.transactionMilitary}</div>
+                    <div className="muted" style={{ fontSize: '0.7rem' }}>
+                      {t.transactionDateIso ?? '—'}
+                    </div>
+                  </td>
+                  <td>
+                    <strong>{t.merchant || t.description || '—'}</strong>
+                    {t.company && t.company !== t.merchant ? (
+                      <div className="muted">{t.company}</div>
+                    ) : null}
+                  </td>
+                  <td>{t.location || '—'}</td>
+                  <td>{t.itemType}</td>
+                  <td>
+                    {t.cardLast4 ? `····${t.cardLast4}` : '—'}
+                    {t.accountLast4 ? (
+                      <div className="muted">acct ····{t.accountLast4}</div>
+                    ) : null}
+                  </td>
+                  <td>{formatUsd(Math.abs(t.amount))}</td>
+                  <td className="muted" style={{ fontSize: '0.75rem' }}>
+                    {t.documentKey}
+                    {t.accountKey ? ` · ${t.accountKey}` : ''}
+                  </td>
+                  <td>{t.posted ? 'Added to ledger' : 'Confirmed'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="table-wrap">
           <table>
@@ -1935,7 +2363,7 @@ function RecordsTab({ doc }: { doc: WorkspaceDocument }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((a) => (
+              {amountRows.map((a) => (
                 <tr key={a.id}>
                   <td>{a.label}</td>
                   <td>{a.descriptor?.merchantName ?? '—'}</td>

@@ -35,6 +35,8 @@ export type NormalizedStatementTxn = {
 
   /** Minor units: USD cents-aware values stay as decimal dollars; JPY is whole yen. */
   amount: number | null;
+  /** Running balance printed on the transaction row. */
+  balance: number | null;
   direction: 'credit' | 'debit' | null;
 
   confidence: number;

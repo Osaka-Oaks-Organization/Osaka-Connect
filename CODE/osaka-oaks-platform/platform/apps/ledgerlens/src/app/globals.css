@@ -1591,3 +1591,39 @@ html[data-entity-type='business'] .entity-shell {
     display: none;
   }
 }
+
+/* Statement txn review (Documents → Review) */
+.txn-review-panel .txn-table tbody tr.txn-row-open {
+  background: color-mix(in oklab, hsl(var(--muted)) 70%, transparent);
+}
+.txn-edit-row td {
+  background: color-mix(in oklab, hsl(var(--muted)) 40%, transparent);
+  padding: 0.5rem 0.65rem 1rem !important;
+}
+.txn-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.65rem 0.75rem;
+  padding: 0.65rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--background));
+}
+.txn-edit-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.txn-edit-grid input,
+.txn-edit-grid select {
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: hsl(var(--foreground));
+  padding: 0.4rem 0.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+}

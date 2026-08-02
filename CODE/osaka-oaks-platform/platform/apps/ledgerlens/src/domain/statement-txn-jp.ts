@@ -50,6 +50,7 @@ function emptyTxn(partial: Partial<NormalizedStatementTxn>): NormalizedStatement
     counterparty: null,
     reference: null,
     amount: null,
+    balance: null,
     direction: null,
     confidence: 0,
     needsLlm: false,

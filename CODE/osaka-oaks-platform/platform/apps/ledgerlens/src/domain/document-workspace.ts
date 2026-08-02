@@ -3,6 +3,8 @@ import type { DescriptorRecord } from '@/domain/descriptor-parser';
 import type { CreditReportAnalysis } from '@/domain/credit-report';
 import type { AmountHit, RateHit } from '@/domain/pdf-amounts';
 import type { StatementDetails } from '@/domain/statement-details';
+import type { ReviewTxn } from '@/domain/review-txn';
+import type { StatementAccountInfo } from '@/domain/statement-account';
 
 export type DocumentStatus =
   'queued' | 'uploading' | 'extracting' | 'review_required' | 'ready' | 'completed' | 'failed';
@@ -18,6 +20,17 @@ export type WorkspaceAmount = AmountHit & {
   reviewStatus: ReviewStatus;
   /** Merchant/company and location parsed from the source transaction descriptor. */
   descriptor?: DescriptorRecord;
+  /** Editable source-row data; kept with the amount through confirmation. */
+  transaction?: {
+    itemType: string;
+    postedDate: string | null;
+    transactionDate: string | null;
+    description: string;
+    accountNumber: string | null;
+    cardLast4: string | null;
+    runningBalance: number | null;
+    direction: 'credit' | 'debit' | null;
+  };
   /** Colored catalog labels (slugs) with system links */
   labels?: string[];
   /** Prevent a confirmed extraction from being posted to the ledger twice. */
@@ -60,6 +73,13 @@ export type WorkspaceDocument = {
   statementDetails?: StatementDetails;
   /** Colored labels with system links (document-level) */
   labels?: string[];
+  /** Statement account identifiers for linking */
+  accountInfo?: StatementAccountInfo;
+  /**
+   * Editable transaction rows — review/edit/add before confirm → Records.
+   * Prefer these over raw amounts for statement documents.
+   */
+  reviewTxns?: ReviewTxn[];
 };
 
 export function uid(): string {
@@ -95,15 +115,26 @@ export function toWorkspaceAmounts(hits: AmountHit[]): WorkspaceAmount[] {
 }
 
 export function needsReviewCount(doc: WorkspaceDocument): number {
+  if (doc.reviewTxns?.length) {
+    return doc.reviewTxns.filter(
+      (t) => t.reviewStatus === 'unreviewed' || t.reviewStatus === 'edited',
+    ).length;
+  }
   return doc.amounts.filter((a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited')
     .length;
 }
 
 export function confirmedCount(doc: WorkspaceDocument): number {
+  if (doc.reviewTxns?.length) {
+    return doc.reviewTxns.filter((t) => t.reviewStatus === 'confirmed').length;
+  }
   return doc.amounts.filter((a) => a.reviewStatus === 'confirmed').length;
 }
 
 export function unpostedConfirmedCount(doc: WorkspaceDocument): number {
+  if (doc.reviewTxns?.length) {
+    return doc.reviewTxns.filter((t) => t.reviewStatus === 'confirmed' && !t.posted).length;
+  }
   return doc.amounts.filter((a) => a.reviewStatus === 'confirmed' && !a.posted).length;
 }
 

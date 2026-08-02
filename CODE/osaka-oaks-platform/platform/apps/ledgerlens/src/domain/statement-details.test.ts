@@ -34,4 +34,19 @@ describe('country-aware statement details', () => {
     expect(value.currencyCode).toBe('JPY');
     expect(value.transactions[0]?.amount).toBe(1250);
   });
+  it('links account, card, amount, running balance and verifies the tie-out', () => {
+    const value = parseStatementDetails(`
+EveryDay Checking - 7155519809
+11-14 POS Debit - Debit Card 1685 Transaction 11-13-25 Trader Joe S Austin TX 16.18- 1,123.40
+11-14 POS Debit - Debit Card 1685 Transaction 11-13-25 Trader Joe S Austin TX 19.93- 1,103.47
+`);
+    expect(value.accountNumbers).toContain('7155519809');
+    expect(value.transactions[0]).toMatchObject({
+      cardLast4: '1685',
+      amount: 16.18,
+      balance: 1123.4,
+      direction: 'debit',
+    });
+    expect(value.reconciliation).toMatchObject({ checked: 1, matched: 1, status: 'matched' });
+  });
 });
