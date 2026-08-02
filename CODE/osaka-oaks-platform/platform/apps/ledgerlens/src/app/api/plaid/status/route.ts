@@ -29,8 +29,7 @@ export async function GET() {
   const readyForLink = Boolean(
     configured.clientId &&
       configured.secret &&
-      configured.tokenKey &&
-      configured.redirectUri,
+      configured.tokenKey,
   );
   const readyForWebhooks = readyForLink && configured.webhookUrl;
   const ready = readyForLink;
@@ -47,7 +46,7 @@ export async function GET() {
     dashboardChecks: [
       'Rotate any Sandbox secret that appeared in chat/docs; paste only the new value into .env.local as PLAID_SECRET',
       'Select Personal Financial Management in Link Customization',
-      'Register exact PLAID_REDIRECT_URI (http://localhost:3000/plaid/oauth) under Allowed redirect URIs',
+      'For OAuth institutions, register the exact redirect URI in Plaid before setting PLAID_REDIRECT_URI',
       'Use the public Vercel /api/plaid/webhook endpoint; ngrok is unnecessary for this setup',
       'Enable Transactions (required); Auth, Identity, Liabilities, and Investments are optional',
     ],
