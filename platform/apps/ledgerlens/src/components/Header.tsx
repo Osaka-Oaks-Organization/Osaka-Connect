@@ -11,6 +11,7 @@ export default function Header() {
     { path: '/', label: 'Home' },
     { path: '/dashboard', label: 'Dashboard' },
     { path: '/workspace/credit', label: 'Credit' },
+    { path: '/workspace/tax', label: 'Tax' },
     { path: '/features', label: 'Features' },
     { path: '/about', label: 'About' },
     { path: '/contact', label: 'Contact' },
