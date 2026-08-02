@@ -12,7 +12,6 @@ import {
 import type { StatementTransaction } from './statement-details';
 import type { AmountHit } from './pdf-amounts';
 import { extractStatementAccount, type StatementAccountInfo } from './statement-account';
-import type { ReviewStatus } from './document-workspace';
 
 export type ReviewTxnStatus = 'unreviewed' | 'confirmed' | 'edited' | 'ignored';
 
@@ -150,54 +149,107 @@ export function buildReviewTxnsFromStatement(input: {
     });
 }
 
-/** Fallback: promote amount hits that look like statement rows into review txns. */
+type AmountLike = AmountHit & {
+  id?: string;
+  descriptor?: DescriptorRecord;
+  reviewStatus?: ReviewTxnStatus;
+  labels?: string[];
+  transaction?: {
+    itemType: string;
+    postedDate: string | null;
+    transactionDate: string | null;
+    description: string;
+    accountNumber: string | null;
+    cardLast4: string | null;
+    runningBalance: number | null;
+    direction: 'credit' | 'debit' | null;
+  };
+};
+
+/** Fallback: promote amount hits into editable review txns (all usable rows). */
 export function buildReviewTxnsFromAmounts(input: {
   documentId: string;
   sourceDocumentId?: string | null;
   company?: string | null;
   account: StatementAccountInfo;
-  amounts: Array<AmountHit & { id?: string; descriptor?: DescriptorRecord }>;
+  amounts: AmountLike[];
+  /** When true, include every non-ignored amount (for session migrate without re-upload). */
+  includeAll?: boolean;
 }): ReviewTxn[] {
   const docKey = `doc:${input.sourceDocumentId ?? input.documentId}`;
   return input.amounts
-    .filter((a) => !a.noise && /POS|ATM|ACH|Zelle|Transfer|Deposit/i.test(a.context))
+    .filter((a) => {
+      if (a.reviewStatus === 'ignored') return false;
+      if (a.noise && !a.suggestedFlow) return false;
+      if (input.includeAll) return true;
+      return /POS|ATM|ACH|Zelle|Transfer|Deposit|payment|epayment|purchase/i.test(
+        `${a.context} ${a.label ?? ''}`,
+      );
+    })
     .map((a) => {
       const d = a.descriptor ?? parseDescriptor(a.context);
-      const postedIso = toIsoDate(d.postedDate);
+      const split = splitDatedDescriptor(a.label || a.context);
+      const postedIso =
+        toIsoDate(a.transaction?.postedDate) ??
+        toIsoDate(a.transaction?.transactionDate) ??
+        toIsoDate(d.postedDate) ??
+        split.dateIso;
+      const txnIso =
+        toIsoDate(a.transaction?.transactionDate) ?? postedIso ?? split.dateIso;
+      const city = isInstitutionMailCity(d.city) ? null : d.city;
+      const region = isInstitutionMailCity(d.city) ? null : d.state;
+      const merchant =
+        split.merchant ??
+        d.merchantName ??
+        (split.dateIso ? null : a.label) ??
+        null;
+      const status: ReviewTxnStatus =
+        a.reviewStatus === 'confirmed'
+          ? 'confirmed'
+          : a.reviewStatus === 'edited'
+            ? 'edited'
+            : 'unreviewed';
       return {
         id: a.id ?? uid(),
         documentId: input.documentId,
         sourceDocumentId: input.sourceDocumentId ?? null,
         documentKey: docKey,
-        itemType: d.channel !== 'unknown' ? d.channel.replace(/_/g, ' ') : 'statement line',
+        itemType:
+          a.transaction?.itemType ||
+          (d.channel !== 'unknown' ? d.channel.replace(/_/g, ' ') : 'statement line'),
         channel: d.channel,
         postedDateIso: postedIso,
-        transactionDateIso: postedIso,
+        transactionDateIso: txnIso,
         postedMilitary: toMilitaryDate(postedIso),
-        transactionMilitary: toMilitaryDate(postedIso),
-        description: (a.label || a.context).slice(0, 160),
-        merchant: d.merchantName,
+        transactionMilitary: toMilitaryDate(txnIso),
+        description: (a.transaction?.description || a.label || a.context).slice(0, 160),
+        merchant,
         company: input.company ?? null,
         storeNumber: d.storeNumber,
-        city: d.city,
-        region: d.state,
-        location: d.locationRaw,
+        city,
+        region,
+        location: [city, region].filter(Boolean).join(', ') || null,
         amount: Math.abs(a.amount),
-        runningBalance: null,
-        direction: d.isCredit ? 'credit' : 'debit',
+        runningBalance: a.transaction?.runningBalance ?? null,
+        direction: a.transaction?.direction ?? (d.isCredit ? 'credit' : 'debit'),
         flow: a.suggestedFlow,
         currencyCode: 'USD' as const,
-        cardLast4: d.cardLast4,
+        cardLast4: a.transaction?.cardLast4 ?? d.cardLast4,
         accountNumberMasked: input.account.accountNumberMasked,
         accountLast4: input.account.accountLast4,
         accountTitle: input.account.accountTitle,
         accountKey: input.account.accountKey,
         confidence: a.confidence,
         needsLlm: d.needsLlm,
-        reviewStatus: 'unreviewed' as const,
+        reviewStatus: status,
         posted: false,
-        labels: [],
-        descriptor: d,
+        labels: a.labels ?? [],
+        descriptor: {
+          ...d,
+          merchantName: merchant ?? d.merchantName,
+          city,
+          state: region,
+        },
         rawContext: a.context,
       } satisfies ReviewTxn;
     });
