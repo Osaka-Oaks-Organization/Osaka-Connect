@@ -268,7 +268,7 @@ export function stripStructure(blob: string | null | undefined) {
     work = work.replace(store[0], ' ').replace(/\s+/g, ' ').trim();
   }
 
-  const agg = work.match(/^([A-Za-z][A-Za-z0-9.-]*)\*\s*(.*)$/);
+  const agg = work.match(/^([A-Za-z][A-Za-z0-9.-]*)\s*\*\s*(.*)$/);
   if (agg) {
     const key = agg[1].toUpperCase().replace(/\.$/, '');
     if (AGGREGATORS[key]) {

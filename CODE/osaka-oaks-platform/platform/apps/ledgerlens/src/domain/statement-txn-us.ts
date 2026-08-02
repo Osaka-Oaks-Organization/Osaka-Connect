@@ -51,7 +51,7 @@ for (const [st, cities] of Object.entries(GAZETTEER)) {
 const PHONE = /^\d{3}-\d{3}-\d{4}$/;
 const WEBSITE = /^(?:Www\.[A-Za-z0-9-]+|[A-Za-z0-9-]+\.(?:Com|Net|Org|Io|Co|Life))$/i;
 const STORE_NUM = /\s+(#\d+|[A-Z]-?\d{3,}|\d{4})(?=\s|$)/;
-const AGG_SPLIT = /^([A-Za-z][A-Za-z0-9.-]*)\*\s*(.*)$/;
+const AGG_SPLIT = /^([A-Za-z][A-Za-z0-9.-]*)\s*\*\s*(.*)$/;
 
 const MD = '(?<posted>\\d{2}-\\d{2})';
 const MDY = '(?<txn>\\d{2}-\\d{2}-\\d{2})';

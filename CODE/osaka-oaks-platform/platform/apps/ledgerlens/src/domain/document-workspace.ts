@@ -2,24 +2,14 @@ import type { DocumentOwnerMeta, ParserResult } from '@/domain/document-parse';
 import type { DescriptorRecord } from '@/domain/descriptor-parser';
 import type { CreditReportAnalysis } from '@/domain/credit-report';
 import type { AmountHit, RateHit } from '@/domain/pdf-amounts';
+import type { StatementDetails } from '@/domain/statement-details';
 
 export type DocumentStatus =
-  | 'queued'
-  | 'uploading'
-  | 'extracting'
-  | 'review_required'
-  | 'ready'
-  | 'completed'
-  | 'failed';
+  'queued' | 'uploading' | 'extracting' | 'review_required' | 'ready' | 'completed' | 'failed';
 
 export type ReviewStatus = 'unreviewed' | 'confirmed' | 'edited' | 'ignored';
 
-export type DocTab =
-  | 'overview'
-  | 'review'
-  | 'records'
-  | 'preview'
-  | 'processing';
+export type DocTab = 'overview' | 'review' | 'records' | 'preview' | 'processing';
 
 export type QueueFilter = 'queue' | 'review' | 'completed';
 
@@ -82,9 +72,7 @@ export function collapseRateFields(rates: RateHit[]): RateField[] {
     groups.set(key, list);
   }
   return Array.from(groups.entries()).map(([key, candidates]) => {
-    const preferred = [...candidates].sort(
-      (a, b) => b.confidence - a.confidence,
-    )[0];
+    const preferred = [...candidates].sort((a, b) => b.confidence - a.confidence)[0];
     return {
       id: `rate-${key}`,
       rate: Number(key),
@@ -103,9 +91,8 @@ export function toWorkspaceAmounts(hits: AmountHit[]): WorkspaceAmount[] {
 }
 
 export function needsReviewCount(doc: WorkspaceDocument): number {
-  return doc.amounts.filter(
-    (a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited',
-  ).length;
+  return doc.amounts.filter((a) => a.reviewStatus === 'unreviewed' || a.reviewStatus === 'edited')
+    .length;
 }
 
 export function confirmedCount(doc: WorkspaceDocument): number {
@@ -113,9 +100,7 @@ export function confirmedCount(doc: WorkspaceDocument): number {
 }
 
 export function unpostedConfirmedCount(doc: WorkspaceDocument): number {
-  return doc.amounts.filter(
-    (a) => a.reviewStatus === 'confirmed' && !a.posted,
-  ).length;
+  return doc.amounts.filter((a) => a.reviewStatus === 'confirmed' && !a.posted).length;
 }
 
 export function statusLabel(status: DocumentStatus): string {
@@ -153,8 +138,9 @@ export function inferDocType(name: string, text: string): string {
 export function inferInstitution(text: string): string | null {
   const head = text.slice(0, 1200);
   const m =
-    head.match(/\b(NFCU|Navy Federal|Chase|Amex|American Express|Capital One|Wells Fargo|Bank of America|Citi|USAA|SoFi)\b/i) ??
-    null;
+    head.match(
+      /\b(NFCU|Navy Federal|Chase|Amex|American Express|Capital One|Wells Fargo|Bank of America|Citi|USAA|SoFi)\b/i,
+    ) ?? null;
   return m?.[1] ?? null;
 }
 
@@ -166,9 +152,7 @@ export function primaryActionLabel(args: {
   const { docs, selected, canPersist } = args;
   if (!canPersist) return 'Sign in to save';
   if (!docs.length) return 'Upload documents';
-  const extracting = docs.some(
-    (d) => d.status === 'extracting' || d.status === 'uploading',
-  );
+  const extracting = docs.some((d) => d.status === 'extracting' || d.status === 'uploading');
   if (extracting) return 'Processing…';
   if (selected) {
     const n = needsReviewCount(selected);

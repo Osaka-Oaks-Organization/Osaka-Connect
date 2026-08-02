@@ -166,7 +166,11 @@ export function parseJpLine(line: string): NormalizedStatementTxn | null {
     direction = 'credit';
   }
 
-  const { clean, position } = expandKabushiki(desc);
+  const merchantDescriptor = desc.replace(
+    /^(?:振込|振替入金|入金|給与|引出|出金|支払|カード|デビット|手数料|利息|金利)\s+/,
+    '',
+  );
+  const { clean, position } = expandKabushiki(merchantDescriptor);
   const notes: string[] = [];
   if (position === 'mae') notes.push('kabushiki prefix (前株)');
   if (position === 'ato') notes.push('kabushiki suffix (後株)');

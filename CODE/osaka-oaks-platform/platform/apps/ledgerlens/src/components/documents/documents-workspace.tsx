@@ -145,6 +145,7 @@ export function DocumentsWorkspace() {
     descriptors?: WorkspaceDocument['descriptors'];
     prettyJson?: string;
     creditAnalysis?: WorkspaceDocument['creditAnalysis'];
+    statementDetails?: WorkspaceDocument['statementDetails'];
   }> {
     const body = new FormData();
     body.set('file', file);
@@ -183,6 +184,7 @@ export function DocumentsWorkspace() {
       descriptors?: { records?: WorkspaceDocument['descriptors'] };
       prettyJson?: string;
       creditAnalysis?: WorkspaceDocument['creditAnalysis'];
+      statementDetails?: WorkspaceDocument['statementDetails'];
     };
     if (!res.ok || !data.ok) throw new Error(data.error ?? 'Extract failed');
     const locationLabel =
@@ -222,6 +224,7 @@ export function DocumentsWorkspace() {
       descriptors: data.descriptors?.records,
       prettyJson: data.prettyJson,
       creditAnalysis: data.creditAnalysis,
+      statementDetails: data.statementDetails,
     };
   }
 
@@ -339,6 +342,7 @@ export function DocumentsWorkspace() {
                   parseResult: result.parseResult,
                   descriptors: result.descriptors,
                   prettyJson: result.prettyJson,
+                  statementDetails: result.statementDetails,
                   company,
                   locationLabel,
                   creditAnalysis: result.creditAnalysis,
@@ -1209,6 +1213,10 @@ function ReviewTab({
 
       <PartyLocationPanel doc={doc} />
 
+      {doc.statementDetails ? (
+        <StatementDetailsPanel details={doc.statementDetails} />
+      ) : null}
+
       {doc.creditAnalysis ? <CreditReportSummary analysis={doc.creditAnalysis} /> : null}
 
       {selectedIds.size > 0 ? (
@@ -1570,6 +1578,159 @@ function ReviewTab({
 
       {!rows.length ? <p className="muted">No items in this group.</p> : null}
     </div>
+  );
+}
+
+function StatementDetailsPanel({
+  details,
+}: {
+  details: NonNullable<WorkspaceDocument['statementDetails']>;
+}) {
+  const rows: Array<[string, string]> = [
+    ['Country / currency', `${details.country} · ${details.currencyCode}`],
+    ['Type of balance', details.balanceType ?? '—'],
+    [
+      'Rate effective date(s)',
+      details.rateEffectiveDates.length
+        ? details.rateEffectiveDates.join(', ')
+        : '—',
+    ],
+    ['APR', details.apr != null ? `${details.apr}%` : '—'],
+    [
+      'Daily periodic rate',
+      details.dailyPeriodicRate != null ? `${details.dailyPeriodicRate}%` : '—',
+    ],
+    [
+      'Interest charge(s)',
+      details.interestCharges.length
+        ? details.interestCharges.map((n) => formatUsd(n)).join(', ')
+        : '—',
+    ],
+    [
+      'Interest rate',
+      details.interestRate != null ? `${details.interestRate}%` : '—',
+    ],
+    [
+      'Credit limit',
+      details.creditLimit != null ? formatUsd(details.creditLimit) : '—',
+    ],
+    [
+      'Outstanding principal',
+      details.outstandingPrincipalBalance != null
+        ? formatUsd(details.outstandingPrincipalBalance)
+        : '—',
+    ],
+    [
+      'Outstanding interest',
+      details.outstandingInterestCharge != null
+        ? formatUsd(details.outstandingInterestCharge)
+        : '—',
+    ],
+    [
+      'Outstanding fees',
+      details.outstandingFees != null ? formatUsd(details.outstandingFees) : '—',
+    ],
+    [
+      'Total outstanding',
+      details.totalOutstandingBalance != null
+        ? formatUsd(details.totalOutstandingBalance)
+        : '—',
+    ],
+    [
+      'Available credit',
+      details.availableCredit != null ? formatUsd(details.availableCredit) : '—',
+    ],
+    [
+      'Dates',
+      details.allDates.length ? details.allDates.slice(0, 8).join(', ') : '—',
+    ],
+    [
+      'Txns parsed',
+      `${details.deterministicTxnCount} deterministic · ${details.needsLlmTxnCount} need LLM`,
+    ],
+  ];
+
+  return (
+    <section className="panel" style={{ marginBottom: '1rem' }}>
+      <h3 style={{ marginTop: 0 }}>Statement balances &amp; rates</h3>
+      <dl
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.5rem 1rem',
+          margin: 0,
+        }}
+      >
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt className="muted">{k}</dt>
+            <dd style={{ margin: 0 }}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {details.rateRows.length ? (
+        <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Type of balance</th>
+                <th>Effective</th>
+                <th>APR</th>
+                <th>Daily rate</th>
+                <th>Interest charge</th>
+              </tr>
+            </thead>
+            <tbody>
+              {details.rateRows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.balanceTypeRaw}</td>
+                  <td>{r.rateEffectiveDate ?? '—'}</td>
+                  <td>{r.aprPercent != null ? `${r.aprPercent}%` : '—'}</td>
+                  <td>
+                    {r.dailyPeriodicRate != null
+                      ? `${r.dailyPeriodicRate}%`
+                      : '—'}
+                  </td>
+                  <td>
+                    {r.interestCharge != null
+                      ? formatUsd(r.interestCharge)
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {details.transactions.length ? (
+        <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Item type</th>
+                <th>Posted</th>
+                <th>Transacted</th>
+                <th>Merchant</th>
+                <th>Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              {details.transactions.slice(0, 12).map((t, i) => (
+                <tr key={`${t.itemType}-${i}`}>
+                  <td>{t.itemType}</td>
+                  <td>{t.postedDate ?? '—'}</td>
+                  <td>{t.transactionDate ?? '—'}</td>
+                  <td>{t.merchantClean ?? t.description.slice(0, 40) || '—'}</td>
+                  <td>
+                    {[t.city, t.region].filter(Boolean).join(', ') || '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
