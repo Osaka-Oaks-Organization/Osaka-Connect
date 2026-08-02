@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { DocumentInstitutionCard } from '@/components/DocumentInstitutionCard';
+import { StatementUploader } from '@/components/StatementUploader';
 import { useRouter } from 'next/navigation';
 
 interface Document {
@@ -110,38 +111,8 @@ export default function DocumentsPage() {
         </div>
       )}
 
-      {/* Upload Instructions */}
-      {documents.length === 0 && (
-        <div className="bg-white rounded-lg border-2 border-dashed border-gray-300 p-12 text-center">
-          <div className="text-6xl mb-4">📄</div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            No documents yet
-          </h3>
-          <p className="text-sm text-gray-600 mb-6 max-w-md mx-auto">
-            Upload financial documents (bank statements, invoices, receipts) to get
-            started. We'll extract transaction data automatically.
-          </p>
-          <div className="flex items-center justify-center gap-3">
-            <label className="px-6 py-3 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors cursor-pointer shadow-sm">
-              Upload Your First Document
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.jpg,.jpeg,.png"
-                onChange={handleFileUpload}
-                disabled={uploading}
-                className="hidden"
-              />
-            </label>
-            <a
-              href="/workspace/plaid"
-              className="px-6 py-3 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-            >
-              Or Connect Your Bank
-            </a>
-          </div>
-        </div>
-      )}
+      {/* Statement Uploader with Live Parsing */}
+      <StatementUploader />
 
       {/* Documents List */}
       {documents.length > 0 && (

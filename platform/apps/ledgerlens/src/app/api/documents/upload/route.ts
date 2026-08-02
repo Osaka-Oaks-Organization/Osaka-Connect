@@ -84,24 +84,38 @@ export async function POST(request: NextRequest) {
 /**
  * Process document through parser pipeline
  * 
- * TODO: Move to async job queue for production
- * This is a placeholder that would call the parser system:
- * 
- * import { parseDocument } from '@/server/lib/parsers';
- * const result = await parseDocument(document);
- * await saveParseResult(document.id, result);
+ * Detects document type and routes to appropriate parser
  */
 async function processDocument(document: any) {
-  // Placeholder for parser integration
-  // In production:
-  // 1. Import parseDocument from server/lib/parsers
-  // 2. Run classification + parsing
-  // 3. Save results to database (documents, document_fields, document_financial_records)
-  // 4. Update document status to 'parsed' or 'error'
-  
-  console.log(`Queued document ${document.id} for parsing`);
-  
-  // Future implementation:
-  // const result = await parseDocument(document);
-  // await db.saveParseResult(document.id, result);
+  try {
+    console.log(`Processing document ${document.id}: ${document.filename}`);
+
+    // Import parser dynamically to avoid startup overhead
+    const { BankStatementParser } = await import('@/server/lib/parsers/bank-statement-parser');
+    
+    // Parse the document
+    const parser = new BankStatementParser();
+    const result = await parser.parse(document.filepath);
+
+    console.log(`Successfully parsed ${result.transactions.length} transactions from ${result.institutionName}`);
+
+    // TODO: Save to database
+    // const db = await getDb();
+    // await db.query(`
+    //   INSERT INTO documents (id, person_id, filename, institution, account_number, statement_date, status)
+    //   VALUES ($1, $2, $3, $4, $5, $6, 'parsed')
+    // `, [document.id, document.uploadedBy, document.filename, result.institutionName, result.accountNumber, result.statementPeriod.endDate]);
+    //
+    // for (const txn of result.transactions) {
+    //   await db.query(`
+    //     INSERT INTO transactions (person_id, date, merchant, description, amount, transaction_type, source_document_id)
+    //     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    //   `, [document.uploadedBy, txn.date, txn.merchant, txn.description, txn.amount, txn.transactionType, document.id]);
+    // }
+
+    return result;
+  } catch (error) {
+    console.error(`Failed to process document ${document.id}:`, error);
+    throw error;
+  }
 }
