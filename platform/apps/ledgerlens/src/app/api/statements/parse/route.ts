@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
-import { BankStatementParser } from '@/server/lib/parsers/bank-statement-parser';
 
 export async function POST(request: NextRequest) {
   try {
@@ -69,6 +68,7 @@ export async function POST(request: NextRequest) {
         transactionType: txn.transactionType,
         amount: txn.amount,
         balance: txn.balance,
+        bbox: txn.bbox, // Include bounding box for PDF highlighting
       })),
       stats: {
         totalTransactions: result.transactions.length,
@@ -80,6 +80,9 @@ export async function POST(request: NextRequest) {
         sumCredits: result.transactions
           .filter(t => t.amount > 0)
           .reduce((sum, t) => sum + t.amount, 0),
+        deterministic: result.stats.deterministic,
+        needsReview: result.stats.needsReview,
+        headerDetected: result.stats.headerDetected,
       },
     });
   } catch (error) {
