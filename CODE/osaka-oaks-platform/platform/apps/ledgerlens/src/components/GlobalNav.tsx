@@ -21,20 +21,20 @@ const publicLinks = [
 
 const appLinks = [
   { href: '/dashboard', label: 'Overview' },
+  { href: '/workspace/hub', label: 'Hub' },
   { href: '/workspace/documents', label: 'Documents' },
-  { href: '/transactions', label: 'Transactions' },
-  { href: '/workspace/debt', label: 'Debt' },
   { href: '/workspace/credit', label: 'Credit' },
-  { href: '/workspace/budget', label: 'Budget' },
+  { href: '/workspace/tax', label: 'Tax' },
+  { href: '/workspace/debt', label: 'Debt' },
+  { href: '/transactions', label: 'Transactions' },
   { href: '/forecast', label: 'Forecast' },
-  { href: '/calendar', label: 'Calendar' },
 ];
 
 const appMobileBottom = [
   { href: '/dashboard', label: 'Overview', icon: 'dashboard' },
+  { href: '/workspace/hub', label: 'Hub', icon: 'account_tree' },
   { href: '/workspace/documents', label: 'Docs', icon: 'description' },
   { href: '/workspace/credit', label: 'Credit', icon: 'credit_score' },
-  { href: '/transactions', label: 'Ledger', icon: 'receipt_long' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ];
 

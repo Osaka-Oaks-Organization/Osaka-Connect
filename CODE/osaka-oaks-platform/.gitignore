@@ -76,3 +76,4 @@ hub_aliases.sh
 
 # Environment template (contains structure but no secrets - optional)
 # .env.template
+.vercel

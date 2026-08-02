@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { WorkspaceShell } from '@/components/ledger-ui';
 import { useDebtStore } from '@/components/debt-store';
+import { useEntity } from '@/components/entity/entity-provider';
 import {
   debtsToLiabilities,
   ISSUE_LABELS,
@@ -23,6 +24,7 @@ export function CreditWorkspace() {
   const { status } = useSession();
   const canPersist = isAuthenticatedStatus(status);
   const { debts } = useDebtStore();
+  const { entity } = useEntity();
 
   const [tab, setTab] = useState<Tab>('overview');
   const [estimate, setEstimate] = useState<CreditEstimate | null>(null);
@@ -194,6 +196,13 @@ export function CreditWorkspace() {
   return (
     <WorkspaceShell title="Credit — health estimate & disputes">
       <p className="muted" style={{ marginTop: 0 }}>
+        <span className="entity-key" data-t={entity.entityType}>
+          {entity.entityKey}
+        </span>{' '}
+        {entity.displayName} ·{' '}
+        <Link href="/workspace/hub">Change entity</Link>
+      </p>
+      <p className="muted">
         Upload your own credit-report PDF from{' '}
         <a href="https://www.annualcreditreport.com" target="_blank" rel="noreferrer">
           AnnualCreditReport.com

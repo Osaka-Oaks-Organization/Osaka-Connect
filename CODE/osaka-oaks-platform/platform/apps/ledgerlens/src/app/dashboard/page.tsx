@@ -125,8 +125,14 @@ function DashboardBody() {
                     Upload statement
                   </Link>
                   <Link
-                    href="/workspace/credit"
+                    href="/workspace/hub"
                     className="block rounded-lg bg-secondary px-4 py-3 text-center text-secondary-foreground hover:bg-secondary/80"
+                  >
+                    Entity hub (Credit · Bank · Tax)
+                  </Link>
+                  <Link
+                    href="/workspace/credit"
+                    className="block rounded-lg border border-input px-4 py-3 text-center hover:bg-accent"
                   >
                     Credit health & disputes
                   </Link>

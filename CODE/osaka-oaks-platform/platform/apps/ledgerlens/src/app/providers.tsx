@@ -3,6 +3,7 @@
 import type { Session } from 'next-auth';
 import { SessionProvider, useSession } from 'next-auth/react';
 import { useEffect } from 'react';
+import { EntityProvider } from '@/components/entity/entity-provider';
 import { clearClientPersistedData } from '@/lib/client-persist';
 
 function PrivacyReset() {
@@ -30,7 +31,7 @@ export function Providers({
   return (
     <SessionProvider session={session ?? undefined} refetchOnWindowFocus={false}>
       <PrivacyReset />
-      {children}
+      <EntityProvider>{children}</EntityProvider>
     </SessionProvider>
   );
 }

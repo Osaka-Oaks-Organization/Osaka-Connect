@@ -119,12 +119,14 @@ export function filterLinesByTag(lines: FinanceLine[], tag: string | null | unde
 /** Paths that should stay in sync when a tagged line is added. */
 export const ROUTED_SURFACES = [
   { href: '/workspace', label: 'Workspace', tag: 'workspace' },
+  { href: '/workspace/hub', label: 'Hub', tag: 'entity' },
   { href: '/dashboard', label: 'Dashboard', tag: 'dashboard' },
   { href: '/calendar', label: 'Calendar', tag: 'calendar' },
   { href: '/transactions', label: 'Transactions', tag: 'transactions' },
   { href: '/forecast', label: 'Forecast', tag: 'forecast' },
   { href: '/workspace/documents', label: 'Documents', tag: 'document' },
   { href: '/workspace/credit', label: 'Credit', tag: 'credit' },
+  { href: '/workspace/tax', label: 'Tax', tag: 'tax' },
   { href: '/workspace/debt', label: 'Debt', tag: 'debt' },
   { href: '/workspace/plaid', label: 'Banks', tag: 'plaid' },
 ] as const;

@@ -11,7 +11,10 @@ export const CLIENT_STORAGE_KEYS = [
   'ledgerlens.plaid.link_token',
 ] as const;
 
-/** Remove every LedgerLens browser key (named + prefixed). No event storms. */
+/** Keys that survive privacy reset (UI scope, not financial drafts). */
+const PRESERVE_SESSION_KEYS = new Set(['ledgerlens.entity.v1']);
+
+/** Remove LedgerLens financial drafts. Preserves entity-scope UI selection. */
 export function clearClientPersistedData(): void {
   if (typeof window === 'undefined') return;
   for (const key of CLIENT_STORAGE_KEYS) {
@@ -24,6 +27,7 @@ export function clearClientPersistedData(): void {
     }
   }
   for (const key of Object.keys(sessionStorage)) {
+    if (PRESERVE_SESSION_KEYS.has(key)) continue;
     if (key.startsWith('ledgerlens.') || key.startsWith('ledgerlens:')) {
       sessionStorage.removeItem(key);
     }
