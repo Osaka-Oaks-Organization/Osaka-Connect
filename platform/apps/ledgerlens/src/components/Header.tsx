@@ -10,6 +10,7 @@ export default function Header() {
   const navLinks = [
     { path: '/', label: 'Home' },
     { path: '/dashboard', label: 'Dashboard' },
+    { path: '/workspace/credit', label: 'Credit' },
     { path: '/features', label: 'Features' },
     { path: '/about', label: 'About' },
     { path: '/contact', label: 'Contact' },

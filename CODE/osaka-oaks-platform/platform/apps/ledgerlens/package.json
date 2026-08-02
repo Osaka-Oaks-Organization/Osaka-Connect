@@ -10,6 +10,7 @@
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "db:credit": "node scripts/create-credit-schema.js",
     "format": "prettier --write . --ignore-unknown",
     "format:check": "prettier --check . --ignore-unknown",
     "format:json": "prettier --write package.json tsconfig.json .prettierrc.json",

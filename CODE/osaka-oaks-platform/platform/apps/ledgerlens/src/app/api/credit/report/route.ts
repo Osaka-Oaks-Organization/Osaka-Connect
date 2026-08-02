@@ -2,9 +2,25 @@ import { NextResponse } from 'next/server';
 import { analyzeCreditReport, tradelinesToLiabilities } from '@/domain/credit-report';
 import { createLiabilitiesProxyCreditPort } from '@/ports/credit';
 import { requirePersonId } from '@/lib/plaid/session';
+import { deleteCreditData, latestCreditReport, saveCreditReport } from '@/lib/credit-persistence';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+export async function GET() {
+  const personId = await requirePersonId();
+  if (!personId)
+    return NextResponse.json({ ok: false, error: 'Sign in required.' }, { status: 401 });
+  return NextResponse.json({ ok: true, report: await latestCreditReport(personId) });
+}
+
+export async function DELETE() {
+  const personId = await requirePersonId();
+  if (!personId)
+    return NextResponse.json({ ok: false, error: 'Sign in required.' }, { status: 401 });
+  await deleteCreditData(personId);
+  return NextResponse.json({ ok: true });
+}
 
 /**
  * POST { text, filename?, paydownUsd?, accountId? }
@@ -46,6 +62,7 @@ export async function POST(req: Request) {
             accountId: body.accountId,
           })
         : undefined;
+    const saved = await saveCreditReport(personId, body.filename, analysis);
 
     return NextResponse.json({
       ok: true,
@@ -55,6 +72,7 @@ export async function POST(req: Request) {
       simulation,
       accountCount: accounts.length,
       disclaimer: analysis.disclaimer,
+      saved,
     });
   } catch (e) {
     return NextResponse.json(

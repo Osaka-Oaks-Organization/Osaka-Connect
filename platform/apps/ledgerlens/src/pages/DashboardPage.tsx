@@ -123,6 +123,9 @@ export default function DashboardPage() {
             <button className="w-full py-3 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
               Add Transaction
             </button>
+            <a href="/workspace/credit" className="block w-full py-3 px-4 border border-border rounded-lg hover:bg-accent transition-colors text-center">
+              Check Credit Health
+            </a>
             <button className="w-full py-3 px-4 border border-border rounded-lg hover:bg-accent transition-colors">
               Upload Document
             </button>

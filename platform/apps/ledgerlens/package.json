@@ -12,7 +12,12 @@
     "test": "vitest run --passWithNoTests --configLoader runner",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "podman:build": "podman build -t ledgerlens -f Containerfile .",
+    "podman:up": "podman-compose up -d",
+    "podman:down": "podman-compose down",
+    "podman:logs": "podman-compose logs -f",
+    "podman:migrate": "podman exec -i ledgerlens-db psql -U ledgerlens -d ledgerlens < migrations/001_initial_schema.sql && podman exec -i ledgerlens-db psql -U ledgerlens -d ledgerlens < migrations/002_add_plaid_tables.sql && podman exec -i ledgerlens-db psql -U ledgerlens -d ledgerlens < migrations/003_add_document_metadata.sql && podman exec -i ledgerlens-db psql -U ledgerlens -d ledgerlens < migrations/004_add_credit_tables.sql"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

@@ -113,6 +113,19 @@ export function CreditWorkspace() {
   }, []);
 
   useEffect(() => {
+    if (!canPersist) return;
+    void fetch('/api/credit/report')
+      .then((r) => r.json())
+      .then((data: { report?: { filename?: string; analysis?: CreditReportAnalysis } }) => {
+        if (!data.report?.analysis) return;
+        setAnalysis(data.report.analysis);
+        setEstimate(data.report.analysis.estimate);
+        setUploadName(data.report.filename ?? null);
+      })
+      .catch(() => undefined);
+  }, [canPersist]);
+
+  useEffect(() => {
     if (analysis || debts.length) void loadEstimate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [analysis, debts.length]);
@@ -158,9 +171,15 @@ export function CreditWorkspace() {
         next = parsed.analysis;
       }
       if (!next) {
-        throw new Error(
-          'Could not build credit analysis. Confirm the PDF is a credit report.',
-        );
+        throw new Error('Could not build credit analysis. Confirm the PDF is a credit report.');
+      }
+      if (data.creditAnalysis && data.text) {
+        const saved = await fetch('/api/credit/report', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: data.text, filename: file.name }),
+        });
+        if (!saved.ok) throw new Error('Analysis completed but could not be saved');
       }
       setAnalysis(next);
       setEstimate(next.estimate);
@@ -179,9 +198,8 @@ export function CreditWorkspace() {
         <a href="https://www.annualcreditreport.com" target="_blank" rel="noreferrer">
           AnnualCreditReport.com
         </a>
-        . LedgerLens estimates educational credit health, flags items for factual
-        review, and drafts dispute letters —{' '}
-        <strong>not an official FICO or bureau score</strong>.
+        . LedgerLens estimates educational credit health, flags items for factual review, and drafts
+        dispute letters — <strong>not an official FICO or bureau score</strong>.
       </p>
 
       <div className="docs-local-nav" role="tablist" aria-label="Credit sections">
@@ -244,9 +262,7 @@ export function CreditWorkspace() {
         />
       ) : null}
 
-      {tab === 'dispute' ? (
-        <DisputePanel analysis={analysis} canPersist={canPersist} />
-      ) : null}
+      {tab === 'dispute' ? <DisputePanel analysis={analysis} canPersist={canPersist} /> : null}
 
       <p className="muted" style={{ marginTop: '1.5rem', fontSize: '0.85rem' }}>
         Related: <Link href="/workspace/documents">Documents</Link> ·{' '}
@@ -282,23 +298,22 @@ function OverviewPanel({
           <>
             <p style={{ fontSize: '2.5rem', margin: '0.5rem 0' }}>
               <strong>
-                {Math.max(300, estimate.score - 30)}–
-                {Math.min(850, estimate.score + 30)}
+                {Math.max(300, estimate.score - 30)}–{Math.min(850, estimate.score + 30)}
               </strong>
               <span className="muted" style={{ fontSize: '1rem' }}>
-                {' '}educational range · {estimate.band.replace('_', ' ')}
+                {' '}
+                educational range · {estimate.band.replace('_', ' ')}
               </span>
             </p>
             <p className="muted">
               Utilization {(estimate.utilization * 100).toFixed(0)}% ·{' '}
-              {formatUsd(estimate.totalBalance)} / {formatUsd(estimate.totalLimit)}{' '}
-              revolving
+              {formatUsd(estimate.totalBalance)} / {formatUsd(estimate.totalLimit)} revolving
             </p>
             <ul>
               {estimate.factors.map((f) => (
                 <li key={f.id}>
-                  <strong>{f.id.replace(/_/g, ' ')}</strong> (
-                  {(f.weight * 100).toFixed(0)}%) — {f.score.toFixed(0)}/100
+                  <strong>{f.id.replace(/_/g, ' ')}</strong> ({(f.weight * 100).toFixed(0)}%) —{' '}
+                  {f.score.toFixed(0)}/100
                   <div className="muted">{f.detail}</div>
                 </li>
               ))}
@@ -323,9 +338,7 @@ function OverviewPanel({
           disabled={!canPersist}
           onChange={(e) => onUpload(e.target.files?.[0] ?? null)}
         />
-        {!canPersist ? (
-          <p className="muted">Sign in to upload and keep report metadata.</p>
-        ) : null}
+        {!canPersist ? <p className="muted">Sign in to upload and keep report metadata.</p> : null}
         {uploadName ? (
           <p className="muted" style={{ marginTop: '0.5rem' }}>
             Last file: {uploadName}
@@ -376,8 +389,8 @@ function ReportPanel({
         <p className="muted">
           {analysis.metrics.totalAccounts} accounts · util{' '}
           {(analysis.metrics.utilizationOverall * 100).toFixed(0)}% ·{' '}
-          {analysis.metrics.collectionCount} collection(s) ·{' '}
-          {analysis.potentialIssues.length} review candidate(s)
+          {analysis.metrics.collectionCount} collection(s) · {analysis.potentialIssues.length}{' '}
+          review candidate(s)
         </p>
         {analysis.warnings.map((w) => (
           <p key={w} className="muted">
@@ -388,7 +401,9 @@ function ReportPanel({
 
       <h3>Items requiring factual review</h3>
       {!analysis.potentialIssues.length ? (
-        <p className="muted">No automatic review candidates. You can still dispute facts you know are wrong.</p>
+        <p className="muted">
+          No automatic review candidates. You can still dispute facts you know are wrong.
+        </p>
       ) : (
         analysis.potentialIssues.map((issue) => (
           <IssueCard key={issue.id} issue={issue} tradelines={analysis.tradelines} />
@@ -422,7 +437,12 @@ function ReportPanel({
           </tbody>
         </table>
       </div>
-      <button type="button" className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={onSelectDispute}>
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ marginTop: '1rem' }}
+        onClick={onSelectDispute}
+      >
         Draft a dispute letter
       </button>
     </div>
@@ -477,8 +497,8 @@ function SimulatePanel({
     <div className="panel">
       <h2>Payoff impact (educational)</h2>
       <p className="muted">
-        Shows how paying down revolving balances may move the LedgerLens estimate.
-        Does not predict lender decisions or official score points.
+        Shows how paying down revolving balances may move the LedgerLens estimate. Does not predict
+        lender decisions or official score points.
       </p>
       <label className="muted" htmlFor="target-account">
         Focus account (optional)
@@ -630,7 +650,11 @@ function DisputePanel({
         </p>
         <label>
           Your name
-          <input value={consumerName} onChange={(e) => setConsumerName(e.target.value)} style={{ width: '100%' }} />
+          <input
+            value={consumerName}
+            onChange={(e) => setConsumerName(e.target.value)}
+            style={{ width: '100%' }}
+          />
         </label>
         <label>
           Mailing address
@@ -645,9 +669,7 @@ function DisputePanel({
           Recipient
           <select
             value={recipientType}
-            onChange={(e) =>
-              setRecipientType(e.target.value as 'credit_bureau' | 'furnisher')
-            }
+            onChange={(e) => setRecipientType(e.target.value as 'credit_bureau' | 'furnisher')}
           >
             <option value="credit_bureau">Credit bureau</option>
             <option value="furnisher">Furnisher / creditor</option>
@@ -655,7 +677,11 @@ function DisputePanel({
         </label>
         <label>
           Account / creditor
-          <input value={accountName} onChange={(e) => setAccountName(e.target.value)} style={{ width: '100%' }} />
+          <input
+            value={accountName}
+            onChange={(e) => setAccountName(e.target.value)}
+            style={{ width: '100%' }}
+          />
         </label>
         <label>
           Masked account #
@@ -667,11 +693,19 @@ function DisputePanel({
         </label>
         <label>
           Reported value
-          <input value={reportedValue} onChange={(e) => setReportedValue(e.target.value)} style={{ width: '100%' }} />
+          <input
+            value={reportedValue}
+            onChange={(e) => setReportedValue(e.target.value)}
+            style={{ width: '100%' }}
+          />
         </label>
         <label>
           Correct value (optional)
-          <input value={claimed} onChange={(e) => setClaimed(e.target.value)} style={{ width: '100%' }} />
+          <input
+            value={claimed}
+            onChange={(e) => setClaimed(e.target.value)}
+            style={{ width: '100%' }}
+          />
         </label>
         <label>
           Factual explanation
@@ -684,7 +718,11 @@ function DisputePanel({
         </label>
         <label>
           Supporting documents (comma-separated)
-          <input value={evidence} onChange={(e) => setEvidence(e.target.value)} style={{ width: '100%' }} />
+          <input
+            value={evidence}
+            onChange={(e) => setEvidence(e.target.value)}
+            style={{ width: '100%' }}
+          />
         </label>
         <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
           <input
@@ -693,8 +731,8 @@ function DisputePanel({
             onChange={(e) => setAttestation(e.target.checked)}
           />
           <span>
-            I attest these facts are accurate to the best of my knowledge. I am not
-            claiming identity theft unless it occurred.
+            I attest these facts are accurate to the best of my knowledge. I am not claiming
+            identity theft unless it occurred.
           </span>
         </label>
         {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}

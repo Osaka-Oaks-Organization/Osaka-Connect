@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server';
-import {
-  generateDisputeLetter,
-  type DisputeLetterInput,
-} from '@/domain/dispute-letter';
+import { generateDisputeLetter, type DisputeLetterInput } from '@/domain/dispute-letter';
 import { requirePersonId } from '@/lib/plaid/session';
+import { saveDisputeDraft } from '@/lib/credit-persistence';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -47,7 +45,8 @@ export async function POST(req: Request) {
     }
 
     const draft = generateDisputeLetter(input);
-    return NextResponse.json({ ok: true, draft });
+    const saved = await saveDisputeDraft(personId, input, draft);
+    return NextResponse.json({ ok: true, draft, saved });
   } catch (e) {
     return NextResponse.json(
       {
