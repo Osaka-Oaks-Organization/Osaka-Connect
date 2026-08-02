@@ -114,3 +114,5 @@ temp/
 *.tmp
 *.temp
 .cache/
+.vercel
+.env*
