@@ -8,6 +8,7 @@ const LINKS = [
   { href: '/claims', label: 'Claims' },
   { href: '/benefits', label: 'Benefits' },
   { href: '/service-history', label: 'Service history' },
+  { href: '/about', label: 'About' },
   { href: '/profile', label: 'Profile' },
 ];
 
@@ -29,7 +30,7 @@ export function SiteNav() {
           </Link>
         ))}
       </nav>
-      <Link className="btn btn-primary" href="/api/auth/login-gov">
+      <Link className="btn btn-primary" href="/api/auth/okta">
         Sign in
       </Link>
     </header>

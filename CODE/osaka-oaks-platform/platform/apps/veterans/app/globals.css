@@ -13,7 +13,17 @@
 }
 
 * { box-sizing: border-box; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+}
 html, body { margin: 0; padding: 0; min-height: 100vh; font-family: var(--font-body); color: var(--ink); background: var(--paper); }
+#home, #about, #services, #capabilities, #industries, #insights, #contact {
+  scroll-margin-top: 72px;
+}
+.section, .section-dark, .section-light {
+  scroll-margin-top: 72px;
+}
 body {
   background-image:
     radial-gradient(ellipse 70% 40% at 100% 0%, rgba(196, 163, 90, 0.16), transparent),

@@ -7,7 +7,7 @@ export default function DashboardPage() {
   return (
     <AppShell title="Dashboard">
       <p className="muted">
-        Citizen plane · Login.gov / ID.me · IAL2 required for VA reads.
+        Authenticated via Okta · Profile Service integration for veteran verification.
       </p>
       <div className="grid">
         <div className="card">

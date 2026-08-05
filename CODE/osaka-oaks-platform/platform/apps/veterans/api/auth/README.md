@@ -1,27 +1,29 @@
 /**
- * VeteransConnect — Login.gov / ID.me OIDC entrypoints.
- * Flow: authorize → callback → mapFederalClaims → Profile Service /v1/resolve → session(person_id).
+ * VeteransConnect — Okta OIDC Authentication
+ * Flow: authorize → callback → token exchange → Profile Service /v1/resolve → session(person_id).
  *
- * Env (Track A — your RP, not VA):
- *   LOGIN_GOV_CLIENT_ID, LOGIN_GOV_PRIVATE_KEY, LOGIN_GOV_REDIRECT_URI
- *   ID_ME_CLIENT_ID, ID_ME_CLIENT_SECRET, ID_ME_REDIRECT_URI
+ * Env:
+ *   OKTA_ISSUER (https://integrator-6797994.okta.com/oauth2/default)
+ *   OKTA_CLIENT_ID (0oa14pikj76Hfj5gS698)
+ *   OKTA_CLIENT_SECRET
+ *   OKTA_REDIRECT_URI (http://localhost:8090/login/callback)
  *   PROFILE_SERVICE_URL, PROFILE_SERVICE_TOKEN
  */
 
 export const AUTH_ROUTES = {
-  loginGov: '/api/auth/login.gov',
-  idMe: '/api/auth/id.me',
+  okta: '/api/auth/okta',
   callback: '/api/auth/callback',
+  logout: '/api/auth/logout',
 } as const;
 
 export function authFlowNotes(): string[] {
   return [
-    '1. GET /api/auth/login.gov → redirect to Login.gov authorize (IAL2 acr)',
-    '2. Callback exchanges code for tokens; verify JWT with JWKS',
-    '3. mapFederalClaims(login_gov, claims) via @platform/auth-federal',
-    '4. POST Profile Service /v1/resolve with mapped attributes',
-    '5. Store person_id in session cookie; never store IdP sub as user PK',
-    '6. Gate confirmed-veteran UI with meetsAssurance(profile, IAL2)',
+    '1. GET /api/auth/okta → redirect to Okta authorize endpoint',
+    '2. Callback exchanges code for tokens via Okta token endpoint',
+    '3. Verify JWT signature using JWKS from Okta',
+    '4. POST Profile Service /v1/resolve with Okta user claims',
+    '5. Store person_id in session cookie; never store Okta sub as user PK',
+    '6. Gate veteran-specific UI based on profile data from Profile Service',
     '7. VA sandbox APIs (Track B) are separate — see /api/va',
   ];
 }
