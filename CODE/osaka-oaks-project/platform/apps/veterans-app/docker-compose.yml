@@ -1,0 +1,12 @@
+services:
+  veterans-app:
+    build:
+      context: .
+      args:
+        VITE_OKTA_CLIENT_ID: ${VITE_OKTA_CLIENT_ID:-0oa14pikj76Hfj5gS698}
+        VITE_OKTA_ISSUER: ${VITE_OKTA_ISSUER:-https://integrator-6797994.okta.com/oauth2/default}
+        VITE_OKTA_REDIRECT_URI: ${VITE_OKTA_REDIRECT_URI:-http://localhost:5173/login/callback}
+    container_name: osaka-veterans-app
+    ports:
+      - "5173:80"
+    restart: unless-stopped
