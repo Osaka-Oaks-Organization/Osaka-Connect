@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh" 2>/dev/null || true
+
+# Keep this fast so pushes stay light — full gate: pnpm ci
+echo "pre-push: ci-quick (type-check + unit)…"
+pnpm ci:quick

@@ -1,15 +1,10 @@
 /** @type {import('next').NextConfig} */
+const isDocker = process.env.DOCKER_BUILD === 'true';
+
 const nextConfig = {
-  transpilePackages: [
-    '@platform/profile-client',
-    '@platform/auth-federal',
-    '@platform/va-api',
-  ],
+  ...(isDocker ? { output: 'standalone' } : {}),
   eslint: {
     ignoreDuringBuilds: true,
-  },
-  experimental: {
-    outputFileTracingRoot: require('path').join(__dirname, '../..'),
   },
 };
 

@@ -1,35 +1,24 @@
 import { NextResponse } from 'next/server';
-import { createProfileClient } from '@platform/profile-client';
+import { getProfileClient } from '@/infra/profile';
 
 export const dynamic = 'force-dynamic';
 
-/** Preview smoke: resolve a fake Login.gov identity (IAL2). */
+/** Smoke test: resolve a fake Login.gov identity (IAL2) against Profile Service. */
 export async function GET() {
-  const baseUrl = process.env.PROFILE_SERVICE_URL;
-  if (!baseUrl) {
-    return NextResponse.json(
-      { ok: false, error: 'PROFILE_SERVICE_URL unset' },
-      { status: 500 },
-    );
-  }
-
-  const client = createProfileClient({
-    baseUrl,
-    token: process.env.PROFILE_SERVICE_TOKEN,
-  });
+  const baseUrl = process.env.PROFILE_SERVICE_URL ?? 'http://127.0.0.1:8787';
+  const client = getProfileClient();
 
   try {
-    const health = await fetch(`${baseUrl.replace(/\/$/, '')}/health`).then((r) =>
-      r.json(),
-    );
+    const health = await fetch(`${baseUrl.replace(/\/$/, '')}/health`).then((r) => r.json());
+
     const profile = await client.resolve({
       idp: 'login_gov',
       external_sub: `smoke-lg-${Date.now()}`,
       assurance_level: 'IAL2',
       aal: 'AAL2',
-      display_name: 'Smoke Veteran',
       given_name: 'Smoke',
       family_name: 'Veteran',
+      display_name: 'Smoke Veteran',
       verified_email: 'smoke.veteran@example.com',
     });
 
@@ -37,8 +26,9 @@ export async function GET() {
       ok: true,
       health,
       person_id: profile.person_id,
-      active_link: profile.active_link,
+      active_link: profile.active_link ?? null,
       ial2: profile.active_link?.assurance_level === 'IAL2',
+      grants: profile.grants,
       firebase_project: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? null,
     });
   } catch (e) {
@@ -46,8 +36,9 @@ export async function GET() {
       {
         ok: false,
         error: e instanceof Error ? e.message : String(e),
+        hint: 'Start Profile Service: cd platform/services/profile && pnpm start',
       },
-      { status: 502 },
+      { status: 502 }
     );
   }
 }

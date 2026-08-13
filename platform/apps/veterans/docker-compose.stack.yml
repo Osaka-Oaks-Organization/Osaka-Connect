@@ -1,0 +1,69 @@
+# Full local stack: Profile Service (:8787) + VeteransConnect live (:3003)
+# From apps/veterans:
+#   docker compose -f docker-compose.stack.yml up --build
+#
+# Or on host:
+#   (cd ../../services/profile && pnpm dev) &
+#   ALLOW_DEV_AUTH=true pnpm dev
+
+services:
+  profile:
+    image: node:20-alpine
+    working_dir: /workspace/platform/services/profile
+    command: sh -c "corepack enable && corepack prepare pnpm@9.4.0 --activate && pnpm install --frozen-lockfile && pnpm start"
+    volumes:
+      - ../../..:/workspace:cached
+      - profile_node_modules:/workspace/platform/services/profile/node_modules
+    ports:
+      - "8787:8787"
+    environment:
+      - PORT=8787
+      - HUSKY=0
+      - CI=true
+      # Memory store when DATABASE_URL unset (dev only)
+      - PROFILE_SERVICE_TOKEN=${PROFILE_SERVICE_TOKEN:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--quiet",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8787/health",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  veterans-dev:
+    build:
+      context: ../../..
+      dockerfile: platform/apps/veterans/Dockerfile.dev
+    ports:
+      - "3003:3003"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=development
+      - PORT=3003
+      - HOSTNAME=0.0.0.0
+      - ALLOW_DEV_AUTH=true
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+      - PROFILE_SERVICE_URL=http://profile:8787
+      - SESSION_SECRET=${SESSION_SECRET:-dev-only-session-secret-change-me}
+    volumes:
+      - ../../..:/workspace:cached
+      - /workspace/platform/node_modules
+      - /workspace/platform/apps/veterans/node_modules
+      - /workspace/platform/apps/veterans/.next
+    depends_on:
+      profile:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  profile_node_modules:

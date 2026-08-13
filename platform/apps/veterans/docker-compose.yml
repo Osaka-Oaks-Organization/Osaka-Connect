@@ -1,0 +1,71 @@
+# VeteransConnect — local production-like container (standalone repo)
+# Usage:
+#   docker compose -f docker-compose.yml up --build -d
+# With local Postgres (optional):
+#   docker compose -f docker-compose.yml --profile db up --build -d
+
+services:
+  veterans:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: veterans-prod
+    ports:
+      - "3003:3003"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3003}
+      - PORT=3003
+      - HOSTNAME=0.0.0.0
+      - PROFILE_SERVICE_URL=${PROFILE_SERVICE_URL:-http://host.docker.internal:8787}
+      # Empty default clears any baked .env.production DATABASE_URL (no-op Prisma)
+      - DATABASE_URL=${DATABASE_URL:-}
+      # Session expires after 5 minutes (300 seconds) - forces re-login
+      - SESSION_DURATION_SECONDS=${SESSION_DURATION_SECONDS:-300}
+      # Redirect workforce to external Okta dashboard (true) or internal workforce portal (false)
+      - OKTA_EXTERNAL_REDIRECT=${OKTA_EXTERNAL_REDIRECT:-false}
+      # Do NOT set SESSION_SECRET here. `${SESSION_SECRET}` is resolved from the
+      # host/`.env` file (not env_file), and an empty value overrides `.env.local`.
+      # Override .env.local path so Docker uses the mounted secret
+      - LOGIN_GOV_PRIVATE_KEY_PATH=/run/secrets/login_gov_private.pem
+    volumes:
+      - ./private.pem:/run/secrets/login_gov_private.pem:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+
+  postgres:
+    profiles: ['db']
+    image: postgres:16-alpine
+    container_name: veterans-postgres
+    environment:
+      POSTGRES_USER: vc_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vc_dev_password}
+      POSTGRES_DB: veteransconnect
+    ports:
+      - "5432:5432"
+    volumes:
+      - veterans_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U vc_user -d veteransconnect']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  veterans_postgres_data:

@@ -1,0 +1,181 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ───── Light tokens ───── */
+:root {
+  --background: 210 25% 94%;
+  --foreground: 213 48% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 213 48% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 213 48% 12%;
+  --primary: 213 52% 21%;
+  --primary-foreground: 40 40% 96%;
+  --secondary: 210 20% 90%;
+  --secondary-foreground: 213 48% 12%;
+  --muted: 210 18% 88%;
+  --muted-foreground: 215 16% 40%;
+  --accent: 40 45% 56%;
+  --accent-foreground: 213 48% 12%;
+  --destructive: 0 55% 46%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 210 18% 82%;
+  --input: 210 18% 82%;
+  --ring: 40 45% 56%;
+  --radius: 0.5rem;
+  --sidebar-bg: 213 52% 10%;
+  --sidebar-fg: 210 25% 94%;
+  --hero-from: #0f1c2e;
+  --hero-via: #1a3352;
+  --hero-to: #243f5c;
+}
+
+/* ───── Dark tokens ───── */
+.dark {
+  --background: 222 30% 8%;
+  --foreground: 210 20% 92%;
+  --card: 222 30% 12%;
+  --card-foreground: 210 20% 92%;
+  --popover: 222 30% 12%;
+  --popover-foreground: 210 20% 92%;
+  --primary: 40 45% 56%;
+  --primary-foreground: 222 30% 8%;
+  --secondary: 222 25% 16%;
+  --secondary-foreground: 210 20% 90%;
+  --muted: 222 20% 18%;
+  --muted-foreground: 215 12% 55%;
+  --accent: 40 45% 56%;
+  --accent-foreground: 222 30% 8%;
+  --destructive: 0 55% 50%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 222 20% 20%;
+  --input: 222 20% 20%;
+  --ring: 40 45% 56%;
+  --sidebar-bg: 222 35% 6%;
+  --sidebar-fg: 210 20% 90%;
+  --hero-from: #080e18;
+  --hero-via: #0f1c2e;
+  --hero-to: #162640;
+}
+
+/* ───── Base ───── */
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100vh;
+  }
+}
+
+/* ───── CSS Grid Portal Shell ───── */
+.portal-grid {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  grid-template-rows: 3.5rem auto 1fr auto;
+  grid-template-areas:
+    'sidebar header'
+    'sidebar hero'
+    'sidebar main'
+    'sidebar footer';
+  min-height: 100vh;
+  transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.portal-grid.sidebar-collapsed {
+  grid-template-columns: 4.5rem 1fr;
+}
+
+@media (max-width: 900px) {
+  .portal-grid,
+  .portal-grid.sidebar-collapsed {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'header'
+      'hero'
+      'main'
+      'footer';
+  }
+  .portal-grid .portal-sidebar {
+    display: none;
+  }
+  .portal-grid.sidebar-open .portal-sidebar {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: min(18rem, 86vw);
+  }
+}
+
+.portal-header {
+  grid-area: header;
+}
+.portal-sidebar {
+  grid-area: sidebar;
+}
+.portal-hero {
+  grid-area: hero;
+}
+.portal-main {
+  grid-area: main;
+}
+.portal-footer {
+  grid-area: footer;
+}
+
+/* ───── Glassmorphism ───── */
+@layer utilities {
+  .glass {
+    background: hsla(var(--card), 0.65);
+    backdrop-filter: blur(14px) saturate(1.6);
+    -webkit-backdrop-filter: blur(14px) saturate(1.6);
+    border: 1px solid hsla(var(--border), 0.35);
+  }
+  .glass-dark {
+    background: hsla(222, 30%, 12%, 0.7);
+    backdrop-filter: blur(14px) saturate(1.6);
+    -webkit-backdrop-filter: blur(14px) saturate(1.6);
+    border: 1px solid hsla(0, 0%, 100%, 0.08);
+  }
+}
+
+/* ───── Accessibility ───── */
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-radius: 0 0 var(--radius) 0;
+  font-weight: 600;
+}
+.skip-link:focus {
+  left: 0;
+  top: 0;
+}
+
+/* ───── Scrollbar ───── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.25);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.45);
+}

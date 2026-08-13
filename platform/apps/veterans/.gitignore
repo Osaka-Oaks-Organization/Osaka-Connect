@@ -1,0 +1,60 @@
+# Secrets / env
+.env
+.env.*
+!.env.example
+.env.backup
+Vault
+
+# Dependencies & caches
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+.turbo/
+**/.turbo/
+.next/
+**/.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+.vercel
+
+# Nested monorepo / vault sync — never part of VeteransConnect app
+CODE/
+platform/
+scripts/__pycache__/
+sync.log
+sync-vault.sh
+*.pem
+*.key
+
+# IDE / OS
+.history/
+.vscode/
+.idea/
+cursor-config.json
+.DS_Store
+*.log
+
+# Keep shared Docker / CI helpers; ignore other local shell scripts
+*.sh
+!docker-dev.sh
+!scripts/ci-local.sh
+!scripts/ci-live.sh
+!.husky/**
+
+# Local CI outputs (GitLab still collects from job cwd)
+artifacts/
+coverage/
+junit.xml
+junit.*.xml
+junit*.xml
+
+# Docs
+!docs/
+!docs/**/*.md
+
+# Rotated/compromised key backups — never commit
+.key-backup/
+.env*

@@ -1,0 +1,67 @@
+# Vercel Deployment Ignore
+# Files and directories to exclude from Vercel build
+
+# Local development
+.env.local
+.env.*.local
+docker-compose*.yml
+Dockerfile*
+nginx.conf
+
+# CI/CD
+.gitlab-ci.yml
+.github/
+.husky/
+
+# Documentation
+*.md
+!README.md
+docs/
+INTEGRATION_*.md
+CREATE_*.md
+FIX_*.md
+OKTA_*.md
+
+# Testing
+tests/
+*.test.ts
+*.spec.ts
+vitest.*.ts
+playwright.config.ts
+junit.xml
+coverage/
+
+# Scripts
+scripts/
+Makefile
+
+# Local tooling
+.vscode/
+.idea/
+.DS_Store
+*.log
+
+# Secrets/keys
+*.pem
+*.key
+okta-jwk.json
+okta_public_jwk.json
+Vault/
+
+# Build artifacts (Vercel will build fresh)
+.next/
+out/
+dist/
+node_modules/
+
+# Firebase (if using alternative hosting)
+.firebase/
+.firebaserc
+firebase.json
+firestore.rules
+firestore.indexes.json
+app.yaml
+
+# Docker & local development
+docker-dev.sh
+.dockerignore

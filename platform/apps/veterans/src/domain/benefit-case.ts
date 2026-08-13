@@ -23,5 +23,9 @@ export interface BenefitCaseRepository {
   createCase(input: CreateBenefitCaseInput): Promise<BenefitCase>;
   getCasesByPerson(personId: string): Promise<BenefitCase[]>;
   getCaseById(caseId: string): Promise<BenefitCase | null>;
-  updateCaseStatus(caseId: string, status: string, metadata?: Record<string, unknown>): Promise<BenefitCase>;
+  updateCaseStatus(
+    caseId: string,
+    status: string,
+    metadata?: Record<string, unknown>
+  ): Promise<BenefitCase>;
 }

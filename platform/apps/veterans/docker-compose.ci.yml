@@ -1,0 +1,24 @@
+# Run the same CI jobs GitLab runs — inside Docker (no host Node required)
+# Matches .gitlab-ci.yml (npm ci + node:20-bookworm-slim)
+services:
+  ci:
+    image: node:20-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ./:/app
+      - ci_npm_cache:/root/.npm
+    environment:
+      - NEXT_TELEMETRY_DISABLED=1
+      - CI=true
+    command: >
+      bash -lc "npm ci &&
+      npm run lint &&
+      npm run format:check &&
+      npm run type-check &&
+      npm run test:ci &&
+      mkdir -p artifacts &&
+      cp -f junit.xml artifacts/ 2>/dev/null || true &&
+      echo CI_DOCKER_OK"
+
+volumes:
+  ci_npm_cache:

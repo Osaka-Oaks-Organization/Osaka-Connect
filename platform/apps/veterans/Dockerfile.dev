@@ -1,0 +1,22 @@
+# VeteransConnect — standalone live/dev image (GitLab project root = this app)
+FROM node:20-alpine
+
+RUN apk add --no-cache libc6-compat wget
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+# postinstall runs `prisma generate` — schema must exist before install
+COPY prisma ./prisma
+RUN npm ci --no-fund --no-audit || npm install --no-fund --no-audit --legacy-peer-deps
+
+COPY . .
+
+EXPOSE 3003
+ENV PORT=3003
+ENV HOSTNAME=0.0.0.0
+ENV WATCHPACK_POLLING=true
+ENV CHOKIDAR_USEPOLLING=true
+ENV NEXT_TELEMETRY_DISABLED=1
+
+CMD ["npm", "run", "dev", "--", "--port", "3003", "--hostname", "0.0.0.0"]

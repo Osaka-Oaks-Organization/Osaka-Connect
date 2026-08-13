@@ -1,0 +1,173 @@
+// Neon / local Postgres — VeteransConnect app data (ADR-0004)
+// Identity lives in Profile Service + IdPs; we store person_id + app profile + RBAC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AppRole {
+  user
+  staff
+  admin
+}
+
+/// Tenant / partner org (primes, agencies, Osaka Oaks internal).
+model Organization {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  kind      String   @default("internal") // internal | prime | agency | partner
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships AppMembership[]
+  profiles    UserProfile[]
+
+  @@map("organization")
+}
+
+/// App-local membership — NOT shared identity (Profile Service owns person).
+model AppMembership {
+  id          String    @id @default(cuid())
+  personId    String    @map("person_id")
+  appId       String    @default("veteransconnect") @map("app_id")
+  roles       AppRole[]
+  orgId       String?   @map("org_id")
+  email       String?
+  displayName String?   @map("display_name")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@unique([personId, appId])
+  @@index([personId])
+  @@index([orgId])
+  @@map("app_membership")
+}
+
+/// Application profile preferences — never store secrets or SSN here.
+model UserProfile {
+  id                   String   @id @default(cuid())
+  personId             String   @unique @map("person_id")
+  orgId                String?  @map("org_id")
+  preferredFacilityId  String?  @map("preferred_facility_id")
+  preferredContact     String?  @map("preferred_contact") // email | phone | none
+  phoneE164            String?  @map("phone_e164")
+  locale               String   @default("en-US")
+  timezone             String   @default("America/Chicago")
+  notifyEmail          Boolean  @default(true) @map("notify_email")
+  notifySms            Boolean  @default(false) @map("notify_sms")
+  themePreference      String   @default("system") @map("theme_preference") // light | dark | system
+  openClaimDraftIds    String[] @default([]) @map("open_claim_draft_ids")
+  metadata             Json     @default("{}")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@map("user_profile")
+}
+
+/// Lesson completion — curriculum lives in code; progress in Postgres.
+model LearnUserProgress {
+  id          String   @id @default(cuid())
+  personId    String   @map("person_id")
+  trackId     String   @map("track_id")
+  lessonSlug  String   @map("lesson_slug")
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  @@unique([personId, trackId, lessonSlug])
+  @@index([personId])
+  @@index([trackId])
+  @@map("learn_user_progress")
+}
+
+/// Fine-grained permission catalog (roles compose these).
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g. documents.read, cases.write
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  roleLinks RolePermission[]
+
+  @@map("permission")
+}
+
+model RolePermission {
+  id           String  @id @default(cuid())
+  role         AppRole
+  permissionId String  @map("permission_id")
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([role, permissionId])
+  @@index([role])
+  @@map("role_permission")
+}
+
+model BenefitCase {
+  id            String   @id @default(cuid()) @map("case_id")
+  personId      String   @map("person_id")
+  caseType      String   @map("case_type")
+  status        String
+  description   String
+  vaReferenceId String?  @map("va_reference_id")
+  orgId         String?  @map("org_id")
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([personId])
+  @@index([status])
+  @@index([vaReferenceId])
+  @@index([orgId])
+  @@map("benefit_case")
+}
+
+/// Immutable-ish audit trail for compliance / support.
+model AuditLog {
+  id            String   @id @default(cuid())
+  personId      String?  @map("person_id")
+  orgId         String?  @map("org_id")
+  action        String
+  resource      String
+  resourceId    String?  @map("resource_id")
+  before        Json?
+  after         Json?
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  correlationId String?  @map("correlation_id")
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([personId])
+  @@index([orgId])
+  @@index([action])
+  @@index([resource])
+  @@index([correlationId])
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+/// Optional server-side session store (live auth uses HMAC cookie).
+model Session {
+  id        String   @id @default(cuid())
+  personId  String   @map("person_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([personId])
+  @@index([expiresAt])
+  @@map("session")
+}

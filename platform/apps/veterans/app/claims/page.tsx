@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AppShell } from '@/components/AppShell';
+import { PortalShell } from '@/components/PortalShell';
 
 const SAMPLE = [
   { id: 'clm-1001', title: 'Compensation — tinnitus', status: 'Evidence gathering' },
@@ -11,12 +11,20 @@ const SAMPLE = [
 
 export default function ClaimsPage() {
   return (
-    <AppShell title="Benefits claims">
+    <PortalShell
+      title="Benefits claims"
+      actions={
+        <Link className="btn btn-ghost" href="/benefits">
+          Benefits overview
+        </Link>
+      }
+    >
       <p className="muted">
-        Sample rows until VA Benefits Claims OAuth is wired for your person_id.
+        Sample rows until VA Benefits Claims OAuth (ACG) is wired for your person_id. Keys stay
+        server-side — never in the browser.
       </p>
-      <div className="panel">
-        <table>
+      <div className="portal-panel">
+        <table className="portal-table">
           <thead>
             <tr>
               <th>Claim</th>
@@ -37,6 +45,6 @@ export default function ClaimsPage() {
           </tbody>
         </table>
       </div>
-    </AppShell>
+    </PortalShell>
   );
 }

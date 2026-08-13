@@ -1,4 +1,12 @@
 module.exports = {
   root: true,
-  extends: ['next/core-web-vitals'],
+  extends: ['next/core-web-vitals', 'prettier'],
+  ignorePatterns: [
+    'node_modules/',
+    '.next/',
+    'coverage/',
+    'CODE/',
+    'dist/',
+    'junit.xml'
+  ]
 };

@@ -7,8 +7,26 @@ identity:
   idps:
     - login_gov
     - id_me
+    - okta
   profile_service: true
+  profile_service_url_env: PROFILE_SERVICE_URL
   user_key: person_id
+  protocol: oidc_pkce
+roles:
+  vocabulary:
+    - user
+    - staff
+    - admin
+  source:
+    user: citizen_default_or_okta_everyone
+    staff: okta_group_vc-staff
+    admin: okta_group_vc-admin
+  store: neon_app_membership
+data:
+  database_url_env: DATABASE_URL
+  provider: neon
+deploy:
+  platform: vercel
 va_sandbox:
   priority:
     - veteran-confirmation

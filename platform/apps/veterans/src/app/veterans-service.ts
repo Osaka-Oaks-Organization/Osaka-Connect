@@ -1,99 +1,58 @@
-import { AppealsService, ServiceHistoryService } from '@platform/va-api';
-import { ProfileServiceClient } from '../infra/profile-client';
-import { BenefitCaseRepository, BenefitCase } from '../domain/benefit-case';
+import { getProfileClient, type ProfileResponse } from '../infra/profile';
+import { getBenefitCaseRepository } from '../infra/benefit-cases';
+import type { BenefitCase } from '../domain/benefit-case';
+import { canAccessConfirmedVeteranActions, VETERANS_IAL_FLOOR } from '../ports/profile';
 
+/**
+ * VeteransConnect domain orchestration.
+ * Auth = federal IdP session; identity = Profile person_id; VA = Track B only.
+ */
 export class VeteransService {
-  constructor(
-    private caseRepo: BenefitCaseRepository,
-    private profileClient: ProfileServiceClient,
-    private appealsService: AppealsService,
-    private serviceHistoryService: ServiceHistoryService
-  ) {}
+  private cases = getBenefitCaseRepository();
 
-  async syncAppeals(personId: string): Promise<BenefitCase[]> {
-    await this.profileClient.checkAccess(personId, 'veteransconnect');
-
-    const appeals = await this.appealsService.getAppeals({
-      personId,
-      assuranceLevel: 'high',
-    });
-
-    const cases: BenefitCase[] = [];
-    for (const appeal of appeals) {
-      const benefitCase = await this.caseRepo.createCase({
-        person_id: personId,
-        case_type: 'appeal',
-        status: appeal.attributes.status,
-        description: `Appeal: ${appeal.attributes.type}`,
-        va_reference_id: appeal.id,
-        metadata: {
-          appeal_type: appeal.attributes.type,
-          updated_at: appeal.attributes.updatedAt,
-          events: appeal.attributes.events,
-          synced_at: new Date().toISOString(),
-        },
-      });
-      cases.push(benefitCase);
+  private async requireProfile(personId: string): Promise<ProfileResponse> {
+    const profile = await getProfileClient().getProfile(personId);
+    if (profile.status !== 'active') {
+      throw new Error(`Person ${personId} is ${profile.status}`);
     }
-
-    return cases;
-  }
-
-  async getServiceHistory(personId: string) {
-    await this.profileClient.checkAccess(personId, 'veteransconnect');
-
-    const history = await this.serviceHistoryService.getServiceHistory({
-      personId,
-      assuranceLevel: 'high',
-    });
-
-    return history;
-  }
-
-  async confirmVeteranStatus(personId: string): Promise<boolean> {
-    await this.profileClient.checkAccess(personId, 'veteransconnect');
-
-    try {
-      const status = await this.serviceHistoryService.getVeteranStatus({
-        personId,
-        assuranceLevel: 'very_high',
-      });
-
-      const isVeteran = status.veteranStatus === 'confirmed';
-      
-      await this.profileClient.confirmVeteranStatus(personId, isVeteran);
-
-      if (isVeteran) {
-        await this.caseRepo.createCase({
-          person_id: personId,
-          case_type: 'eligibility',
-          status: 'confirmed',
-          description: 'Veteran Status Confirmed via VA API',
-          metadata: {
-            confirmed_at: status.confirmedAt,
-            verification_source: 'va_api',
-          },
-        });
-      }
-
-      return isVeteran;
-    } catch (error) {
-      throw new Error('Failed to confirm veteran status');
+    if (!canAccessConfirmedVeteranActions(profile)) {
+      throw new Error(
+        `Assurance floor not met: need ${VETERANS_IAL_FLOOR}, got ${profile.active_link?.assurance_level ?? 'none'}`
+      );
     }
+    return profile;
   }
 
   async getCasesForPerson(personId: string): Promise<BenefitCase[]> {
-    await this.profileClient.checkAccess(personId, 'veteransconnect');
-
-    return this.caseRepo.getCasesByPerson(personId);
+    await this.requireProfile(personId);
+    return this.cases.getCasesByPerson(personId);
   }
 
-  async getAppealableIssues(personId: string) {
-    await this.profileClient.checkAccess(personId, 'veteransconnect');
-
-    return this.appealsService.getAppealableIssues({
-      personId,
-      assuranceLevel: 'high',
+  async recordConfirmation(
+    personId: string,
+    confirmed: boolean,
+    metadata: Record<string, unknown> = {}
+  ): Promise<BenefitCase> {
+    await this.requireProfile(personId);
+    return this.cases.createCase({
+      person_id: personId,
+      case_type: 'eligibility',
+      status: confirmed ? 'confirmed' : 'unconfirmed',
+      description: confirmed
+        ? 'Veteran status confirmed (VA Confirmation API)'
+        : 'Veteran status not confirmed',
+      metadata: {
+        ...metadata,
+        verification_source: 'va_confirmation',
+        checked_at: new Date().toISOString(),
+      },
     });
   }
+}
+
+let service: VeteransService | null = null;
+
+export function getVeteransService(): VeteransService {
+  if (!service) service = new VeteransService();
+  return service;
 }
