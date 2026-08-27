@@ -4,6 +4,7 @@
     "lib": ["ES2022"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "moduleDetection": "force",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "strict": false,
