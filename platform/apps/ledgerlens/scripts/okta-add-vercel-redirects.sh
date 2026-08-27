@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
 # Add Vercel + local callback URLs to the existing Okta OIDC app.
-# Requires OKTA_ORG_URL, OKTA_CLIENT_ID, and OKTA_API_TOKEN (Admin → Security → API → Tokens).
-# The Okta CLI token on this machine returned HTTP 401 — run `okta login` first if you use the CLI.
+# Requires OKTA_ORG_URL, OKTA_CLIENT_ID, and OKTA_API_TOKEN in the environment or .env.local.
+# Create the token in Admin → Security → API → Tokens. The Okta CLI token is separate.
 set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+load_dotenv() {
+  local file="$1" line key val
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "${line}" || "${line}" =~ ^[[:space:]]*# ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    val="${val%$'\r'}"
+    if [[ "$val" == \"*\" ]]; then
+      val="${val#\"}"
+      val="${val%\"}"
+    elif [[ "$val" == \'*\' ]]; then
+      val="${val#\'}"
+      val="${val%\'}"
+    fi
+    export "$key=$val"
+  done < "$file"
+}
+load_dotenv "$ROOT/.env.local"
 
 ORG_URL="${OKTA_ORG_URL:-}"
 CLIENT_ID="${OKTA_CLIENT_ID:-}"
 TOKEN="${OKTA_API_TOKEN:-}"
 
 if [[ -z "$ORG_URL" || -z "$CLIENT_ID" || -z "$TOKEN" ]]; then
-  echo "Export OKTA_ORG_URL, OKTA_CLIENT_ID, and OKTA_API_TOKEN, then re-run."
-  echo "CLI login is currently invalid (E0000011). Run: okta login"
+  echo "Set OKTA_ORG_URL, OKTA_CLIENT_ID, and OKTA_API_TOKEN in .env.local, then re-run."
+  echo "Create the API token at: ${ORG_URL:-https://integrator-6797994.okta.com}/admin/access/api/tokens"
   exit 1
 fi
 
