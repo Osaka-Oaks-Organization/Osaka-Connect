@@ -156,25 +156,34 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return true;
         }
 
-        const profileClient = getProfileClient();
         const oktaProfile = mapOktaClaims(profile as Record<string, unknown>);
-
-        const resolvedProfile = await profileClient.resolve({
-          idp: 'okta',
-          external_sub: oktaProfile.external_sub,
-          assurance_level: oktaProfile.assurance_level,
-          aal: oktaProfile.aal,
-          verified_email: oktaProfile.verified_email,
-          given_name: oktaProfile.given_name,
-          family_name: oktaProfile.family_name,
-          display_name: oktaProfile.display_name,
-          allow_standalone_consumer: true,
-        });
-
-        user.id = resolvedProfile.person_id;
         const roles = normalizeRoles(systemRolesFromGroups(oktaProfile.groups));
         (user as { roles?: string[] }).roles = roles;
-        await upsertLedgerGrant(resolvedProfile.person_id, roles);
+        user.oktaSub = oktaProfile.external_sub;
+
+        try {
+          const resolvedProfile = await getProfileClient().resolve({
+            idp: 'okta',
+            external_sub: oktaProfile.external_sub,
+            assurance_level: oktaProfile.assurance_level,
+            aal: oktaProfile.aal,
+            verified_email: oktaProfile.verified_email,
+            given_name: oktaProfile.given_name,
+            family_name: oktaProfile.family_name,
+            display_name: oktaProfile.display_name,
+            allow_standalone_consumer: true,
+          });
+          user.id = resolvedProfile.person_id;
+          const grantRoles = normalizeRoles([
+            ...roles,
+            ...(resolvedProfile.grants.find((g) => g.app_id === 'ledgerlens')?.roles ?? []),
+          ]);
+          (user as { roles?: string[] }).roles = grantRoles;
+          await upsertLedgerGrant(resolvedProfile.person_id, grantRoles);
+        } catch (error) {
+          console.warn('[Auth] Profile resolve failed; using Okta sub until Profile Service is healthy:', error);
+          user.id = oktaProfile.external_sub;
+        }
 
         return true;
       } catch (error) {
