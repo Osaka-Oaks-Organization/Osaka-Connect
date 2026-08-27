@@ -46,7 +46,7 @@ function withPostgresFallback(primary: ProfileStore, fallback: ProfileStore): Pr
 
 function getStore(): ProfileStore {
   if (!store) {
-    const databaseUrl = process.env.DATABASE_URL;
+    const databaseUrl = process.env.PROFILE_DATABASE_URL || process.env.DATABASE_URL;
     if (databaseUrl) {
       store = withPostgresFallback(createPostgresStore(databaseUrl), createMemoryStore());
     } else {
