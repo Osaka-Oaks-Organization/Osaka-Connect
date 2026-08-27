@@ -39,7 +39,8 @@ export function AuthNav() {
   const protectedNavItems: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { href: '/transactions', label: 'Transactions', icon: 'receipt_long' },
-    { href: '/forecast', label: 'Forecast', icon: 'trending_up' },
+    { href: '/budget', label: 'Budget', icon: 'account_balance_wallet' },
+    { href: '/goals', label: 'Goals', icon: 'flag' },
     { href: '/workspace', label: 'Workspace', icon: 'work' },
     ...(session?.user?.roles?.includes('admin')
       ? [{ href: '/admin', label: 'Admin', icon: 'admin_panel_settings' }]
