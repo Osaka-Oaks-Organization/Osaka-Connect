@@ -13,6 +13,7 @@ export async function GET(request: Request) {
     authUrl: process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? null,
     hasSecret: Boolean(process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET),
     oktaConfigured: Boolean(okta.issuer && okta.clientId && okta.clientSecret),
+    oktaIssuerHost: okta.issuer ? new URL(okta.issuer).host : null,
     demoLogin:
       process.env.ENABLE_DEMO_LOGIN === 'true' ||
       process.env.DEMO_LOGIN === 'true' ||

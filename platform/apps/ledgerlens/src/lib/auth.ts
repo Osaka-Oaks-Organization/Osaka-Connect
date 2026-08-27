@@ -10,15 +10,24 @@ import { getProfileClient } from '@/infra/profile';
 import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/identity';
 
-/** Preview must callback on the git alias, not the unique VERCEL_URL. */
+/**
+ * Preview users open the git alias, not the unique VERCEL_URL host.
+ * Pinning AUTH_URL to VERCEL_URL makes NextAuth return Configuration and
+ * bounce Sign in with Okta off the alias. Prefer the branch alias; otherwise
+ * leave AUTH_URL unset so trustHost uses the incoming Host header.
+ */
 function bindVercelAuthUrl() {
   process.env.AUTH_TRUST_HOST = 'true';
   if (process.env.VERCEL_ENV === 'production') return;
-  const host = process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL;
-  if (!host) return;
-  const origin = host.startsWith('http') ? host : `https://${host}`;
-  process.env.AUTH_URL = origin;
-  process.env.NEXTAUTH_URL = origin;
+  const branch = process.env.VERCEL_BRANCH_URL;
+  if (branch) {
+    const origin = branch.startsWith('http') ? branch : `https://${branch}`;
+    process.env.AUTH_URL = origin;
+    process.env.NEXTAUTH_URL = origin;
+    return;
+  }
+  delete process.env.AUTH_URL;
+  delete process.env.NEXTAUTH_URL;
 }
 bindVercelAuthUrl();
 
@@ -101,13 +110,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             name: 'Okta',
             type: 'oidc',
             issuer: oktaConfig.issuer,
+            wellKnown: `${oktaConfig.issuer}/.well-known/openid-configuration`,
             clientId: oktaConfig.clientId,
             clientSecret: oktaConfig.clientSecret,
             authorization: {
+              url: `${oktaConfig.issuer}/v1/authorize`,
               params: {
                 scope: oktaConfig.scopes.join(' '),
+                response_type: 'code',
               },
             },
+            token: `${oktaConfig.issuer}/v1/token`,
+            userinfo: `${oktaConfig.issuer}/v1/userinfo`,
             profile(profile) {
               const mapped = mapOktaClaims(profile);
 
