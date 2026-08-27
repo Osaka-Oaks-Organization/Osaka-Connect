@@ -28,8 +28,15 @@ const nextConfig = {
     '@platform/credit-score',
     '@platform/fcra-rules',
   ],
-  outputFileTracingRoot: join(__dirname, '../..'),
-  serverExternalPackages: ['unpdf', 'jszip'],
+  // Next 14 names; top-level outputFileTracingRoot / serverExternalPackages are Next 15+.
+  ...(!isFirebase
+    ? {
+        experimental: {
+          outputFileTracingRoot: join(__dirname, '../..'),
+          serverComponentsExternalPackages: ['unpdf', 'jszip'],
+        },
+      }
+    : {}),
 };
 
 export default nextConfig;

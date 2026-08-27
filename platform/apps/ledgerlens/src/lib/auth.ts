@@ -5,49 +5,149 @@
 
 import NextAuth from 'next-auth';
 import type { OIDCConfig } from 'next-auth/providers/index';
+import Credentials from 'next-auth/providers/credentials';
 import { getProfileClient } from '@/infra/profile';
 import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
-import { sql } from '@/lib/db';
+import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/identity';
 
 const oktaConfig = oktaConfigFromEnv(process.env);
+const ENABLE_DEMO_LOGIN =
+  process.env.ENABLE_DEMO_LOGIN === 'true' ||
+  process.env.DEMO_LOGIN === 'true' ||
+  process.env.AUTH_DEMO === 'true';
+const oktaReady = Boolean(oktaConfig.issuer && oktaConfig.clientId && oktaConfig.clientSecret);
 
-export const { auth, signIn, signOut } = NextAuth({
+// Demo users for testing (only active when ENABLE_DEMO_LOGIN=true)
+const DEMO_USERS = [
+  {
+    id: 'demo-user-1',
+    email: 'demo@ledgerlens.local',
+    password: 'demo123',
+    name: 'Demo User',
+    givenName: 'Demo',
+    familyName: 'User',
+    roles: ['user'],
+  },
+  {
+    id: 'demo-admin-1',
+    email: 'admin@ledgerlens.local',
+    password: 'admin123',
+    name: 'Admin User',
+    givenName: 'Admin',
+    familyName: 'User',
+    roles: ['user', 'admin'],
+  },
+];
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: true,
+  secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   providers: [
-    {
-      id: 'okta',
-      name: 'Okta',
-      type: 'oidc',
-      issuer: oktaConfig.issuer,
-      clientId: oktaConfig.clientId,
-      clientSecret: oktaConfig.clientSecret,
-      authorization: {
-        params: {
-          scope: oktaConfig.scopes.join(' '),
-        },
-      },
-      profile(profile) {
-        const mapped = mapOktaClaims(profile);
-        
-        return {
-          id: mapped.external_sub,
-          email: mapped.verified_email,
-          name: mapped.display_name,
-          image: null,
-          oktaSub: mapped.external_sub,
-          groups: mapped.groups,
-          givenName: mapped.given_name,
-          familyName: mapped.family_name,
-        };
-      },
-    } as OIDCConfig<any>,
+    // Demo credentials provider (for testing only)
+    ...(ENABLE_DEMO_LOGIN
+      ? [
+          Credentials({
+            id: 'credentials',
+            name: 'Demo Login',
+            credentials: {
+              email: { label: 'Email', type: 'email' },
+              password: { label: 'Password', type: 'password' },
+            },
+            async authorize(credentials) {
+              if (!credentials?.email || !credentials?.password) {
+                return null;
+              }
+
+              const user = DEMO_USERS.find(
+                (u) =>
+                  u.email === credentials.email &&
+                  u.password === credentials.password
+              );
+
+              if (!user) {
+                return null;
+              }
+
+              return {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                givenName: user.givenName,
+                familyName: user.familyName,
+                roles: user.roles,
+                groups: [],
+                oktaSub: 'demo',
+                isDemo: true,
+              };
+            },
+          }),
+        ]
+      : []),
+
+    ...(oktaReady
+      ? [
+          {
+            id: 'okta',
+            name: 'Okta',
+            type: 'oidc',
+            issuer: oktaConfig.issuer,
+            clientId: oktaConfig.clientId,
+            clientSecret: oktaConfig.clientSecret,
+            authorization: {
+              params: {
+                scope: oktaConfig.scopes.join(' '),
+              },
+            },
+            profile(profile) {
+              const mapped = mapOktaClaims(profile);
+
+              return {
+                id: mapped.external_sub,
+                email: mapped.verified_email,
+                name: mapped.display_name,
+                image: null,
+                oktaSub: mapped.external_sub,
+                groups: mapped.groups,
+                givenName: mapped.given_name,
+                familyName: mapped.family_name,
+                isDemo: false,
+              };
+            },
+          } as OIDCConfig<any>,
+        ]
+      : []),
   ],
   
   callbacks: {
     async signIn({ user, account, profile }) {
       try {
+        if (account?.provider === 'credentials' || (user as { isDemo?: boolean }).isDemo) {
+          const demo = DEMO_USERS.find((u) => u.email === user.email) ?? DEMO_USERS[0];
+          try {
+            const resolved = await resolveDemoPerson(demo);
+            user.id = resolved.person_id;
+            user.oktaSub = demo.id;
+            user.givenName = resolved.given_name ?? demo.givenName;
+            user.familyName = resolved.family_name ?? demo.familyName;
+            user.name = resolved.display_name ?? demo.name;
+            const roles = normalizeRoles([
+              ...demo.roles,
+              ...(resolved.grants.find((g) => g.app_id === 'ledgerlens')?.roles ?? []),
+            ]);
+            (user as { roles?: string[] }).roles = roles;
+            await upsertLedgerGrant(resolved.person_id, roles);
+          } catch (error) {
+            console.warn('[Auth] Demo profile resolve failed; using local demo id:', error);
+            user.id = demo.id;
+            user.oktaSub = demo.id;
+            (user as { roles?: string[] }).roles = normalizeRoles(demo.roles);
+          }
+          return true;
+        }
+
         const profileClient = getProfileClient();
         const oktaProfile = mapOktaClaims(profile as Record<string, unknown>);
-        
+
         const resolvedProfile = await profileClient.resolve({
           idp: 'okta',
           external_sub: oktaProfile.external_sub,
@@ -61,35 +161,10 @@ export const { auth, signIn, signOut } = NextAuth({
         });
 
         user.id = resolvedProfile.person_id;
-        
-        const roles = systemRolesFromGroups(oktaProfile.groups);
-        if (roles.length === 0) {
-          roles.push('user');
-        }
-        
-        const existingGrant = await sql`
-          SELECT id, roles FROM app_grant
-          WHERE person_id = ${resolvedProfile.person_id}
-          AND app_id = 'ledgerlens'
-          AND org_id IS NULL
-        `;
-        
-        if (existingGrant.length === 0) {
-          await sql`
-            INSERT INTO app_grant (person_id, app_id, roles)
-            VALUES (${resolvedProfile.person_id}, 'ledgerlens', ${roles})
-          `;
-        } else {
-          const currentRoles = existingGrant[0].roles;
-          const mergedRoles = [...new Set([...currentRoles, ...roles])];
-          
-          await sql`
-            UPDATE app_grant
-            SET roles = ${mergedRoles}
-            WHERE id = ${existingGrant[0].id}
-          `;
-        }
-        
+        const roles = normalizeRoles(systemRolesFromGroups(oktaProfile.groups));
+        (user as { roles?: string[] }).roles = roles;
+        await upsertLedgerGrant(resolvedProfile.person_id, roles);
+
         return true;
       } catch (error) {
         console.error('[Auth] Sign-in failed:', error);
@@ -104,24 +179,33 @@ export const { auth, signIn, signOut } = NextAuth({
         token.groups = user.groups;
         token.givenName = user.givenName;
         token.familyName = user.familyName;
+        token.isDemo = (user as any).isDemo || false;
+        
+        if ((user as { roles?: string[] }).roles) {
+          token.roles = normalizeRoles((user as { roles: string[] }).roles);
+        }
       }
-      
-      if (token.id) {
+
+      if (token.isDemo || (Array.isArray(token.roles) && token.roles.length > 0)) {
+        return token;
+      }
+
+      if (token.id && !token.isDemo) {
         try {
+          const { sql } = await import('@/lib/db');
           const grants = await sql`
             SELECT roles FROM app_grant
             WHERE person_id = ${token.id as string}
             AND app_id = 'ledgerlens'
           `;
-          
           if (grants.length > 0) {
-            token.roles = grants[0].roles;
-          } else {
+            token.roles = normalizeRoles(grants[0].roles as string[]);
+          } else if (!token.roles) {
             token.roles = ['user'];
           }
         } catch (error) {
-          console.error('[Auth] Failed to fetch roles:', error);
-          token.roles = ['user'];
+          console.warn('[Auth] Failed to fetch roles:', error);
+          if (!token.roles) token.roles = ['user'];
         }
       }
       
@@ -136,6 +220,7 @@ export const { auth, signIn, signOut } = NextAuth({
         session.user.roles = token.roles as string[];
         session.user.givenName = token.givenName as string;
         session.user.familyName = token.familyName as string;
+        session.user.isDemo = Boolean(token.isDemo);
       }
       
       return session;

@@ -41,6 +41,9 @@ export function AuthNav() {
     { href: '/transactions', label: 'Transactions', icon: 'receipt_long' },
     { href: '/forecast', label: 'Forecast', icon: 'trending_up' },
     { href: '/workspace', label: 'Workspace', icon: 'work' },
+    ...(session?.user?.roles?.includes('admin')
+      ? [{ href: '/admin', label: 'Admin', icon: 'admin_panel_settings' }]
+      : []),
   ];
 
   const isActive = (href: string) => {
@@ -73,6 +76,11 @@ export function AuthNav() {
             <span className="text-2xl font-bold text-primary">
               LedgerLens
             </span>
+            {session?.user?.isDemo ? (
+              <span className="text-xs font-semibold uppercase tracking-wide rounded-full bg-teal-700 text-white px-2 py-0.5">
+                Demo
+              </span>
+            ) : null}
           </Link>
 
           {/* Desktop Navigation */}

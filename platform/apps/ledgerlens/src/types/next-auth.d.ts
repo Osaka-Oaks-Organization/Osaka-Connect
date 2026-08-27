@@ -13,6 +13,7 @@ declare module 'next-auth' {
       roles: string[];
       givenName: string;
       familyName: string;
+      isDemo?: boolean;
     };
   }
 
@@ -23,8 +24,10 @@ declare module 'next-auth' {
     image?: string | null;
     oktaSub?: string;
     groups?: string[];
+    roles?: string[];
     givenName?: string;
     familyName?: string;
+    isDemo?: boolean;
   }
 }
 
@@ -36,5 +39,6 @@ declare module 'next-auth/jwt' {
     roles?: string[];
     givenName?: string;
     familyName?: string;
+    isDemo?: boolean;
   }
 }

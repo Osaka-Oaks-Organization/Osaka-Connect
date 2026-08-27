@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ThemeProvider } from '@/components/theme-provider';
 import { SessionProvider } from '@/components/providers/SessionProvider';
 import { AuthNav } from '@/components/AuthNav';
+import { DemoRouteMap } from '@/components/demo-route-map';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -32,6 +33,9 @@ export default function RootLayout({
             disableTransitionOnChange
           >
             <AuthNav />
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <DemoRouteMap />
+            </div>
             {children}
           </ThemeProvider>
         </SessionProvider>

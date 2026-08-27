@@ -33,6 +33,11 @@ const publicRoutes = [
   '/api/auth',
 ];
 
+function pathStartsWith(pathname: string, route: string) {
+  if (route === '/') return pathname === '/';
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -40,24 +45,14 @@ export async function middleware(request: NextRequest) {
   const isApiRoute = pathname.startsWith('/api');
   
   // Check if it's an admin route
-  const isAdminRoute = adminRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
-  
-  // Check if it's a protected route
-  const isProtectedRoute = protectedRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
-
-  // Check if it's a public route
-  const isPublicRoute = publicRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
+  const isAdminRoute = adminRoutes.some((route) => pathStartsWith(pathname, route));
+  const isProtectedRoute = protectedRoutes.some((route) => pathStartsWith(pathname, route));
+  const isPublicRoute = publicRoutes.some((route) => pathStartsWith(pathname, route));
 
   // Get the user's authentication token
   const token = await getToken({
     req: request,
-    secret: process.env.NEXTAUTH_SECRET,
+    secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   });
 
   // Check if user is admin
@@ -68,17 +63,22 @@ export async function middleware(request: NextRequest) {
   if (token) {
     // Admin bypass: Admins can access ALL routes
     if (isAdmin) {
-      // Redirect admin from login page to admin dashboard
       if (pathname === '/login') {
-        return NextResponse.redirect(new URL('/admin', request.url));
+        const callback = request.nextUrl.searchParams.get('callbackUrl');
+        const isDemo = Boolean(token.isDemo);
+        const dest = callback || (isDemo ? '/workspace' : '/admin');
+        return NextResponse.redirect(new URL(dest, request.url));
       }
       return NextResponse.next();
     }
 
-    // Regular authenticated user
-    // Redirect logged-in users away from login page to their workspace
+    // Logged-in users skip /login. Demo sessions land in the workspace so
+    // routing tests start on the app, not the admin panel.
     if (pathname === '/login') {
-      return NextResponse.redirect(new URL('/workspace', request.url));
+      const callback = request.nextUrl.searchParams.get('callbackUrl');
+      const isDemo = Boolean(token.isDemo);
+      const dest = callback || (isAdmin && !isDemo ? '/admin' : '/workspace');
+      return NextResponse.redirect(new URL(dest, request.url));
     }
 
     // Block access to admin routes for non-admins

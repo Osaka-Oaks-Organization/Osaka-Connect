@@ -7,6 +7,9 @@ import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { formatRoles } from '@/lib/rbac';
 import Link from 'next/link';
+import { getProfileClient } from '@/infra/profile';
+import { ProfileEditor } from '@/components/profile-editor';
+import type { ProfileResponse } from '@platform/profile-client';
 
 export default async function ProfilePage() {
   const session = await auth();
@@ -16,6 +19,19 @@ export default async function ProfilePage() {
   }
 
   const { user } = session;
+  let remote: ProfileResponse | null = null;
+  try {
+    remote = await getProfileClient().getProfile(user.id);
+  } catch {
+    remote = null;
+  }
+
+  const displayName = remote?.display_name || user.name || '';
+  const givenName = remote?.given_name || user.givenName || '';
+  const familyName = remote?.family_name || user.familyName || '';
+  const lookupKey = remote?.active_link
+    ? `${remote.active_link.idp}:${remote.active_link.external_sub}`
+    : user.oktaSub || 'Not linked';
 
   return (
     <div className="container mx-auto p-6 max-w-4xl">
@@ -32,8 +48,8 @@ export default async function ProfilePage() {
       <div className="bg-surface-container border border-outline-variant rounded-lg p-8">
         <div className="flex items-start gap-6 mb-8">
           <div className="w-24 h-24 rounded-full bg-primary text-on-primary flex items-center justify-center text-3xl font-bold">
-            {user.name
-              ? user.name
+            {displayName
+              ? displayName
                   .split(' ')
                   .map((n) => n[0])
                   .join('')
@@ -42,7 +58,7 @@ export default async function ProfilePage() {
               : 'U'}
           </div>
           <div className="flex-1">
-            <h1 className="text-3xl font-bold mb-2">{user.name || 'User'}</h1>
+            <h1 className="text-3xl font-bold mb-2">{displayName || 'User'}</h1>
             <p className="text-lg text-on-surface-variant mb-4">{user.email}</p>
             <div className="flex gap-2 flex-wrap">
               {user.roles?.map((role) => (
@@ -72,7 +88,7 @@ export default async function ProfilePage() {
                 <dt className="text-sm font-medium text-on-surface-variant">
                   Full Name
                 </dt>
-                <dd className="mt-1 text-base">{user.name || 'Not provided'}</dd>
+                <dd className="mt-1 text-base">{displayName || 'Not provided'}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">
@@ -85,7 +101,7 @@ export default async function ProfilePage() {
                   Given Name
                 </dt>
                 <dd className="mt-1 text-base">
-                  {user.givenName || 'Not provided'}
+                  {givenName || 'Not provided'}
                 </dd>
               </div>
               <div>
@@ -93,7 +109,7 @@ export default async function ProfilePage() {
                   Family Name
                 </dt>
                 <dd className="mt-1 text-base">
-                  {user.familyName || 'Not provided'}
+                  {familyName || 'Not provided'}
                 </dd>
               </div>
             </dl>
@@ -107,10 +123,18 @@ export default async function ProfilePage() {
             <dl className="space-y-3">
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">
-                  User ID
+                  Person ID
                 </dt>
                 <dd className="mt-1 text-base font-mono text-sm break-all">
                   {user.id}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-on-surface-variant">
+                  Identity link
+                </dt>
+                <dd className="mt-1 text-base font-mono text-sm break-all">
+                  {lookupKey}
                 </dd>
               </div>
               <div>
@@ -123,10 +147,10 @@ export default async function ProfilePage() {
               </div>
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">
-                  Okta Subject
+                  Okta / IdP subject
                 </dt>
                 <dd className="mt-1 text-base font-mono text-sm break-all">
-                  {user.oktaSub || 'Not available'}
+                  {remote?.active_link?.external_sub || user.oktaSub || 'Not available'}
                 </dd>
               </div>
               <div>
@@ -143,14 +167,27 @@ export default async function ProfilePage() {
           </div>
         </div>
 
+        <ProfileEditor
+          personId={user.id}
+          remote={remote}
+          initial={{
+            display_name: displayName,
+            given_name: givenName,
+            family_name: familyName,
+            locale: remote?.locale || 'en',
+            timezone: remote?.timezone || 'America/Chicago',
+          }}
+        />
+
         <div className="mt-8 p-6 bg-surface-container-high border border-outline-variant rounded-lg">
           <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
             <span className="material-symbols-outlined">security</span>
             Authentication Details
           </h2>
           <p className="text-sm text-on-surface-variant mb-4">
-            Your account is authenticated through Okta SSO. All sessions are
-            secured with JWT tokens and expire after 30 days of inactivity.
+            Sign-in resolves the IdP subject into a canonical <code>person_id</code>.
+            App tables store that UUID only. Demo login uses a firebase consumer
+            link so routing tests still create a real profile row.
           </p>
           <div className="flex gap-3">
             <Link
@@ -167,6 +204,18 @@ export default async function ProfilePage() {
             </Link>
           </div>
         </div>
+
+        <ProfileEditor
+          personId={user.id}
+          remote={remote}
+          initial={{
+            display_name: displayName,
+            given_name: givenName,
+            family_name: familyName,
+            locale: remote?.locale || 'en',
+            timezone: remote?.timezone || 'America/Chicago',
+          }}
+        />
 
         {user.roles?.includes('admin') && (
           <div className="mt-8 p-6 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-lg">

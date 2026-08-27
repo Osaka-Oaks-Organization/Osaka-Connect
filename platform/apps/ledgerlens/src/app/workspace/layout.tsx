@@ -16,6 +16,7 @@ export default function WorkspaceLayout({
     { href: '/workspace/documents', label: 'Documents', icon: 'upload_file' },
     { href: '/workspace/math', label: 'Math Lab', icon: 'calculate' },
     { href: '/workspace/credit', label: 'Credit', icon: 'credit_score' },
+    { href: '/workspace/disputes', label: 'Disputes', icon: 'gavel' },
   ];
 
   const isActive = (href: string) => {
