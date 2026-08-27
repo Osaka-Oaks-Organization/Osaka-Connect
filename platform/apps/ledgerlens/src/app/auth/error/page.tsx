@@ -1,17 +1,23 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
 function AuthErrorPageContent() {
   const searchParams = useSearchParams();
   const error = searchParams?.get('error');
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const errorMessages: Record<string, { title: string; message: string }> = {
     Configuration: {
       title: 'Configuration Error',
-      message: 'There is a problem with the server configuration. Please contact support.',
+      message:
+        'NextAuth or Okta is missing a secret, issuer, or redirect URI. The callback must be this origin plus /api/auth/callback/okta, and that exact URL must be listed on the Okta app.',
     },
     AccessDenied: {
       title: 'Access Denied',
@@ -111,6 +117,15 @@ function AuthErrorPageContent() {
             }}
           >
             <strong>Error Code:</strong> {error}
+            {error === 'Configuration' && origin ? (
+              <p style={{ margin: '0.75rem 0 0' }}>
+                Register this redirect URI in Okta:
+                <br />
+                <code>
+                  {origin}/api/auth/callback/okta
+                </code>
+              </p>
+            ) : null}
           </div>
         )}
 

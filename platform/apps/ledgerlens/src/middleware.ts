@@ -30,6 +30,7 @@ const publicRoutes = [
   '/about',
   '/contact',
   '/login',
+  '/auth/error',
   '/api/auth',
 ];
 

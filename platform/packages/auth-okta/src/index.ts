@@ -47,15 +47,15 @@ function usedMfa(claims: Record<string, unknown>): boolean {
 export function oktaConfigFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): OktaConfig {
-  const org = (env.OKTA_ORG_URL ?? env.AUTH_OKTA_ISSUER ?? env.OKTA_ISSUER ?? '').replace(
-    /\/$/,
-    '',
-  );
-  const issuer = org.includes('/oauth2')
-    ? org
-    : org
-      ? `${org}/oauth2/default`
-      : '';
+  const issuerExplicit = (env.OKTA_ISSUER ?? env.AUTH_OKTA_ISSUER ?? '').replace(/\/$/, '');
+  const org = (env.OKTA_ORG_URL ?? '').replace(/\/$/, '');
+  const issuer = issuerExplicit.includes('/oauth2')
+    ? issuerExplicit
+    : org.includes('/oauth2')
+      ? org
+      : org
+        ? `${org}/oauth2/default`
+        : '';
   const clientId = env.AUTH_OKTA_ID ?? env.OKTA_CLIENT_ID ?? '';
   const clientSecret = env.AUTH_OKTA_SECRET ?? env.OKTA_CLIENT_SECRET ?? '';
   const scopeStr = env.OKTA_SCOPES ?? env.AUTH_OKTA_SCOPE ?? 'openid profile email groups';
