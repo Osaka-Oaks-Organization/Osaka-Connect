@@ -9,11 +9,13 @@ import {
   appendTablesToText,
   parseAmountsFromText,
 } from '@/domain/pdf-amounts';
+import { runStatementPipeline } from '@/engine/pipeline';
+import { engineAvailable, engineExtract } from '@/lib/statement-engine';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both';
+type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both' | 'engine';
 
 /**
  * Upload PDF → local extract and/or Adobe OCR + Extract → text + amount aggregator.
@@ -47,6 +49,60 @@ export async function POST(req: Request) {
     let pipeline: string[] = [];
     let ocrNote: string | undefined;
     let rawJson: unknown;
+    let engine:
+      | {
+          pageCount?: number;
+          pages?: unknown;
+          text?: string;
+        }
+      | undefined;
+
+    // Optional Python sidecar. Skipped unless STATEMENT_ENGINE_URL is set
+    // (or the caller asked for mode=engine). Does not replace local/Adobe.
+    if (mode === 'engine' || ((mode === 'auto' || mode === 'both') && process.env.STATEMENT_ENGINE_URL)) {
+      if (await engineAvailable()) {
+        try {
+          const sidecar = await engineExtract(bytes, file.name);
+          engine = {
+            pageCount: sidecar.pageCount,
+            pages: sidecar.pages,
+            text: sidecar.text,
+          };
+          pipeline.push('engine:extract');
+          if (mode === 'engine') {
+            text = sidecar.text ?? '';
+            pageCount = sidecar.pageCount ?? 0;
+          } else if (!text && sidecar.text) {
+            text = sidecar.text;
+            pageCount = sidecar.pageCount ?? pageCount;
+          }
+        } catch (e) {
+          pipeline.push(
+            `engine:failed:${e instanceof Error ? e.message : 'error'}`,
+          );
+          if (mode === 'engine') {
+            return NextResponse.json(
+              {
+                ok: false,
+                error: e instanceof Error ? e.message : 'engine extract failed',
+                pipeline,
+              },
+              { status: 502 },
+            );
+          }
+        }
+      } else if (mode === 'engine') {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              'Statement engine is not running. Start it with docker compose --profile engine up',
+            pipeline,
+          },
+          { status: 503 },
+        );
+      }
+    }
 
     // 1) Local digital-PDF pass (unpdf) — fast, no credentials
     if (mode === 'auto' || mode === 'local' || mode === 'both') {
@@ -115,6 +171,7 @@ export async function POST(req: Request) {
     text = appendTablesToText(text, tables);
     const hits = parseAmountsFromText(text);
     const aggregate = aggregateAmounts(hits);
+    const statement = runStatementPipeline(text, rawJson);
 
     return NextResponse.json({
       ok: true,
@@ -134,6 +191,18 @@ export async function POST(req: Request) {
         ? (rawJson as { elements: unknown[] }).elements.length
         : undefined,
       tableCount: tables.length || undefined,
+      statement: {
+        transactions: statement.transactions,
+        reconcile: statement.reconcile,
+        failureClass: statement.failureClass,
+        headerFields: statement.headerFields,
+        ladder: statement.ladder.map((r) => ({
+          name: r.name,
+          rung: r.rung,
+          locality: r.locality,
+        })),
+      },
+      engine: engine ?? undefined,
     });
   } catch (e) {
     console.error('[pdf/extract]', e);

@@ -19,5 +19,5 @@ if (!databaseUrl) {
 
 const app = createApp(store, serviceToken);
 
-console.log(`[profile-service] listening on :${port}`);
-serve({ fetch: app.fetch, port });
+console.log(`[profile-service] listening on 0.0.0.0:${port}`);
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' });

@@ -205,18 +205,6 @@ export default async function ProfilePage() {
           </div>
         </div>
 
-        <ProfileEditor
-          personId={user.id}
-          remote={remote}
-          initial={{
-            display_name: displayName,
-            given_name: givenName,
-            family_name: familyName,
-            locale: remote?.locale || 'en',
-            timezone: remote?.timezone || 'America/Chicago',
-          }}
-        />
-
         {user.roles?.includes('admin') && (
           <div className="mt-8 p-6 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-lg">
             <h2 className="text-xl font-bold mb-4 flex items-center gap-2 text-red-800 dark:text-red-200">

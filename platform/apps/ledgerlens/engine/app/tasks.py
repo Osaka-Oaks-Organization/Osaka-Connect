@@ -1,0 +1,50 @@
+"""Celery worker. Pipeline modules are complete; this wires the chain."""
+from __future__ import annotations
+
+from celery import Celery, chain
+
+from app.config import settings
+
+celery = Celery("statement-engine", broker=settings.redis_url, backend=settings.redis_url)
+celery.conf.task_default_queue = "pipeline"
+
+
+@celery.task(name="pipeline.extract")
+def extract_task(payload: dict) -> dict:
+    from pathlib import Path
+
+    from app.pipeline.extract import extract
+
+    raw = Path(payload["path"]).read_bytes()
+    pages = extract(raw, payload.get("password"))
+    payload["pageCount"] = len(pages)
+    payload["tiers"] = [p.tier.value for p in pages]
+    return payload
+
+
+@celery.task(name="pipeline.ingest")
+def ingest_task(payload: dict) -> dict:
+    from pathlib import Path
+
+    from app.pipeline.run import ingest
+
+    raw = Path(payload["path"]).read_bytes()
+    result = ingest(
+        raw,
+        password=payload.get("password"),
+        cloud_ocr_allowed=payload.get("cloud_ocr_allowed", True),
+        opening_cents=payload.get("opening_cents"),
+        closing_cents=payload.get("closing_cents"),
+        account_last4=payload.get("account_last4"),
+    )
+    payload["ingest"] = {
+        "ok": result["ok"],
+        "winner": result["winner"],
+        "txnCount": len(result["transactions"]),
+        "reconcile": result["reconcile"],
+    }
+    return payload
+
+
+def ingest_chain(path: str, **kwargs):
+    return chain(extract_task.s({"path": path, **kwargs}), ingest_task.s())

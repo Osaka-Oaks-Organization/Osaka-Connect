@@ -42,6 +42,7 @@
   "exclude": [
     "node_modules",
     "prisma",
-    "scripts"
+    "scripts",
+    "engine"
   ]
 }

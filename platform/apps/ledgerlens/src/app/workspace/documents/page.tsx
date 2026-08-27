@@ -13,7 +13,7 @@ import {
 } from '@/domain/finance';
 import { aggregateAmounts, parseAmountsFromText } from '@/domain/pdf-amounts';
 
-type Mode = 'auto' | 'local' | 'extract' | 'both';
+type Mode = 'auto' | 'local' | 'extract' | 'both' | 'engine';
 
 type AggregatePayload = {
   count: number;
@@ -116,12 +116,49 @@ export default function DocumentsPage() {
 
   return (
     <WorkspaceShell title="Documents — OCR & parse">
+      <div style={{
+        padding: '1rem',
+        marginBottom: '1.5rem',
+        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        borderRadius: '8px',
+        color: '#fff',
+      }}>
+        <h3 style={{ margin: '0 0 0.5rem 0', color: '#fff' }}>
+          🆕 New Document Manager Available!
+        </h3>
+        <p style={{ margin: '0 0 1rem 0', fontSize: '0.95rem', opacity: 0.9 }}>
+          Upload, view, name, and label your documents with the new comprehensive document library interface.
+        </p>
+        <a
+          href="/workspace/documents/manage"
+          style={{
+            display: 'inline-block',
+            padding: '0.75rem 1.5rem',
+            background: '#fff',
+            color: '#667eea',
+            borderRadius: '6px',
+            textDecoration: 'none',
+            fontWeight: 600,
+            transition: 'transform 0.2s',
+          }}
+          onMouseOver={(e) => {
+            e.currentTarget.style.transform = 'scale(1.05)';
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.transform = 'scale(1)';
+          }}
+        >
+          → Open Document Manager
+        </a>
+      </div>
       <div className="docs-grid">
         <div className="panel docs-panel">
           <h2>Upload PDF</h2>
           <p className="muted">
             Pipeline: <strong>unpdf</strong> (local text) → Adobe OCR (scanned)
-            → Adobe Extract (structure/tables) → amount aggregator.
+            → Adobe Extract (structure/tables) → amount aggregator → statement
+            categorizer + reconcile gate. Optional Python sidecar when
+            STATEMENT_ENGINE_URL is set. Existing upload modes are unchanged.
           </p>
           <label className="muted" htmlFor="pdf-mode">
             Mode
@@ -137,6 +174,7 @@ export default function DocumentsPage() {
             <option value="local">Local only (unpdf)</option>
             <option value="extract">Adobe Extract</option>
             <option value="both">OCR + Extract</option>
+            <option value="engine">Python sidecar (STATEMENT_ENGINE_URL)</option>
           </select>
           <input
             type="file"

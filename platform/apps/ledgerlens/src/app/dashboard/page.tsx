@@ -1,5 +1,7 @@
 import { Metadata } from 'next';
 import { AppLayout } from '@/components/app-layout';
+import { DashboardEnginePanel } from '@/components/dashboard-engine-panel';
+import { DemoRouteMap } from '@/components/demo-route-map';
 
 export const metadata: Metadata = {
   title: 'Dashboard | LedgerLens',
@@ -51,6 +53,9 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        <DashboardEnginePanel />
+        <DemoRouteMap />
       </div>
     </div>
     </AppLayout>

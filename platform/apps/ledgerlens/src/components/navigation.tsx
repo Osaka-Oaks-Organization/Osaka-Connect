@@ -13,6 +13,7 @@ export function Navigation() {
     { href: '/transactions', label: 'Transactions' },
     { href: '/forecast', label: 'Forecast' },
     { href: '/workspace', label: 'Workspace' },
+    { href: '/workspace/disputes', label: 'Disputes' },
     { href: '/settings', label: 'Settings' },
   ];
 

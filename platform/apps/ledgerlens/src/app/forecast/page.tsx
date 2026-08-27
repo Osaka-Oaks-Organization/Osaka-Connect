@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import { AppLayout } from '@/components/app-layout';
+import { ForecastEnginePanel } from '@/components/forecast-engine-panel';
 
 export const metadata: Metadata = {
   title: 'Forecast | LedgerLens',
@@ -100,6 +101,7 @@ export default function ForecastPage() {
             </table>
           </div>
         </div>
+        <ForecastEnginePanel />
       </div>
     </div>
     </AppLayout>
