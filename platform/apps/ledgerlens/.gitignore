@@ -1,5 +1,10 @@
+engine/.venv
+engine/**/__pycache__/
+
 .vercel
 .env*
+!.env.example
+!engine/.env.example
 .next
 out
 dist

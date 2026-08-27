@@ -1,0 +1,140 @@
+# The exact provisions this system cites. Nothing outside this list may appear
+# in a generated letter — that's the whole point of a registry.
+#
+# Sync order matters: statute first (govinfo, annual release), then regulations
+# (eCFR, updated daily), then run the Federal Register watcher.
+#
+# `us_code_release_year` must be bumped when OLRC publishes a new annual title.
+us_code_release_year: 2024
+
+sources:
+  - authority: "15 USC"
+    title: 15
+    fetcher: govinfo
+    note: "FCRA, CROA, FDCPA. Statute — the substantive rights."
+
+  - authority: "12 CFR"
+    title: 12
+    part: "1022"
+    fetcher: ecfr
+    note: "Regulation V. CFPB's implementing rules for FCRA."
+
+  - authority: "12 CFR"
+    title: 12
+    part: "1006"
+    fetcher: ecfr
+    note: "Regulation F. Debt collection (FDCPA implementation)."
+
+watch:
+  - {cfr_title: 12, cfr_part: "1022"}
+  - {cfr_title: 12, cfr_part: "1006"}
+  - {cfr_title: 16, cfr_part: "610"}
+
+# ---------------------------------------------------------------------------
+# CONSUMER DISPUTE RIGHTS — cited in letters
+provisions:
+  - key: fcra_dispute_cra
+    authority: "15 USC"
+    citation: "1681i"
+    common_name: "FCRA § 611"
+    summary: >
+      Reinvestigation of disputed information by a consumer reporting agency.
+      Sets the investigation clock, the duty to forward the dispute to the
+      furnisher, deletion of unverifiable items, and reinsertion notice.
+    key_points:
+      - "30-day reinvestigation window; extends to 45 days if the consumer supplies additional information during the initial 30 days — 1681i(a)(1)."
+      - "CRA must provide the furnisher with all relevant information the consumer submitted — 1681i(a)(2)."
+      - "Information that cannot be verified must be deleted or modified — 1681i(a)(5)(A)."
+      - "Deleted items may not be reinserted without furnisher certification, and the consumer must be notified within 5 business days — 1681i(a)(5)(B)."
+      - "A CRA may deem a dispute frivolous and terminate, but must notify within 5 business days with reasons — 1681i(a)(3)."
+      - "Consumer may demand a description of the reinvestigation procedure, including the furnisher contacted; CRA has 15 days — 1681i(a)(7)."
+
+  - key: fcra_furnisher_duties
+    authority: "15 USC"
+    citation: "1681s-2"
+    common_name: "FCRA § 623"
+    summary: >
+      Duties of furnishers of information. Subsection (b) is the one that
+      matters — it triggers only when the furnisher receives dispute notice
+      from a CRA, which is why the CRA track is usually run first.
+    key_points:
+      - "On notice from a CRA the furnisher must investigate, review all relevant information provided, and report results — 1681s-2(b)(1)."
+      - "Inaccurate or incomplete information must be corrected with every CRA it was furnished to — 1681s-2(b)(1)(D)–(E)."
+      - "A furnisher notified of a dispute must mark the item as disputed when reporting it — 1681s-2(a)(3)."
+
+  - key: fcra_direct_dispute
+    authority: "12 CFR"
+    citation: "1022.43"
+    common_name: "Regulation V § 1022.43"
+    summary: >
+      Direct disputes — a consumer may dispute straight to the furnisher,
+      bypassing the CRA. Narrower subject matter than a CRA dispute but often
+      faster, and it creates an independent paper trail.
+    key_points:
+      - "Dispute goes to the address the furnisher designates for disputes."
+      - "Submission must identify the specific information disputed, explain the basis, and include supporting documentation."
+      - "Enumerated exclusions exist for certain dispute types and for disputes the furnisher reasonably determines to be frivolous or irrelevant."
+
+  - key: fcra_obsolete
+    authority: "15 USC"
+    citation: "1681c"
+    common_name: "FCRA § 605"
+    summary: "Time limits on reporting adverse information."
+    key_points:
+      - "Most adverse items: 7 years."
+      - "Bankruptcies: 10 years."
+      - "Reporting periods run from a defined starting point that varies by item type — verify the start date before asserting obsolescence."
+
+  - key: fcra_file_disclosure
+    authority: "15 USC"
+    citation: "1681g"
+    common_name: "FCRA § 609"
+    summary: >
+      Consumer's right to disclosure of the contents of their file. Note this
+      is a DISCLOSURE right, not a dispute mechanism — the widely circulated
+      "609 letter" that demands deletion for lack of a signed contract has no
+      basis in the text. This system does not generate one.
+
+  - key: fcra_identity_theft_block
+    authority: "15 USC"
+    citation: "1681c-2"
+    common_name: "FCRA § 605B"
+    summary: >
+      Block of information resulting from identity theft. Requires an identity
+      theft report. Powerful and fast, and correspondingly serious to misuse —
+      a false report is a federal offense.
+    key_points:
+      - "CRA must block within 4 business days of receiving the required materials."
+      - "Requires an identity theft report as defined in 1681a(q)(4)."
+
+# ---------------------------------------------------------------------------
+# CONSTRAINTS ON THE OPERATOR — enforced in code, not just documented
+  - key: croa_prohibited
+    authority: "15 USC"
+    citation: "1679b"
+    common_name: "CROA § 404"
+    summary: >
+      Prohibited practices for credit repair organizations. This provision is
+      the reason letters/basis.py refuses to emit an unevidenced factual claim.
+    key_points:
+      - "May not make or counsel the making of any untrue or misleading statement to a CRA, creditor, or furnisher."
+      - "May not advise a consumer to alter their identification to prevent association with their existing file."
+      - "No fee may be charged or received before the promised services are fully performed — 1679b(b)."
+
+  - key: croa_disclosure
+    authority: "15 USC"
+    citation: "1679c"
+    common_name: "CROA § 405"
+    summary: "Mandatory written disclosure statement before any contract is executed."
+
+  - key: croa_contract
+    authority: "15 USC"
+    citation: "1679d"
+    common_name: "CROA § 406"
+    summary: "Required written contract terms, including a description of services and total cost."
+
+  - key: croa_cancellation
+    authority: "15 USC"
+    citation: "1679e"
+    common_name: "CROA § 407"
+    summary: "Consumer's 3-business-day right to cancel, with a required notice form."

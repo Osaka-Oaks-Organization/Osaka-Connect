@@ -1,0 +1,155 @@
+# =============================================================================
+# Root-level security pipeline for osaka-oaks-project
+# =============================================================================
+#
+# WHERE THIS GOES
+#   Save as `.gitlab-ci.yml` at the REPOSITORY ROOT (next to Makefile/justfile),
+#   then point GitLab at it:
+#     Settings -> CI/CD -> General pipelines -> CI/CD configuration file
+#     Set to: .gitlab-ci.yml   (currently it resolves to platform/.gitlab-ci.yml)
+#
+#   The `include` at the bottom pulls in your existing platform pipeline
+#   unchanged, so test/build/preview/deploy keep working exactly as they do now.
+#
+# WHY THE CURRENT gitleaks JOB DOES NOT PROTECT YOU
+#   platform/.gitlab-ci.yml has:
+#       gitleaks:
+#         script: gitleaks detect --source . --verbose --redact --no-git
+#         allow_failure: true
+#   Three defects:
+#     1. `allow_failure: true` — the job goes yellow and the pipeline passes.
+#        It found nothing to stop because it was never allowed to stop anything.
+#     2. `--no-git` — scans only the checked-out worktree, never history. A
+#        secret deleted in a later commit stays invisible to it forever.
+#     3. No `--report-path` — the `artifacts: reports: sast:` block references
+#        gl-sast-report.json, which the command never writes. The artifact
+#        upload has been silently failing.
+#   Fixed below.
+# =============================================================================
+
+stages:
+  - security
+  - test
+  - build
+  - preview
+  - deploy
+
+variables:
+  GITLEAKS_VERSION: "8.18.4"
+
+# -----------------------------------------------------------------------------
+# Worktree scan — blocking. Runs on every commit, every branch.
+# Scans the WHOLE repo from the root, not just platform/.
+# -----------------------------------------------------------------------------
+secrets:worktree:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:v${GITLEAKS_VERSION}
+    entrypoint: [""]
+  script:
+    - echo "Scanning working tree for secrets..."
+    - |
+      gitleaks detect \
+        --source "$CI_PROJECT_DIR" \
+        --no-git \
+        --redact \
+        --verbose \
+        --report-format sarif \
+        --report-path gl-secret-detection-report.sarif \
+        --exit-code 1
+  allow_failure: false          # <-- the whole point
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - gl-secret-detection-report.sarif
+
+# -----------------------------------------------------------------------------
+# Full-history scan — blocking on protected branches, advisory elsewhere.
+# GIT_DEPTH: 0 disables the shallow clone; without it there is no history
+# to scan and the job is theatre.
+# -----------------------------------------------------------------------------
+secrets:history:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:v${GITLEAKS_VERSION}
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - echo "Scanning full commit history for secrets..."
+    - |
+      gitleaks detect \
+        --source "$CI_PROJECT_DIR" \
+        --redact \
+        --verbose \
+        --report-format sarif \
+        --report-path gl-secret-history-report.sarif \
+        --exit-code 1
+  allow_failure: false
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - gl-secret-history-report.sarif
+  rules:
+    # Full history is slow; run it on default/protected branches and MRs only.
+    - if: $CI_COMMIT_REF_PROTECTED == "true"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+# -----------------------------------------------------------------------------
+# Structural guard: fail if a secret-bearing path is ever re-added.
+# Cheap, fast, and catches the exact class of mistake that happened here —
+# a filename that slips past .gitignore because of a suffix.
+# -----------------------------------------------------------------------------
+secrets:forbidden-paths:
+  stage: security
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache git
+  script:
+    - |
+      set -eu
+      FORBIDDEN='
+      .env.local.backup
+      .history
+      .key-backup
+      '
+      FAIL=0
+      for p in $FORBIDDEN; do
+        if git ls-files --error-unmatch "$p" >/dev/null 2>&1 \
+           || [ -e "$p" ]; then
+          echo "FORBIDDEN PATH TRACKED: $p"
+          FAIL=1
+        fi
+      done
+      # Any file that looks like a private key, anywhere.
+      if git ls-files | grep -Ei '\.(pem|p12|pfx|key)$' | grep -v '^public\.' ; then
+        echo "Private-key-shaped file is tracked (see list above)."
+        FAIL=1
+      fi
+      # Any .env variant other than the two known-safe templates.
+      if git ls-files | grep -E '(^|/)\.env' \
+         | grep -vE '(^|/)\.env\.(example|template)$' ; then
+        echo "Unexpected .env file is tracked (see list above)."
+        FAIL=1
+      fi
+      if [ "$FAIL" -eq 1 ]; then
+        echo ""
+        echo "Add the path to .gitignore AND run: git rm --cached <path>"
+        exit 1
+      fi
+      echo "No forbidden paths tracked."
+  allow_failure: false
+
+# -----------------------------------------------------------------------------
+# GitLab's own secret detection component (free tier), kept as a second opinion.
+# -----------------------------------------------------------------------------
+include:
+  - component: gitlab.com/components/secret-detection/secret-detection@2.3.0
+    inputs:
+      stage: security
+
+  # Your existing platform pipeline, unchanged.
+  - local: platform/.gitlab-ci.yml

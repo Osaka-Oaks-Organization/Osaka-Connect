@@ -1,0 +1,263 @@
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Deployment Checks for @platform/veterans
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# These checks MUST pass before deploying to production
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Type Check
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:typecheck:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-pnpm
+    paths:
+      - .pnpm-store
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@9.4.0 --activate
+    - pnpm config set store-dir .pnpm-store
+    - cd ../.. && pnpm install --frozen-lockfile
+  script:
+    - cd apps/veterans
+    - pnpm run type-check
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+  artifacts:
+    when: on_failure
+    paths:
+      - apps/veterans/typecheck-errors.log
+    expire_in: 1 week
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Lint Check
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:lint:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-pnpm
+    paths:
+      - .pnpm-store
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@9.4.0 --activate
+    - pnpm config set store-dir .pnpm-store
+    - cd ../.. && pnpm install --frozen-lockfile
+  script:
+    - cd apps/veterans
+    - pnpm run lint
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Unit Tests
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:test:unit:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-pnpm
+    paths:
+      - .pnpm-store
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@9.4.0 --activate
+    - pnpm config set store-dir .pnpm-store
+    - cd ../.. && pnpm install --frozen-lockfile
+  script:
+    - cd apps/veterans
+    - pnpm run test
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: apps/veterans/coverage/cobertura-coverage.xml
+    paths:
+      - apps/veterans/coverage/
+    expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Build Verification (must complete successfully)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:build:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-pnpm
+    paths:
+      - .pnpm-store
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@9.4.0 --activate
+    - pnpm config set store-dir .pnpm-store
+    - cd ../.. && pnpm install --frozen-lockfile
+  script:
+    - cd apps/veterans
+    - pnpm run build
+    - ls -lah .next/
+    - |
+      if [ ! -d ".next/server" ]; then
+        echo "❌ Build output missing .next/server/"
+        exit 1
+      fi
+    - |
+      if [ ! -f ".next/BUILD_ID" ]; then
+        echo "❌ Build output missing .next/BUILD_ID"
+        exit 1
+      fi
+    - echo "✅ Build successful with BUILD_ID: $(cat .next/BUILD_ID)"
+  artifacts:
+    paths:
+      - apps/veterans/.next/BUILD_ID
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Security Checks (gitleaks)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:security:gitleaks:
+  stage: test
+  image: zricethezav/gitleaks:v8.18.2
+  script:
+    - cd apps/veterans
+    - gitleaks detect --source . --verbose --redact --no-git
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Smoke Test (after preview deployment)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:smoke:preview:
+  stage: verify
+  image: curlimages/curl:latest
+  dependencies:
+    - deploy:preview:veterans
+  script:
+    - |
+      if [ -z "$VERCEL_PREVIEW_URL" ]; then
+        echo "❌ VERCEL_PREVIEW_URL not set"
+        exit 1
+      fi
+    
+    # Health check
+    - |
+      echo "🔍 Testing health endpoint..."
+      response=$(curl -s -o /dev/null -w "%{http_code}" "https://${VERCEL_PREVIEW_URL}/api/health")
+      if [ "$response" != "200" ]; then
+        echo "❌ Health check failed with status $response"
+        exit 1
+      fi
+      echo "✅ Health check passed"
+    
+    # Home page loads
+    - |
+      echo "🔍 Testing home page..."
+      response=$(curl -s -o /dev/null -w "%{http_code}" "https://${VERCEL_PREVIEW_URL}/")
+      if [ "$response" != "200" ]; then
+        echo "❌ Home page failed with status $response"
+        exit 1
+      fi
+      echo "✅ Home page loads"
+    
+    # Dashboard (should redirect to auth or load)
+    - |
+      echo "🔍 Testing dashboard..."
+      response=$(curl -s -o /dev/null -w "%{http_code}" -L "https://${VERCEL_PREVIEW_URL}/dashboard")
+      if [ "$response" != "200" ] && [ "$response" != "302" ]; then
+        echo "❌ Dashboard failed with status $response"
+        exit 1
+      fi
+      echo "✅ Dashboard accessible"
+    
+    - echo "✅ All smoke tests passed"
+  
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: false
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Lighthouse Performance Check (Optional)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:lighthouse:
+  stage: verify
+  image: cypress/browsers:node-20.18.0-chrome-131.0.6778.85-1-ff-133.0-edge-131.0.2903.51-1
+  dependencies:
+    - deploy:preview:veterans
+  script:
+    - npm install -g @lhci/cli@0.13.x
+    - |
+      if [ -z "$VERCEL_PREVIEW_URL" ]; then
+        echo "⚠️  VERCEL_PREVIEW_URL not set, skipping"
+        exit 0
+      fi
+    
+    - |
+      echo "🔍 Running Lighthouse CI..."
+      lhci autorun \
+        --collect.url="https://${VERCEL_PREVIEW_URL}/" \
+        --collect.numberOfRuns=3 \
+        --assert.preset="lighthouse:recommended" \
+        --upload.target=temporary-public-storage
+    
+  artifacts:
+    paths:
+      - .lighthouseci/
+    expire_in: 7 days
+  
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: true  # Don't block on performance regressions
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Accessibility Check (Optional)
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+check:accessibility:
+  stage: verify
+  image: node:20-alpine
+  dependencies:
+    - deploy:preview:veterans
+  before_script:
+    - npm install -g pa11y-ci
+  script:
+    - |
+      if [ -z "$VERCEL_PREVIEW_URL" ]; then
+        echo "⚠️  VERCEL_PREVIEW_URL not set, skipping"
+        exit 0
+      fi
+    
+    - |
+      cat > .pa11yci.json << EOF
+      {
+        "defaults": {
+          "timeout": 10000,
+          "standard": "WCAG2AA"
+        },
+        "urls": [
+          "https://${VERCEL_PREVIEW_URL}/",
+          "https://${VERCEL_PREVIEW_URL}/dashboard",
+          "https://${VERCEL_PREVIEW_URL}/contact"
+        ]
+      }
+      EOF
+    
+    - pa11y-ci --config .pa11yci.json
+  
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  allow_failure: true  # Don't block on a11y issues (yet)

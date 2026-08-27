@@ -1,0 +1,42 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic-settings==2.7.1
+SQLAlchemy==2.0.36
+psycopg[binary]==3.2.3
+alembic==1.14.0
+celery==5.4.0
+redis==5.2.1
+boto3==1.35.90
+pdfplumber==0.11.4
+pypdf==5.1.0
+pytesseract==0.3.13
+pdf2image==1.17.0
+Pillow==11.0.0
+pandas==2.2.3
+python-dateutil==2.9.0
+rapidfuzz==3.11.0
+PyYAML==6.0.2
+requests==2.32.3
+
+# --- rung 1: text layer + tesseract (MPL-2.0 / Apache-2.0) ---
+ocrmypdf==16.8.0
+
+# --- rung 2: PaddleOCR PP-StructureV3, local table structure (Apache-2.0) ---
+# paddlepaddle==3.0.0        # CPU. use paddlepaddle-gpu for CUDA
+# paddleocr==3.0.1
+
+# --- rung 3: Docling TableFormer (MIT) ---
+# docling==2.26.0
+
+# --- rung 4: Adobe PDF Extract, 500 txn/mo free ---
+# pdfservices-sdk==4.1.0
+
+# NEVER add: pymupdf/fitz (AGPL-3.0, network copyleft), surya-ocr / marker-pdf
+# (GPL-3.0 + Rail-M model licence, paid above $2M revenue).
+
+# --- profile: field-level encryption + password hashing ---
+cryptography==44.0.0
+argon2-cffi==23.1.0
+pyotp==2.9.0
+qrcode==8.0

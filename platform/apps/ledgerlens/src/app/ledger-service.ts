@@ -1,4 +1,5 @@
-import { BenefitsClaimsService, DirectDepositService, VALettersService } from '@platform/va-api';
+// TODO: Re-enable when @platform/va-api is implemented
+// import { BenefitsClaimsService, DirectDepositService, VALettersService } from '@platform/va-api';
 import { ProfileServiceClient } from '../infra/profile-client';
 import { LedgerRepository, LedgerEntry } from '../domain/ledger-entry';
 
@@ -6,11 +7,13 @@ export class LedgerService {
   constructor(
     private ledgerRepo: LedgerRepository,
     private profileClient: ProfileServiceClient,
-    private benefitsClaimsService: BenefitsClaimsService,
-    private directDepositService: DirectDepositService,
-    private lettersService: VALettersService
+    // private benefitsClaimsService: BenefitsClaimsService,
+    // private directDepositService: DirectDepositService,
+    // private lettersService: VALettersService
   ) {}
 
+  // TODO: Re-enable when @platform/va-api is implemented
+  /*
   async syncVAClaims(personId: string): Promise<LedgerEntry[]> {
     await this.profileClient.checkAccess(personId, 'ledgerlens');
 
@@ -72,6 +75,7 @@ export class LedgerService {
 
     return letters;
   }
+  */
 
   async getLedgerForPerson(personId: string): Promise<LedgerEntry[]> {
     await this.profileClient.checkAccess(personId, 'ledgerlens');

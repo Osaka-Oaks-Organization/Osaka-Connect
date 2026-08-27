@@ -1,0 +1,61 @@
+version: "2026.08.1"
+rules:
+  # ---------------- INCOME (priority 100+) ----------------
+  - {code: payroll, kind: income, sign: credit, priority: 120, confidence: 0.97,
+     pattern: '\b(PAYROLL|DIR ?DEP|DIRECT ?DEP(OSIT)?|SALARY|ADP|GUSTO|PAYCHEX|WORKDAY|INTUIT PAYROLL)\b'}
+  - {code: self_employment, kind: income, sign: credit, priority: 110, confidence: 0.9,
+     pattern: '\b(STRIPE|SQUARE|PAYPAL|VENMO|UPWORK|FIVERR|SHOPIFY|DOORDASH|UBER|LYFT|INSTACART)\b.*\b(PAYOUT|TRANSFER|DEPOSIT|EARNINGS)?\b'}
+  - {code: benefits, kind: income, sign: credit, priority: 110, confidence: 0.95,
+     pattern: '\b(SSA|SOC(IAL)? SEC|VA BENEFIT|UNEMPLOY|EDD|IRS TREAS|TREAS 310|PENSION|ANNUITY)\b'}
+  - {code: rental_income, kind: income, sign: credit, priority: 100, confidence: 0.85,
+     pattern: '\b(RENT (PMT|PAYMENT|RECEIVED)|TENANT|AIRBNB|VRBO)\b'}
+
+  # ---------------- DEBT SERVICE (priority 80-99) ----------------
+  # Highest priority: these drive DTI, misclassification is expensive.
+  - {code: mortgage_payment, kind: debt_payment, sign: debit, priority: 95, confidence: 0.95,
+     pattern: '\b(MORTGAGE|MTG|LOANCARE|MR ?COOPER|ROCKET ?MTG|FREEDOM ?MTG|WELLS FARGO HOME|ESCROW)\b'}
+  - {code: auto_loan, kind: debt_payment, sign: debit, priority: 95, confidence: 0.93,
+     pattern: '\b(AUTO ?(LOAN|PAY)|VEHICLE ?LOAN|ALLY ?FIN|CAPITAL ONE AUTO|TOYOTA ?FIN|HONDA ?FIN|FORD ?CRED|GM ?FIN|CARMAX|CARVANA)\b'}
+  - {code: student_loan, kind: debt_payment, sign: debit, priority: 95, confidence: 0.95,
+     pattern: '\b(NELNET|MOHELA|SALLIE ?MAE|NAVIENT|GREAT ?LAKES|AIDVANTAGE|EDFINANCIAL|DEPT ?OF ?ED|STUDENT ?LOAN)\b'}
+  - {code: credit_card_payment, kind: debt_payment, sign: debit, priority: 90, confidence: 0.93,
+     pattern: '\b(CHASE ?CARD|CARDMEMBER ?SERV|AMEX ?EPAYMENT|AMERICAN ?EXPRESS|DISCOVER ?E-?PAYMENT|CITI ?CARD|CAPITAL ?ONE ?(CRD|MOBILE)?|BARCLAYCARD|SYNCHRONY|COMENITY)\b'}
+  - {code: personal_loan, kind: debt_payment, sign: debit, priority: 85, confidence: 0.85,
+     pattern: '\b(UPSTART|LENDING ?CLUB|SOFI|PROSPER|BEST ?EGG|AVANT|OPPLOANS|ONEMAIN)\b'}
+  # --- credit-repair signals: these matter more than their dollar amount ---
+  - {code: collections, kind: debt_payment, sign: debit, priority: 99, confidence: 0.9,
+     pattern: '\b(COLLECT(ION)?S?|PORTFOLIO ?RECOV|MIDLAND ?(CRED|FUND)|LVNV|ENHANCED ?RECOV|IC ?SYSTEM|CONVERGENT|ARS ?NATIONAL)\b'}
+  - {code: bnpl, kind: debt_payment, sign: debit, priority: 88, confidence: 0.9,
+     pattern: '\b(AFFIRM|KLARNA|AFTERPAY|SEZZLE|ZIP ?PAY|QUADPAY)\b'}
+
+  # ---------------- FEES / DEROGATORY MARKERS ----------------
+  # Surface these in the report: NSF and late-fee frequency is a stronger
+  # underwriting signal than most expense categories.
+  - {code: nsf_fee, kind: fee, sign: debit, priority: 98, confidence: 0.97,
+     pattern: '\b(NSF|INSUFFICIENT ?FUNDS|OVERDRAFT|RETURNED ?ITEM|UNCOLLECTED ?FUNDS)\b'}
+  - {code: late_fee, kind: fee, sign: debit, priority: 97, confidence: 0.95,
+     pattern: '\b(LATE ?(FEE|CHARGE|PAYMENT)|PAST ?DUE ?FEE|DELINQUEN)\b'}
+  - {code: interest_charge, kind: fee, sign: debit, priority: 90, confidence: 0.95,
+     pattern: '\b(INTEREST ?CHARGE(D)?|FINANCE ?CHARGE|PURCHASE ?INTEREST|CASH ?ADVANCE ?FEE)\b'}
+  - {code: bank_fee, kind: fee, sign: debit, priority: 80, confidence: 0.9,
+     pattern: '\b(MONTHLY ?(MAINT|SERVICE) ?FEE|ATM ?FEE|FOREIGN ?TRANS|WIRE ?FEE|ANNUAL ?FEE)\b'}
+
+  # ---------------- TRANSFERS (excluded from all totals) ----------------
+  # Priority 130 — must beat income rules, or self-transfers inflate income
+  # and destroy DTI accuracy. This is the single most common scoring bug.
+  - {code: internal_transfer, kind: transfer, priority: 130, confidence: 0.9,
+     pattern: '\b(TRANSFER ?(TO|FROM)|ONLINE ?TRANSFER|XFER|ZELLE ?(TO|FROM)? ?(SELF)?|TO ?SAVINGS|FROM ?CHECKING|OVERDRAFT ?PROTECT)\b'}
+
+  # ---------------- EXPENSES ----------------
+  - {code: housing, kind: expense, sign: debit, priority: 70, confidence: 0.85,
+     pattern: '\b(RENT|LANDLORD|PROPERTY ?MGMT|HOA|APARTMENT)\b'}
+  - {code: utilities, kind: expense, sign: debit, priority: 65, confidence: 0.9,
+     pattern: '\b(ELECTRIC|PG&?E|CON ?ED|WATER ?DEPT|GAS ?CO|COMCAST|XFINITY|SPECTRUM|VERIZON|AT&?T|T-?MOBILE)\b'}
+  - {code: insurance, kind: expense, sign: debit, priority: 65, confidence: 0.9,
+     pattern: '\b(GEICO|STATE ?FARM|PROGRESSIVE|ALLSTATE|USAA|LIBERTY ?MUT|INSURANCE|PREMIUM)\b'}
+  - {code: groceries, kind: expense, sign: debit, priority: 50, confidence: 0.85,
+     pattern: '\b(SAFEWAY|KROGER|TRADER ?JOE|WHOLE ?FOODS|ALDI|PUBLIX|WEGMANS|COSTCO|WALMART ?(GROCERY|SUPERCENTER)|HEB)\b'}
+  - {code: transport, kind: expense, sign: debit, priority: 50, confidence: 0.8,
+     pattern: '\b(SHELL|CHEVRON|EXXON|BP |ARCO|76 |UBER|LYFT|MTA|BART|PARKING|TOLL)\b'}
+  - {code: medical, kind: expense, sign: debit, priority: 55, confidence: 0.85,
+     pattern: '\b(CVS|WALGREENS|RITE ?AID|HOSPITAL|CLINIC|MEDICAL|DENTAL|PHARMACY|QUEST ?DIAG|LABCORP)\b'}
