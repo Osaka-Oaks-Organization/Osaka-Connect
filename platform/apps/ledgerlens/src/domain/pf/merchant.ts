@@ -1,4 +1,4 @@
-import { normalizeDescription } from '@/engine/money';
+import { normalizeDescription } from '../../engine/money';
 
 const POS_PREFIX =
   /^(SQ|TST|SP|PY|PAYPAL|AMZN|AMAZON|GOOGLE|UBER\s*EATS|DOORDASH|WMT|WM)\s*\*?\s*/i;

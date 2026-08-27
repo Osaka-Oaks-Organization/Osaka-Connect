@@ -103,3 +103,46 @@ model profile {
   updated_at   DateTime @default(now()) @db.Timestamptz(6)
   person       person   @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
+
+/// Personal finance accounts. person_id is Profile Service UUID (no FK).
+model pf_accounts {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id     String    @db.Uuid
+  provider_id   String?
+  institution   String    @default("Manual")
+  name          String
+  type          String
+  subtype       String?
+  current_bal   Decimal?  @default(0) @db.Decimal(14, 2)
+  available_bal Decimal?  @db.Decimal(14, 2)
+  currency      String?   @default("USD") @db.Char(3)
+  is_manual     Boolean?  @default(true)
+  last_synced   DateTime? @db.Timestamptz(6)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([person_id], map: "idx_pf_accounts_person")
+}
+
+model pf_transactions {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id       String    @db.Uuid
+  account_id      String?   @db.Uuid
+  provider_txn_id String?
+  posted_date     DateTime  @db.Date
+  authorized_date DateTime? @db.Date
+  amount          Decimal   @db.Decimal(14, 2)
+  merchant_raw    String?
+  merchant_clean  String?
+  category_slug   String    @default("uncategorized")
+  category_source String    @default("none")
+  is_pending      Boolean?  @default(false)
+  is_transfer     Boolean?  @default(false)
+  is_recurring    Boolean?  @default(false)
+  notes           String?
+  tags            String[]  @default([])
+  split_parent_id String?   @db.Uuid
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@unique([person_id, provider_txn_id])
+  @@index([person_id, posted_date(sort: Desc)], map: "idx_pf_txn_person_date")
+}

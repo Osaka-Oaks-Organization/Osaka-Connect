@@ -1,4 +1,4 @@
-import { classifyDescription } from '@/engine/categorize';
+import { classifyDescription } from '../../engine/categorize';
 import { slugFromEngineCode } from './categories';
 import { cleanMerchant, merchantMatchKey } from './merchant';
 import { firstMatchingRule, type CategoryRuleSpec, type RuleSet } from './rules';

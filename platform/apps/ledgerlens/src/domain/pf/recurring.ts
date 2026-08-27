@@ -1,4 +1,4 @@
-import { detectCadence, monthlyEquivalent } from '@/engine/matrix';
+import { detectCadence, monthlyEquivalent } from '../../engine/matrix';
 import { merchantMatchKey } from './merchant';
 
 export type RecurringTxn = {
