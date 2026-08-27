@@ -26,6 +26,31 @@ load_dotenv() {
 }
 load_dotenv "$ROOT/.env.local"
 
+# After `okta login`, reuse the CLI token if OKTA_API_TOKEN is not set.
+if [[ -z "${OKTA_API_TOKEN:-}" && -f "$HOME/.okta/okta.yaml" ]]; then
+  OKTA_API_TOKEN="$(python3 - <<'PY'
+from pathlib import Path
+text = Path.home().joinpath(".okta/okta.yaml").read_text()
+for part in text.replace(",", " ").replace("}", " ").split():
+    if part.startswith("token:"):
+        print(part.split(":", 1)[1].strip().strip("'\""))
+        break
+PY
+)"
+  export OKTA_API_TOKEN
+fi
+if [[ -z "${OKTA_ORG_URL:-}" && -f "$HOME/.okta/okta.yaml" ]]; then
+  OKTA_ORG_URL="$(python3 - <<'PY'
+from pathlib import Path
+import re
+text = Path.home().joinpath(".okta/okta.yaml").read_text()
+m = re.search(r"orgUrl:\s*'([^']+)'", text)
+print(m.group(1) if m else "")
+PY
+)"
+  export OKTA_ORG_URL
+fi
+
 ORG_URL="${OKTA_ORG_URL:-}"
 CLIENT_ID="${OKTA_CLIENT_ID:-}"
 TOKEN="${OKTA_API_TOKEN:-}"

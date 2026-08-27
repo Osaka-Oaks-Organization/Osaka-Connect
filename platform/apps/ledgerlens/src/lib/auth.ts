@@ -10,16 +10,15 @@ import { getProfileClient } from '@/infra/profile';
 import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/identity';
 
-/** Preview deploys must callback on this host, not production AUTH_URL. */
+/** Preview must callback on the git alias, not the unique VERCEL_URL. */
 function bindVercelAuthUrl() {
   process.env.AUTH_TRUST_HOST = 'true';
-  const vercelUrl = process.env.VERCEL_URL;
-  if (!vercelUrl) return;
-  const origin = vercelUrl.startsWith('http') ? vercelUrl : `https://${vercelUrl}`;
-  if (process.env.VERCEL_ENV !== 'production') {
-    process.env.AUTH_URL = origin;
-    process.env.NEXTAUTH_URL = origin;
-  }
+  if (process.env.VERCEL_ENV === 'production') return;
+  const host = process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL;
+  if (!host) return;
+  const origin = host.startsWith('http') ? host : `https://${host}`;
+  process.env.AUTH_URL = origin;
+  process.env.NEXTAUTH_URL = origin;
 }
 bindVercelAuthUrl();
 
