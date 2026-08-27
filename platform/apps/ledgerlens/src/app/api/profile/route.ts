@@ -41,7 +41,7 @@ export async function GET() {
           isDemo: session.user.isDemo,
         },
       },
-      { status: status === 404 ? 404 : 502 },
+      { status: status === 404 ? 404 : 502 }
     );
   }
 }
@@ -73,7 +73,7 @@ export async function PATCH(req: Request) {
     const status = error instanceof ProfileClientError ? error.status : 502;
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : 'profile save failed' },
-      { status: status >= 400 && status < 600 ? status : 502 },
+      { status: status >= 400 && status < 600 ? status : 502 }
     );
   }
 }

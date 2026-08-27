@@ -52,11 +52,16 @@ export function ProfileEditor({ personId, initial, remote }: Props) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-4 rounded-lg border border-outline-variant bg-surface p-6">
+    <form
+      onSubmit={onSubmit}
+      className="mt-8 space-y-4 rounded-lg border border-outline-variant bg-surface p-6"
+    >
       <h2 className="text-xl font-bold">Edit shared profile</h2>
       <p className="text-sm text-on-surface-variant">
         Saved on Profile Service and keyed by <code className="font-mono">{personId}</code>.
-        {remote ? ' Linked identity is stored as (idp, external_sub), not the Okta client secret.' : ' Profile Service was unreachable — login still works from the session JWT.'}
+        {remote
+          ? ' Linked identity is stored as (idp, external_sub), not the Okta client secret.'
+          : ' Profile Service was unreachable — login still works from the session JWT.'}
       </p>
       <label className="block text-sm font-medium">
         Display name

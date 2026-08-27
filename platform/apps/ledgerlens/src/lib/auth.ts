@@ -59,9 +59,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               }
 
               const user = DEMO_USERS.find(
-                (u) =>
-                  u.email === credentials.email &&
-                  u.password === credentials.password
+                (u) => u.email === credentials.email && u.password === credentials.password
               );
 
               if (!user) {
@@ -117,7 +115,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         ]
       : []),
   ],
-  
+
   callbacks: {
     async signIn({ user, account, profile }) {
       try {
@@ -180,7 +178,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.givenName = user.givenName;
         token.familyName = user.familyName;
         token.isDemo = (user as any).isDemo || false;
-        
+
         if ((user as { roles?: string[] }).roles) {
           token.roles = normalizeRoles((user as { roles: string[] }).roles);
         }
@@ -208,7 +206,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (!token.roles) token.roles = ['user'];
         }
       }
-      
+
       return token;
     },
 
@@ -222,20 +220,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.familyName = token.familyName as string;
         session.user.isDemo = Boolean(token.isDemo);
       }
-      
+
       return session;
     },
   },
-  
+
   pages: {
     signIn: '/login',
     error: '/auth/error',
   },
-  
+
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
-  
+
   debug: process.env.NODE_ENV === 'development',
 });

@@ -36,10 +36,7 @@ export default async function ProfilePage() {
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="mb-6">
-        <Link
-          href="/workspace"
-          className="text-primary hover:underline flex items-center gap-2"
-        >
+        <Link href="/workspace" className="text-primary hover:underline flex items-center gap-2">
           <span className="material-symbols-outlined text-sm">arrow_back</span>
           Back to Workspace
         </Link>
@@ -85,32 +82,20 @@ export default async function ProfilePage() {
             </h2>
             <dl className="space-y-3">
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Full Name
-                </dt>
+                <dt className="text-sm font-medium text-on-surface-variant">Full Name</dt>
                 <dd className="mt-1 text-base">{displayName || 'Not provided'}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Email Address
-                </dt>
+                <dt className="text-sm font-medium text-on-surface-variant">Email Address</dt>
                 <dd className="mt-1 text-base">{user.email || 'Not provided'}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Given Name
-                </dt>
-                <dd className="mt-1 text-base">
-                  {givenName || 'Not provided'}
-                </dd>
+                <dt className="text-sm font-medium text-on-surface-variant">Given Name</dt>
+                <dd className="mt-1 text-base">{givenName || 'Not provided'}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Family Name
-                </dt>
-                <dd className="mt-1 text-base">
-                  {familyName || 'Not provided'}
-                </dd>
+                <dt className="text-sm font-medium text-on-surface-variant">Family Name</dt>
+                <dd className="mt-1 text-base">{familyName || 'Not provided'}</dd>
               </div>
             </dl>
           </div>
@@ -122,45 +107,27 @@ export default async function ProfilePage() {
             </h2>
             <dl className="space-y-3">
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Person ID
-                </dt>
-                <dd className="mt-1 text-base font-mono text-sm break-all">
-                  {user.id}
-                </dd>
+                <dt className="text-sm font-medium text-on-surface-variant">Person ID</dt>
+                <dd className="mt-1 text-base font-mono text-sm break-all">{user.id}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Identity link
-                </dt>
-                <dd className="mt-1 text-base font-mono text-sm break-all">
-                  {lookupKey}
-                </dd>
+                <dt className="text-sm font-medium text-on-surface-variant">Identity link</dt>
+                <dd className="mt-1 text-base font-mono text-sm break-all">{lookupKey}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Roles
-                </dt>
-                <dd className="mt-1 text-base">
-                  {formatRoles(user.roles)}
-                </dd>
+                <dt className="text-sm font-medium text-on-surface-variant">Roles</dt>
+                <dd className="mt-1 text-base">{formatRoles(user.roles)}</dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Okta / IdP subject
-                </dt>
+                <dt className="text-sm font-medium text-on-surface-variant">Okta / IdP subject</dt>
                 <dd className="mt-1 text-base font-mono text-sm break-all">
                   {remote?.active_link?.external_sub || user.oktaSub || 'Not available'}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-on-surface-variant">
-                  Groups
-                </dt>
+                <dt className="text-sm font-medium text-on-surface-variant">Groups</dt>
                 <dd className="mt-1 text-base">
-                  {user.groups && user.groups.length > 0
-                    ? user.groups.join(', ')
-                    : 'No groups'}
+                  {user.groups && user.groups.length > 0 ? user.groups.join(', ') : 'No groups'}
                 </dd>
               </div>
             </dl>
@@ -185,9 +152,9 @@ export default async function ProfilePage() {
             Authentication Details
           </h2>
           <p className="text-sm text-on-surface-variant mb-4">
-            Sign-in resolves the IdP subject into a canonical <code>person_id</code>.
-            App tables store that UUID only. Demo login uses a firebase consumer
-            link so routing tests still create a real profile row.
+            Sign-in resolves the IdP subject into a canonical <code>person_id</code>. App tables
+            store that UUID only. Demo login uses a firebase consumer link so routing tests still
+            create a real profile row.
           </p>
           <div className="flex gap-3">
             <Link
@@ -212,16 +179,14 @@ export default async function ProfilePage() {
               Administrator Access
             </h2>
             <p className="text-sm text-red-700 dark:text-red-300 mb-4">
-              You have administrator privileges. You can access all routes and
-              perform administrative actions.
+              You have administrator privileges. You can access all routes and perform
+              administrative actions.
             </p>
             <Link
               href="/admin"
               className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors"
             >
-              <span className="material-symbols-outlined text-sm">
-                admin_panel_settings
-              </span>
+              <span className="material-symbols-outlined text-sm">admin_panel_settings</span>
               Admin Dashboard
             </Link>
           </div>
