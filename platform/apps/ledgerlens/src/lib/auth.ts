@@ -14,8 +14,9 @@ import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/iden
 function bindVercelAuthUrl() {
   process.env.AUTH_TRUST_HOST = 'true';
   const vercelUrl = process.env.VERCEL_URL;
-  if (process.env.VERCEL_ENV === 'preview' && vercelUrl) {
-    const origin = vercelUrl.startsWith('http') ? vercelUrl : `https://${vercelUrl}`;
+  if (!vercelUrl) return;
+  const origin = vercelUrl.startsWith('http') ? vercelUrl : `https://${vercelUrl}`;
+  if (process.env.VERCEL_ENV !== 'production') {
     process.env.AUTH_URL = origin;
     process.env.NEXTAUTH_URL = origin;
   }

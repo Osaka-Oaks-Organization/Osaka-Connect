@@ -117,8 +117,10 @@ function LoginPageContent() {
             {error === 'OAuthCreateAccount' && 'Could not create account'}
             {error === 'Callback' && 'Error in callback handler'}
             {error === 'CredentialsSignin' && 'Invalid demo email or password'}
+            {error === 'Configuration' &&
+              'NextAuth is missing AUTH_SECRET or Okta issuer/client values, or AUTH_URL points at a different host. Open /api/auth/ready on this same origin.'}
             {error === 'Default' && 'An unexpected error occurred'}
-            {!['OAuthSignin', 'OAuthCallback', 'OAuthCreateAccount', 'Callback', 'CredentialsSignin', 'Default', 'AdminAccessRequired'].includes(error) && error}
+            {!['OAuthSignin', 'OAuthCallback', 'OAuthCreateAccount', 'Callback', 'CredentialsSignin', 'Configuration', 'Default', 'AdminAccessRequired'].includes(error) && error}
           </div>
         )}
 

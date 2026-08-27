@@ -53,8 +53,9 @@ redirects.update(
     [
         "http://localhost:3001/api/auth/callback/okta",
         "https://osaka-ledgerlens.vercel.app/api/auth/callback/okta",
+        "https://osakaoaks.org/api/auth/callback/okta",
         "https://osaka-ledgerlens-git-feat-ledgerlens-1ef530-jorelfujis-projects.vercel.app/api/auth/callback/okta",
-        "https://*.vercel.app/api/auth/callback/okta",
+        "https://*-jorelfujis-projects.vercel.app/api/auth/callback/okta",
     ]
 )
 logouts = set(oauth.get("post_logout_redirect_uris") or [])
@@ -62,6 +63,7 @@ logouts.update(
     [
         "http://localhost:3001",
         "https://osaka-ledgerlens.vercel.app",
+        "https://osakaoaks.org",
         "https://osaka-ledgerlens-git-feat-ledgerlens-1ef530-jorelfujis-projects.vercel.app",
     ]
 )
