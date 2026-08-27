@@ -34,8 +34,8 @@ const nextConfig = {
   ...(!isFirebase
     ? {
         experimental: {
-          // Docker copies the platform/ tree; Vercel clones the git repo (CODE/).
-          outputFileTracingRoot: join(__dirname, isDocker ? '../..' : '../../..'),
+          // pnpm workspace root is platform/ (Docker and Vercel).
+          outputFileTracingRoot: join(__dirname, '../..'),
           serverComponentsExternalPackages: ['unpdf', 'jszip'],
         },
       }

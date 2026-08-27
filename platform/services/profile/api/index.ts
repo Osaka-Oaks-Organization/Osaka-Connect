@@ -10,16 +10,50 @@ export const config = { runtime: 'nodejs' };
 let store: ProfileStore | undefined;
 let honoHandler: ReturnType<typeof handle> | undefined;
 
+function postgresAuthFailed(err: unknown): boolean {
+  const e = err as { code?: string; message?: string };
+  return e?.code === '28P01' || /password authentication failed/i.test(String(e?.message ?? err));
+}
+
+function withPostgresFallback(primary: ProfileStore, fallback: ProfileStore): ProfileStore {
+  let useFallback = false;
+  const wrap = <K extends keyof ProfileStore>(key: K): ProfileStore[K] => {
+    return (async (...args: never[]) => {
+      const target = useFallback ? fallback : primary;
+      try {
+        return await (target[key] as (...a: never[]) => Promise<unknown>)(...args);
+      } catch (err) {
+        if (!useFallback && postgresAuthFailed(err)) {
+          console.warn('[profile-service] postgres auth failed; using in-memory store');
+          useFallback = true;
+          return await (fallback[key] as (...a: never[]) => Promise<unknown>)(...args);
+        }
+        throw err;
+      }
+    }) as ProfileStore[K];
+  };
+  return {
+    findLink: wrap('findLink'),
+    getPerson: wrap('getPerson'),
+    getProfile: wrap('getProfile'),
+    listGrants: wrap('listGrants'),
+    createPersonBundle: wrap('createPersonBundle'),
+    insertLink: wrap('insertLink'),
+    updateLink: wrap('updateLink'),
+    updateProfile: wrap('updateProfile'),
+  };
+}
+
 function getStore(): ProfileStore {
   if (!store) {
     const databaseUrl = process.env.DATABASE_URL;
-    store = databaseUrl
-      ? createPostgresStore(databaseUrl)
-      : createMemoryStore();
-    if (!databaseUrl) {
+    if (databaseUrl) {
+      store = withPostgresFallback(createPostgresStore(databaseUrl), createMemoryStore());
+    } else {
       console.warn(
         '[profile-service] DATABASE_URL unset — in-memory store (resets on cold start)',
       );
+      store = createMemoryStore();
     }
   }
   return store;
