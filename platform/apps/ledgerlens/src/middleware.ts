@@ -12,6 +12,8 @@ const protectedRoutes = [
   '/workspace',
   '/transactions',
   '/forecast',
+  '/budget',
+  '/goals',
   '/api/ledger',
   '/api/activity',
   '/api/profile',

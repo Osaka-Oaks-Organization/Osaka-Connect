@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { oktaConfigFromEnv } from '@platform/auth-okta';
+import { ledgerlensOktaIssuer } from '@/lib/okta-issuer';
 
 export const dynamic = 'force-dynamic';
 
 /** Safe diagnostics for NextAuth Configuration errors. Never returns secrets. */
 export async function GET() {
-  const okta = oktaConfigFromEnv(process.env);
+  const raw = oktaConfigFromEnv(process.env);
+  const okta = { ...raw, issuer: ledgerlensOktaIssuer(raw.issuer) };
   const origin =
     process.env.AUTH_URL ||
     process.env.NEXTAUTH_URL ||

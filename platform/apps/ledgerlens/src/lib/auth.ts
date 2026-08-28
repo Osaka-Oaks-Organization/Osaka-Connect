@@ -4,11 +4,12 @@
  */
 
 import NextAuth from 'next-auth';
-import type { OIDCConfig } from 'next-auth/providers/index';
 import Credentials from 'next-auth/providers/credentials';
+import type { OIDCConfig } from 'next-auth/providers/index';
 import { getProfileClient } from '@/infra/profile';
 import { oktaConfigFromEnv, mapOktaClaims, systemRolesFromGroups } from '@platform/auth-okta';
 import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/identity';
+import { ledgerlensOktaIssuer } from '@/lib/okta-issuer';
 
 /**
  * Preview users open the git alias, not the unique VERCEL_URL host.
@@ -18,20 +19,34 @@ import { normalizeRoles, resolveDemoPerson, upsertLedgerGrant } from '@/lib/iden
  */
 function bindVercelAuthUrl() {
   process.env.AUTH_TRUST_HOST = 'true';
+  if (!process.env.AUTH_SECRET && process.env.NEXTAUTH_SECRET) {
+    process.env.AUTH_SECRET = process.env.NEXTAUTH_SECRET;
+  }
+
   if (process.env.VERCEL_ENV === 'production') return;
-  const branch = process.env.VERCEL_BRANCH_URL;
-  if (branch) {
-    const origin = branch.startsWith('http') ? branch : `https://${branch}`;
-    process.env.AUTH_URL = origin;
-    process.env.NEXTAUTH_URL = origin;
+
+  if (process.env.VERCEL) {
+    const branch = process.env.VERCEL_BRANCH_URL;
+    if (branch) {
+      const origin = branch.startsWith('http') ? branch : `https://${branch}`;
+      process.env.AUTH_URL = origin;
+      process.env.NEXTAUTH_URL = origin;
+    }
     return;
   }
-  delete process.env.AUTH_URL;
-  delete process.env.NEXTAUTH_URL;
+
+  // Local: keep .env NEXTAUTH_URL. Wiping it makes Auth.js emit a state Okta rejects.
+  const local =
+    process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'http://localhost:3001';
+  process.env.AUTH_URL = local;
+  process.env.NEXTAUTH_URL = local;
 }
 bindVercelAuthUrl();
 
-const oktaConfig = oktaConfigFromEnv(process.env);
+const rawOkta = oktaConfigFromEnv(process.env);
+const oktaConfig = { ...rawOkta, issuer: ledgerlensOktaIssuer(rawOkta.issuer) };
+/** Okta requires `state`, but rejects Auth.js JWT states. PKCE binds the callback. */
+const oktaAuthorizeState = `ll${crypto.randomUUID().replace(/-/g, '')}`;
 const ENABLE_DEMO_LOGIN =
   process.env.ENABLE_DEMO_LOGIN === 'true' ||
   process.env.DEMO_LOGIN === 'true' ||
@@ -109,22 +124,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             id: 'okta',
             name: 'Okta',
             type: 'oidc',
-            issuer: oktaConfig.issuer,
-            wellKnown: `${oktaConfig.issuer}/.well-known/openid-configuration`,
             clientId: oktaConfig.clientId,
             clientSecret: oktaConfig.clientSecret,
+            issuer: oktaConfig.issuer,
+            // Do not use next-auth/providers/okta: it defaults checks to
+            // ['pkce','state'] and Auth.js deep-merges arrays, so state cannot
+            // be removed. That state value is a JWT; Okta Integrator returns 400.
+            checks: ['pkce'],
             authorization: {
               url: `${oktaConfig.issuer}/v1/authorize`,
               params: {
                 scope: oktaConfig.scopes.join(' '),
-                response_type: 'code',
+                state: oktaAuthorizeState,
               },
             },
             token: `${oktaConfig.issuer}/v1/token`,
             userinfo: `${oktaConfig.issuer}/v1/userinfo`,
             profile(profile) {
               const mapped = mapOktaClaims(profile);
-
               return {
                 id: mapped.external_sub,
                 email: mapped.verified_email,
@@ -137,7 +154,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                 isDemo: false,
               };
             },
-          } as OIDCConfig<any>,
+          } as OIDCConfig<Record<string, unknown>>,
         ]
       : []),
   ],

@@ -17,7 +17,11 @@ function LoginPageContent() {
   const [password, setPassword] = useState('admin123');
   const searchParams = useSearchParams();
   const error = searchParams?.get('error');
-  const callbackUrl = searchParams?.get('callbackUrl') || '/workspace';
+  const rawCallback = searchParams?.get('callbackUrl') || '/workspace';
+  const callbackUrl =
+    rawCallback.startsWith('/') && !rawCallback.startsWith('//')
+      ? rawCallback
+      : '/workspace';
   const isAdminRequired = error === 'AdminAccessRequired';
 
   useEffect(() => {

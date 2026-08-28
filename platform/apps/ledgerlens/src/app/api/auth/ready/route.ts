@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { oktaConfigFromEnv } from '@platform/auth-okta';
+import { ledgerlensOktaIssuer } from '@/lib/okta-issuer';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const okta = oktaConfigFromEnv(process.env);
+  const raw = oktaConfigFromEnv(process.env);
+  const okta = { ...raw, issuer: ledgerlensOktaIssuer(raw.issuer) };
   const origin = new URL(request.url).origin;
   return NextResponse.json({
     ok: true,
