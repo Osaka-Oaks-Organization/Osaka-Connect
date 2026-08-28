@@ -119,10 +119,13 @@ export async function createTransaction(
     provider_category?: string | null;
   },
 ): Promise<PfTxn> {
-  const [rules, memory] = await Promise.all([
-    loadRules(personId),
-    loadMemory(personId),
-  ]);
+  let rules: CategoryRuleSpec[] = [];
+  let memory: { matchKey: string; categorySlug: string }[] = [];
+  try {
+    [rules, memory] = await Promise.all([loadRules(personId), loadMemory(personId)]);
+  } catch (err) {
+    if (!isMissingRelation(err)) throw err;
+  }
   const verdict = classifyLine(
     {
       merchantRaw: input.merchant_raw,
@@ -131,24 +134,41 @@ export async function createTransaction(
     },
     { userRules: rules, memory },
   );
+  const values = {
+    personId,
+    accountId: input.account_id ?? null,
+    providerId: input.provider_txn_id ?? null,
+    posted: input.posted_date,
+    amount: input.amount,
+    raw: input.merchant_raw,
+    clean: verdict.merchantClean,
+    slug: verdict.categorySlug,
+    source: verdict.categorySource,
+    transfer: verdict.isTransfer,
+  };
+  if (input.provider_txn_id) {
+    const rows = await sql`
+      INSERT INTO pf_transactions (
+        person_id, account_id, provider_txn_id, posted_date, amount,
+        merchant_raw, merchant_clean, category_slug, category_source, is_transfer
+      ) VALUES (
+        ${values.personId}, ${values.accountId}, ${values.providerId}, ${values.posted},
+        ${values.amount}, ${values.raw}, ${values.clean}, ${values.slug}, ${values.source}, ${values.transfer}
+      )
+      ON CONFLICT (person_id, provider_txn_id)
+      DO UPDATE SET merchant_raw = EXCLUDED.merchant_raw
+      RETURNING *
+    `;
+    return rows[0] as PfTxn;
+  }
   const rows = await sql`
     INSERT INTO pf_transactions (
-      person_id, account_id, provider_txn_id, posted_date, amount,
+      person_id, account_id, posted_date, amount,
       merchant_raw, merchant_clean, category_slug, category_source, is_transfer
     ) VALUES (
-      ${personId},
-      ${input.account_id ?? null},
-      ${input.provider_txn_id ?? null},
-      ${input.posted_date},
-      ${input.amount},
-      ${input.merchant_raw},
-      ${verdict.merchantClean},
-      ${verdict.categorySlug},
-      ${verdict.categorySource},
-      ${verdict.isTransfer}
+      ${values.personId}, ${values.accountId}, ${values.posted},
+      ${values.amount}, ${values.raw}, ${values.clean}, ${values.slug}, ${values.source}, ${values.transfer}
     )
-    ON CONFLICT (person_id, provider_txn_id)
-    DO UPDATE SET merchant_raw = EXCLUDED.merchant_raw
     RETURNING *
   `;
   return rows[0] as PfTxn;
