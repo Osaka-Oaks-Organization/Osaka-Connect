@@ -1,11 +1,12 @@
 /**
- * Okta discovery and ID tokens advertise the custom domain as `iss`.
- * The native integrator-*.okta.com issuer fails Auth.js OIDC checks
- * (Configuration) and can send authorize with no client_id/state.
+ * Token `iss` and discovery for this org are the custom domain.
+ * Native integrator-*.okta.com is for CLI / Management API only.
+ * Local Node also cannot resolve integrator via getaddrinfo on this machine.
  */
 export function ledgerlensOktaIssuer(issuer: string): string {
   const trimmed = issuer.replace(/\/$/, '');
   if (!trimmed) return trimmed;
+
   try {
     const url = new URL(trimmed);
     if (url.hostname.endsWith('.okta.com')) {

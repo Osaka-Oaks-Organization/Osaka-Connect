@@ -287,5 +287,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
 
-  debug: process.env.NODE_ENV === 'development',
+  // Do not enable in local dev: Auth.js logs the Okta client secret.
+  debug: process.env.AUTH_DEBUG === 'true',
 });

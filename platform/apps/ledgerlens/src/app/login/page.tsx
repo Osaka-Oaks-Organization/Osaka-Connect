@@ -122,7 +122,7 @@ function LoginPageContent() {
             {error === 'Callback' && 'Error in callback handler'}
             {error === 'CredentialsSignin' && 'Invalid demo email or password'}
             {error === 'Configuration' &&
-              'NextAuth is missing AUTH_SECRET or Okta issuer/client values, or AUTH_URL points at a different host. Open /api/auth/ready on this same origin.'}
+              'Okta token exchange failed (often local DNS/VPN). Restart pnpm dev and try Sign in with Okta again, or use demo login.'}
             {error === 'Default' && 'An unexpected error occurred'}
             {!['OAuthSignin', 'OAuthCallback', 'OAuthCreateAccount', 'Callback', 'CredentialsSignin', 'Configuration', 'Default', 'AdminAccessRequired'].includes(error) && error}
           </div>

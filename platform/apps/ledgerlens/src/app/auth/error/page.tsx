@@ -17,7 +17,7 @@ function AuthErrorPageContent() {
     Configuration: {
       title: 'Configuration Error',
       message:
-        'NextAuth or Okta is missing a secret, issuer, or redirect URI. The callback must be this origin plus /api/auth/callback/okta, and that exact URL must be listed on the Okta app.',
+        'Okta sign-in reached LedgerLens, but the token exchange failed. Locally this is usually DNS (VPN/MagicDNS cannot resolve login.osakaoaks.org from Node). Demo login still works without Okta.',
     },
     AccessDenied: {
       title: 'Access Denied',
@@ -118,13 +118,19 @@ function AuthErrorPageContent() {
           >
             <strong>Error Code:</strong> {error}
             {error === 'Configuration' && origin ? (
-              <p style={{ margin: '0.75rem 0 0' }}>
-                Register this redirect URI in Okta:
-                <br />
-                <code>
-                  {origin}/api/auth/callback/okta
-                </code>
-              </p>
+              <div style={{ margin: '0.75rem 0 0' }}>
+                <p style={{ margin: '0 0 0.5rem' }}>
+                  Restart <code>pnpm dev</code>, then try Sign in with Okta again from{' '}
+                  <code>{origin}/login</code>. Demo login still works.
+                </p>
+                <p style={{ margin: 0 }}>
+                  Callback URI:
+                  <br />
+                  <code>
+                    {origin}/api/auth/callback/okta
+                  </code>
+                </p>
+              </div>
             ) : null}
           </div>
         )}
