@@ -4,6 +4,7 @@ import {
   filterLinesByPeriod,
   forecastNet,
   localIsoDate,
+  monthlyEquivalentUsd,
   parseAmountsFromText,
   periodTotals,
 } from './finance';
@@ -156,5 +157,51 @@ describe('finance domain', () => {
     const monthlyNet = 2139.2 - 3624.43;
     expect(forecast.avgDailyNet).toBeCloseTo(Math.round((monthlyNet / 30) * 100) / 100);
     expect(forecast.projected).toBeCloseTo(Math.round(monthlyNet * 3 * 100) / 100);
+  });
+
+  it('converts daily, bi-weekly, and monthly amounts into each window', () => {
+    const date = localIsoDate();
+    const lines = [
+      {
+        id: 'pay',
+        flow: 'income' as const,
+        label: 'paycheck',
+        amount: 2139.2,
+        category: 'wages',
+        date,
+        cadence: 'biweekly' as const,
+      },
+      {
+        id: 'coffee',
+        flow: 'expense' as const,
+        label: 'coffee',
+        amount: 5,
+        category: 'food',
+        date,
+        cadence: 'daily' as const,
+      },
+      {
+        id: 'loan',
+        flow: 'debt' as const,
+        label: 'loan',
+        amount: 3624.43,
+        category: 'loan',
+        date,
+        cadence: 'monthly' as const,
+      },
+    ];
+    const monthlyPay = monthlyEquivalentUsd(2139.2, 'biweekly');
+    const monthlyCoffee = monthlyEquivalentUsd(5, 'daily');
+    const month = periodTotals(lines, 'monthly');
+    const week = periodTotals(lines, 'weekly');
+    expect(month.income).toBeCloseTo(monthlyPay);
+    expect(month.expense).toBe(monthlyCoffee);
+    expect(month.debt).toBe(3624.43);
+    expect(month.net).toBeCloseTo(monthlyPay - monthlyCoffee - 3624.43);
+    expect(week.income).toBeCloseTo(Math.round(monthlyPay * (12 / 52) * 100) / 100);
+    expect(week.expense).toBeCloseTo(Math.round(monthlyCoffee * (12 / 52) * 100) / 100);
+    expect(periodTotals(lines, 'yearly').income).toBeCloseTo(
+      Math.round(monthlyPay * 12 * 100) / 100,
+    );
   });
 });

@@ -14,14 +14,19 @@ import type {
   BudgetPeriod,
   FinanceLine,
   MoneyFlow,
+  PayCadence,
 } from '@/domain/finance';
 import {
   aggregateByCategory,
+  CADENCE_LABEL,
   debtToIncome,
   forecastNet,
   formatPct,
   formatUsd,
   localIsoDate,
+  monthlyEquivalentUsd,
+  normalizeCadence,
+  PAY_CADENCES,
   periodTotals,
   PERIOD_LABEL,
   PERIOD_SUBTITLE,
@@ -40,6 +45,36 @@ const ACTIVITY_KEY = 'ledgerlens.activity.v1';
 
 function uid(): string {
   return crypto.randomUUID();
+}
+
+export function CadenceSelect({
+  value,
+  onChange,
+  disabled,
+  id,
+}: {
+  value: PayCadence;
+  onChange: (cadence: PayCadence) => void;
+  disabled?: boolean;
+  id?: string;
+}) {
+  return (
+    <select
+      id={id}
+      className="cadence-select"
+      aria-label="How often"
+      disabled={disabled}
+      value={normalizeCadence(value)}
+      onChange={(event) => onChange(normalizeCadence(event.target.value))}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {PAY_CADENCES.map((cadence) => (
+        <option key={cadence} value={cadence}>
+          {CADENCE_LABEL[cadence]}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -111,6 +146,7 @@ export function useLedgerStore() {
                   category: item.category,
                   flow: item.flow,
                   amount: item.amount,
+                  cadence: item.cadence,
                 }
               : item,
           ),
@@ -156,6 +192,7 @@ export function useLedgerStore() {
           amount: snapshot.amount,
           category: snapshot.category,
           date: snapshot.date,
+          cadence: snapshot.cadence,
           source: snapshot.source ?? 'manual',
         });
         if (!created) return;
@@ -264,8 +301,6 @@ export function PeriodCards({
   onSelect?: (period: BudgetPeriod | 'all') => void;
 }) {
   const periods: BudgetPeriod[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
-  const weeklyNet = periodTotals(lines, 'weekly').net;
-  const monthlyNet = periodTotals(lines, 'monthly').net;
 
   return (
     <div>
@@ -312,17 +347,12 @@ export function PeriodCards({
         );
       })}
     </div>
-      {lines.length > 0 && weeklyNet === monthlyNet ? (
+      {lines.length > 0 ? (
         <p className="muted period-note">
-          Net is income − expenses − debt. Week and month match because every
-          line is in the last 7 days. Quarter and year scale the 30-day actual.
+          Daily, bi-weekly, and monthly lines convert into each window (bi-weekly
+          is 26 pays a year, not × 2). One-time lines count on their date.
         </p>
-      ) : (
-        <p className="muted period-note">
-          Net is income − expenses − debt. Week and month are actuals; quarter
-          and year are the 30-day pace × 3 and × 12.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -363,14 +393,14 @@ export function DtiPanel({ lines }: { lines: FinanceLine[] }) {
         <h3>Debt-to-income</h3>
         <p className="big-num">{formatPct(dti)}</p>
         <p className="muted">
-          Last 30 days: {formatUsd(monthly.debt)} debt ÷ {formatUsd(monthly.income)} income
+          Monthly equivalent: {formatUsd(monthly.debt)} debt ÷ {formatUsd(monthly.income)} income
         </p>
       </div>
       <div>
         <h3>90-day forecast</h3>
         <p className={`big-num${forecast.projected < 0 ? ' neg' : ''}`}>{formatUsd(forecast.projected)}</p>
         <p className="muted">
-          Last 30 days net {formatUsd(monthly.net)} × 3
+          Monthly net {formatUsd(monthly.net)} × 3
         </p>
       </div>
     </div>
@@ -486,6 +516,7 @@ export function LineTable({
             <th>Date</th>
             <th>Flow</th>
             <th>Name</th>
+            <th>How often</th>
             <th>Category</th>
             <th>Amount</th>
             <th />
@@ -494,7 +525,7 @@ export function LineTable({
         <tbody>
           {lines.length === 0 ? (
             <tr>
-              <td colSpan={6} className="muted">
+              <td colSpan={7} className="muted">
                 Nothing in this view — add a line, upload a document, or clear filters.
               </td>
             </tr>
@@ -520,8 +551,26 @@ export function LineTable({
                     }
                   />
                 </td>
+                <td>
+                  {onUpdate ? (
+                    <CadenceSelect
+                      value={normalizeCadence(line.cadence)}
+                      onChange={(cadence) => onUpdate(line.id, { cadence })}
+                    />
+                  ) : (
+                    CADENCE_LABEL[normalizeCadence(line.cadence)]
+                  )}
+                </td>
                 <td>{line.category}</td>
-                <td>{formatUsd(line.amount)}</td>
+                <td>
+                  {formatUsd(line.amount)}
+                  {normalizeCadence(line.cadence) !== 'once' ? (
+                    <span className="muted amount-equiv">
+                      {formatUsd(monthlyEquivalentUsd(line.amount, normalizeCadence(line.cadence)))}
+                      /mo
+                    </span>
+                  ) : null}
+                </td>
                 <td>
                   {onRemove ? (
                     <button
@@ -561,6 +610,7 @@ export function LineDetail({
   const [flow, setFlow] = useState<MoneyFlow>(line.flow);
   const [amount, setAmount] = useState(String(line.amount));
   const [date, setDate] = useState(line.date.slice(0, 10));
+  const [cadence, setCadence] = useState<PayCadence>(normalizeCadence(line.cadence));
   const suggested = looksLikeOcrDump(line.label)
     ? suggestLedgerLabel(line.label, line.amount)
     : '';
@@ -571,6 +621,7 @@ export function LineDetail({
     setFlow(line.flow);
     setAmount(String(line.amount));
     setDate(line.date.slice(0, 10));
+    setCadence(normalizeCadence(line.cadence));
   }, [line]);
 
   function save() {
@@ -582,6 +633,7 @@ export function LineDetail({
     }
     if (flow !== line.flow) patch.flow = flow;
     if (date !== line.date.slice(0, 10)) patch.date = date;
+    if (cadence !== normalizeCadence(line.cadence)) patch.cadence = cadence;
     if (Number.isFinite(nextAmount) && nextAmount !== line.amount) {
       patch.amount = Math.abs(nextAmount);
     }
@@ -642,6 +694,10 @@ export function LineDetail({
         />
       </label>
       <label>
+        How often
+        <CadenceSelect value={cadence} onChange={setCadence} />
+      </label>
+      <label>
         Date
         <input
           type="date"
@@ -682,6 +738,7 @@ export function AddLineForm({
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('general');
+  const [cadence, setCadence] = useState<PayCadence>('monthly');
 
   return (
     <form
@@ -696,6 +753,7 @@ export function AddLineForm({
           amount: Math.abs(n),
           category,
           date: localIsoDate(),
+          cadence,
           source: 'manual',
         });
         setLabel('');
@@ -723,6 +781,7 @@ export function AddLineForm({
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
+      <CadenceSelect value={cadence} onChange={setCadence} />
       <button type="submit" className="btn btn-primary">
         Add to table
       </button>

@@ -71,9 +71,13 @@ export async function fileUpdateEntry(
   const store = bucket(all, personId);
   const idx = store.entries.findIndex((e) => e.id === entryId);
   if (idx < 0) return null;
+  const current = store.entries[idx];
   const next: LedgerEntry = {
-    ...store.entries[idx],
+    ...current,
     ...updates,
+    metadata: updates.metadata
+      ? { ...current.metadata, ...updates.metadata }
+      : current.metadata,
     updated_at: nowIso(),
   };
   store.entries[idx] = next;

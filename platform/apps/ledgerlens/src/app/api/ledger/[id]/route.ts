@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { normalizeCadence } from '@/domain/finance';
 import {
   deleteLedgerEntry,
   updateLedgerEntry,
@@ -141,7 +142,14 @@ export async function PATCH(
       );
     }
     
-    // Validate amount if provided
+    if (body.cadence !== undefined) {
+      const cadence = normalizeCadence(body.cadence);
+      const previousMeta =
+        body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
+      body.metadata = { ...previousMeta, cadence };
+      delete body.cadence;
+    }
+
     if (body.amount !== undefined) {
       const amount = parseFloat(body.amount);
       if (isNaN(amount) || amount < 0) {

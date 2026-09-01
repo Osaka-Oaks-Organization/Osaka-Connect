@@ -161,41 +161,16 @@ export function periodTotals(
   lines: FinanceLine[],
   period: BudgetPeriod,
 ): PeriodTotals {
-  const scheduled = lines.filter((line) => normalizeCadence(line.cadence) !== 'once');
-  const once = lines.filter((line) => normalizeCadence(line.cadence) === 'once');
   const factor = PROJECT_FACTOR[period];
-
   if (factor) {
-    const monthly = periodTotals(lines, 'monthly');
-    const scaledOnce = scaleTotals(
-      periodTotals(once, 'monthly'),
-      factor,
-      PERIOD_DAYS[period],
-    );
-    const income = roundUsd(
-      scheduled.reduce((sum, line) => sum + (line.flow === 'income' ? lineAmountForPeriod(line, period) : 0), 0) +
-        scaledOnce.income,
-    );
-    const expense = roundUsd(
-      scheduled.reduce((sum, line) => sum + (line.flow === 'expense' ? lineAmountForPeriod(line, period) : 0), 0) +
-        scaledOnce.expense,
-    );
-    const debt = roundUsd(
-      scheduled.reduce((sum, line) => sum + (line.flow === 'debt' ? lineAmountForPeriod(line, period) : 0), 0) +
-        scaledOnce.debt,
-    );
-    return {
-      income,
-      expense,
-      debt,
-      net: cashNet(income, expense, debt),
-      days: PERIOD_DAYS[period],
-      lineCount: monthly.lineCount,
-      projected: true,
-    };
+    return scaleTotals(periodTotals(lines, 'monthly'), factor, PERIOD_DAYS[period]);
   }
 
-  const windowedOnce = filterDatedLines(once, period);
+  const scheduled = lines.filter((line) => normalizeCadence(line.cadence) !== 'once');
+  const windowedOnce = filterDatedLines(
+    lines.filter((line) => normalizeCadence(line.cadence) === 'once'),
+    period,
+  );
   const income = roundUsd(
     scheduled.reduce((sum, line) => sum + (line.flow === 'income' ? lineAmountForPeriod(line, period) : 0), 0) +
       sumByFlow(windowedOnce, 'income'),

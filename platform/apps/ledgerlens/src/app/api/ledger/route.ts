@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { normalizeCadence } from '@/domain/finance';
 import {
   getLedgerEntries,
   getLedgerEntriesByFlow,
@@ -137,6 +138,7 @@ export async function POST(req: Request) {
       );
     }
     
+    const cadence = normalizeCadence(body.cadence ?? body.metadata?.cadence);
     const payload = {
       flow: body.flow,
       label: body.label,
@@ -144,7 +146,7 @@ export async function POST(req: Request) {
       amount: amount.toFixed(2),
       date: body.date,
       source: body.source || 'manual',
-      metadata: body.metadata || {},
+      metadata: { ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}), cadence },
     };
 
     let entry: LedgerEntry;
