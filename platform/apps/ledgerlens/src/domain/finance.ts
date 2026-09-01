@@ -8,6 +8,25 @@ export type MoneyFlow = 'income' | 'expense' | 'debt';
 
 export type BudgetPeriod = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
+/** How often the entered amount hits. One-time lines still use their date. */
+export type PayCadence = 'once' | 'daily' | 'biweekly' | 'monthly';
+
+export const PAY_CADENCES: PayCadence[] = ['once', 'daily', 'biweekly', 'monthly'];
+
+export const CADENCE_LABEL: Record<PayCadence, string> = {
+  once: 'One-time',
+  daily: 'Daily',
+  biweekly: 'Bi-weekly',
+  monthly: 'Monthly',
+};
+
+export function normalizeCadence(value: unknown): PayCadence {
+  if (value === 'once' || value === 'daily' || value === 'biweekly' || value === 'monthly') {
+    return value;
+  }
+  return 'once';
+}
+
 export interface FinanceLine {
   id: string;
   flow: MoneyFlow;
@@ -15,6 +34,7 @@ export interface FinanceLine {
   amount: number;
   category: string;
   date: string; // ISO date
+  cadence?: PayCadence;
   source?: 'manual' | 'ocr' | 'import';
 }
 
@@ -40,8 +60,8 @@ export const PERIOD_LABEL: Record<BudgetPeriod, string> = {
 };
 
 export const PERIOD_SUBTITLE: Record<BudgetPeriod, string> = {
-  weekly: 'Last 7 days',
-  monthly: 'Last 30 days',
+  weekly: '7 days of schedule',
+  monthly: '30 days of schedule',
   quarterly: 'Month × 3',
   yearly: 'Month × 12',
 };
@@ -50,6 +70,30 @@ const PROJECT_FACTOR: Partial<Record<BudgetPeriod, number>> = {
   quarterly: 3,
   yearly: 12,
 };
+
+const MONTHS_IN_PERIOD: Record<BudgetPeriod, number> = {
+  weekly: 12 / 52,
+  monthly: 1,
+  quarterly: 3,
+  yearly: 12,
+};
+
+/**
+ * Convert a repeating amount into a monthly figure.
+ * Daily uses a 30-day month. Bi-weekly is 26 pay periods / 12 months, not × 2.
+ */
+export function monthlyEquivalentUsd(amount: number, cadence: PayCadence): number {
+  if (cadence === 'once') return 0;
+  if (cadence === 'daily') return roundUsd(amount * 30);
+  if (cadence === 'biweekly') return roundUsd((amount * 26) / 12);
+  return roundUsd(amount);
+}
+
+export function lineAmountForPeriod(line: FinanceLine, period: BudgetPeriod): number {
+  const cadence = normalizeCadence(line.cadence);
+  if (cadence === 'once') return 0;
+  return roundUsd(monthlyEquivalentUsd(line.amount, cadence) * MONTHS_IN_PERIOD[period]);
+}
 
 /** YYYY-MM-DD as a local calendar day (avoids UTC shifting the date back). */
 export function parseLedgerDate(iso: string): Date {
@@ -117,29 +161,65 @@ export function periodTotals(
   lines: FinanceLine[],
   period: BudgetPeriod,
 ): PeriodTotals {
+  const scheduled = lines.filter((line) => normalizeCadence(line.cadence) !== 'once');
+  const once = lines.filter((line) => normalizeCadence(line.cadence) === 'once');
   const factor = PROJECT_FACTOR[period];
+
   if (factor) {
-    return scaleTotals(periodTotals(lines, 'monthly'), factor, PERIOD_DAYS[period]);
+    const monthly = periodTotals(lines, 'monthly');
+    const scaledOnce = scaleTotals(
+      periodTotals(once, 'monthly'),
+      factor,
+      PERIOD_DAYS[period],
+    );
+    const income = roundUsd(
+      scheduled.reduce((sum, line) => sum + (line.flow === 'income' ? lineAmountForPeriod(line, period) : 0), 0) +
+        scaledOnce.income,
+    );
+    const expense = roundUsd(
+      scheduled.reduce((sum, line) => sum + (line.flow === 'expense' ? lineAmountForPeriod(line, period) : 0), 0) +
+        scaledOnce.expense,
+    );
+    const debt = roundUsd(
+      scheduled.reduce((sum, line) => sum + (line.flow === 'debt' ? lineAmountForPeriod(line, period) : 0), 0) +
+        scaledOnce.debt,
+    );
+    return {
+      income,
+      expense,
+      debt,
+      net: cashNet(income, expense, debt),
+      days: PERIOD_DAYS[period],
+      lineCount: monthly.lineCount,
+      projected: true,
+    };
   }
-  const windowed = filterLinesByPeriod(lines, period);
-  const income = sumByFlow(windowed, 'income');
-  const expense = sumByFlow(windowed, 'expense');
-  const debt = sumByFlow(windowed, 'debt');
+
+  const windowedOnce = filterDatedLines(once, period);
+  const income = roundUsd(
+    scheduled.reduce((sum, line) => sum + (line.flow === 'income' ? lineAmountForPeriod(line, period) : 0), 0) +
+      sumByFlow(windowedOnce, 'income'),
+  );
+  const expense = roundUsd(
+    scheduled.reduce((sum, line) => sum + (line.flow === 'expense' ? lineAmountForPeriod(line, period) : 0), 0) +
+      sumByFlow(windowedOnce, 'expense'),
+  );
+  const debt = roundUsd(
+    scheduled.reduce((sum, line) => sum + (line.flow === 'debt' ? lineAmountForPeriod(line, period) : 0), 0) +
+      sumByFlow(windowedOnce, 'debt'),
+  );
   return {
     income,
     expense,
     debt,
     net: cashNet(income, expense, debt),
     days: PERIOD_DAYS[period],
-    lineCount: windowed.length,
+    lineCount: scheduled.length + windowedOnce.length,
     projected: false,
   };
 }
 
-export function filterLinesByPeriod(
-  lines: FinanceLine[],
-  period: BudgetPeriod,
-): FinanceLine[] {
+function filterDatedLines(lines: FinanceLine[], period: BudgetPeriod): FinanceLine[] {
   const days = PERIOD_DAYS[period];
   const start = parseLedgerDate(localIsoDate());
   start.setDate(start.getDate() - (days - 1));
@@ -148,6 +228,18 @@ export function filterLinesByPeriod(
     const t = parseLedgerDate(l.date).getTime();
     return Number.isFinite(t) && t >= cutoff;
   });
+}
+
+export function filterLinesByPeriod(
+  lines: FinanceLine[],
+  period: BudgetPeriod,
+): FinanceLine[] {
+  const dated = filterDatedLines(
+    lines.filter((line) => normalizeCadence(line.cadence) === 'once'),
+    period,
+  );
+  const scheduled = lines.filter((line) => normalizeCadence(line.cadence) !== 'once');
+  return [...scheduled, ...dated];
 }
 
 /**
@@ -178,7 +270,10 @@ export function aggregateByCategory(
   const map: Record<string, number> = {};
   for (const l of lines) {
     const key = `${l.flow}:${l.category || 'uncategorized'}`;
-    map[key] = (map[key] ?? 0) + l.amount;
+    const cadence = normalizeCadence(l.cadence);
+    const amount =
+      cadence === 'once' ? l.amount : monthlyEquivalentUsd(l.amount, cadence);
+    map[key] = (map[key] ?? 0) + amount;
   }
   return map;
 }
