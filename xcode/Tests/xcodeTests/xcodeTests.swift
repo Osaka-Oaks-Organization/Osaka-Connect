@@ -275,6 +275,7 @@ import Testing
 @Test func privilegedShellWrapsCommandsForAdministratorPrompt() async throws {
     let command = PrivilegedShell.command("/usr/bin/xcodebuild -license accept")
     #expect(command.contains("/usr/bin/osascript"))
+    #expect(command.contains("<<'APPLESCRIPT'"))
     #expect(command.contains("with administrator privileges"))
     #expect(command.contains("xcodebuild -license accept"))
     try assertValidZsh(command)
@@ -294,17 +295,17 @@ import Testing
 }
 
 @Test func combinedLocalSetupScriptRequestsAdminWithoutBrokenBashQuoting() async throws {
-    let script = LocalSetupScriptBuilder.script(
+    let script = CombinedLocalSetupBuilder.script(
         components: [.xcodeApp, .commandLineTools, .iosSimulator],
         jamfPolicy: .default
     )
 
     #expect(!script.contains("/bin/bash -lc"))
+    #expect(script.contains("<<'APPLESCRIPT'"))
     #expect(script.contains("with administrator privileges"))
     #expect(script.contains("xcodebuild -license accept"))
     #expect(script.contains("xcode-select"))
     #expect(script.contains("xcodebuild -downloadPlatform iOS"))
-    #expect(!script.contains("do shell script") || script.contains("/usr/bin/osascript -e"))
     try assertValidZsh(script)
 }
 
@@ -313,7 +314,7 @@ import Testing
     policy.policyId = "123"
     policy.preferSelfServiceForXcodeApp = true
 
-    let script = LocalSetupScriptBuilder.script(components: [.xcodeApp], jamfPolicy: policy)
+    let script = CombinedLocalSetupBuilder.script(components: [.xcodeApp], jamfPolicy: policy)
     #expect(script.contains("jamfselfservice://content?entity=policy&id=123"))
     try assertValidZsh(script)
 }

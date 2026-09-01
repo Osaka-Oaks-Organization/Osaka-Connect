@@ -224,11 +224,11 @@ final class InstallerViewModel: ObservableObject {
     }
 
     var combinedLocalSetupSteps: [String] {
-        LocalSetupScriptBuilder.steps(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
+        CombinedLocalSetupBuilder.steps(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
     }
 
     var combinedLocalSetupScript: String {
-        LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
+        CombinedLocalSetupBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
     }
 
     var selectedComponentsSorted: [InstallComponent] {
@@ -364,7 +364,7 @@ final class InstallerViewModel: ObservableObject {
         let targets = combinedLocalSetupComponents
         installMode = .customCommand
         selectedComponents = Set(targets)
-        xcodeInstallCommand = LocalSetupScriptBuilder.script(components: targets, jamfPolicy: jamfPolicy)
+        xcodeInstallCommand = CombinedLocalSetupBuilder.script(components: targets, jamfPolicy: jamfPolicy)
         statusTitle = "One-script setup ready"
         statusDetail = "The Xcode install command now installs \(targets.map(\.title).joined(separator: ", ")) in order: launch Xcode, wait for it to appear, accept the license, then run the remaining selected setup steps."
         appendLog("Applied the one-script local setup command to \(targets.map(\.title).joined(separator: ", ")).")
@@ -504,7 +504,7 @@ final class InstallerViewModel: ObservableObject {
             return [
                 WorkflowStep(
                     component: .xcodeApp,
-                    action: .shell(command: LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)),
+                    action: .shell(command: CombinedLocalSetupBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)),
                     fallbackCommand: normalizedFallbackCommand(for: .xcodeApp)
                 )
             ]
@@ -941,7 +941,7 @@ final class InstallerViewModel: ObservableObject {
 
         if xcodeInstallCommand.contains("/bin/bash -lc"),
            (xcodeInstallCommand.contains("xcodebuild -license accept") || xcodeInstallCommand.contains("xcode-select")) {
-            xcodeInstallCommand = LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
+            xcodeInstallCommand = CombinedLocalSetupBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
             didMigrate = true
         }
 
