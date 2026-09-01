@@ -28,45 +28,143 @@ export interface ActivityEvent {
 const PERIOD_DAYS: Record<BudgetPeriod, number> = {
   weekly: 7,
   monthly: 30,
-  quarterly: 91,
+  quarterly: 90,
   yearly: 365,
 };
 
-export function sumByFlow(lines: FinanceLine[], flow: MoneyFlow): number {
-  return lines
-    .filter((l) => l.flow === flow)
-    .reduce((s, l) => s + l.amount, 0);
+export const PERIOD_LABEL: Record<BudgetPeriod, string> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Yearly',
+};
+
+export const PERIOD_SUBTITLE: Record<BudgetPeriod, string> = {
+  weekly: 'Last 7 days',
+  monthly: 'Last 30 days',
+  quarterly: 'Month × 3',
+  yearly: 'Month × 12',
+};
+
+const PROJECT_FACTOR: Partial<Record<BudgetPeriod, number>> = {
+  quarterly: 3,
+  yearly: 12,
+};
+
+/** YYYY-MM-DD as a local calendar day (avoids UTC shifting the date back). */
+export function parseLedgerDate(iso: string): Date {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return new Date(NaN);
+  return new Date(year, month - 1, day);
 }
 
-/** Debt-to-income ratio (monthly basis). Returns null if income is 0. */
+export function localIsoDate(d = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function roundUsd(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function sumByFlow(lines: FinanceLine[], flow: MoneyFlow): number {
+  const total = lines
+    .filter((l) => l.flow === flow)
+    .reduce((s, l) => s + l.amount, 0);
+  return roundUsd(total);
+}
+
+/** Cash left after expenses and debt payments. */
+export function cashNet(income: number, expense: number, debt: number): number {
+  return roundUsd(income - expense - debt);
+}
+
+export type PeriodTotals = {
+  income: number;
+  expense: number;
+  debt: number;
+  net: number;
+  days: number;
+  lineCount: number;
+  projected: boolean;
+};
+
+/** Debt-to-income using the last 30 days (payments vs pay). */
 export function debtToIncome(lines: FinanceLine[]): number | null {
-  const income = sumByFlow(lines, 'income');
-  const debt = sumByFlow(lines, 'debt');
-  if (income <= 0) return null;
-  return debt / income;
+  const monthly = periodTotals(lines, 'monthly');
+  if (monthly.income <= 0) return null;
+  return monthly.debt / monthly.income;
+}
+
+function scaleTotals(base: PeriodTotals, factor: number, days: number): PeriodTotals {
+  const income = roundUsd(base.income * factor);
+  const expense = roundUsd(base.expense * factor);
+  const debt = roundUsd(base.debt * factor);
+  return {
+    income,
+    expense,
+    debt,
+    net: cashNet(income, expense, debt),
+    days,
+    lineCount: base.lineCount,
+    projected: true,
+  };
 }
 
 export function periodTotals(
   lines: FinanceLine[],
   period: BudgetPeriod,
-): { income: number; expense: number; debt: number; net: number } {
-  const days = PERIOD_DAYS[period];
-  const cutoff = Date.now() - days * 86400000;
-  const windowed = lines.filter((l) => new Date(l.date).getTime() >= cutoff);
+): PeriodTotals {
+  const factor = PROJECT_FACTOR[period];
+  if (factor) {
+    return scaleTotals(periodTotals(lines, 'monthly'), factor, PERIOD_DAYS[period]);
+  }
+  const windowed = filterLinesByPeriod(lines, period);
   const income = sumByFlow(windowed, 'income');
   const expense = sumByFlow(windowed, 'expense');
   const debt = sumByFlow(windowed, 'debt');
-  return { income, expense, debt, net: income - expense };
+  return {
+    income,
+    expense,
+    debt,
+    net: cashNet(income, expense, debt),
+    days: PERIOD_DAYS[period],
+    lineCount: windowed.length,
+    projected: false,
+  };
 }
 
-/** Simple forward forecast: average daily net × horizon days. */
+export function filterLinesByPeriod(
+  lines: FinanceLine[],
+  period: BudgetPeriod,
+): FinanceLine[] {
+  const days = PERIOD_DAYS[period];
+  const start = parseLedgerDate(localIsoDate());
+  start.setDate(start.getDate() - (days - 1));
+  const cutoff = start.getTime();
+  return lines.filter((l) => {
+    const t = parseLedgerDate(l.date).getTime();
+    return Number.isFinite(t) && t >= cutoff;
+  });
+}
+
+/**
+ * Project last-30-day net across a horizon.
+ * Uses the 30-day window length (not “one busy day”) so a paycheck is treated
+ * as part of a month, not as a $2,000 day.
+ */
 export function forecastNet(
   lines: FinanceLine[],
   horizonDays: number,
 ): { avgDailyNet: number; projected: number } {
   const last30 = periodTotals(lines, 'monthly');
-  const avgDailyNet = last30.net / 30;
-  return { avgDailyNet, projected: avgDailyNet * horizonDays };
+  const avgDailyNet = roundUsd(last30.net / last30.days);
+  return {
+    avgDailyNet,
+    projected: roundUsd(last30.net * (horizonDays / last30.days)),
+  };
 }
 
 /** Parse dollar amounts from OCR / paste text (shared with PDF pipeline). */

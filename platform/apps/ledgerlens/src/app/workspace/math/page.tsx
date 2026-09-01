@@ -7,10 +7,10 @@ import {
   WorkspaceShell,
   useLedgerStore,
 } from '@/components/ledger-ui';
-import { formatUsd, parseAmountsFromText } from '@/domain/finance';
+import { formatUsd, localIsoDate, parseAmountsFromText } from '@/domain/finance';
 
 export default function MathLabPage() {
-  const { lines, addLine, removeLine } = useLedgerStore();
+  const { lines, addLine, removeLine, updateLine } = useLedgerStore();
   const [scratch, setScratch] = useState(
     'Paste OCR or notes here.\nExample: Rent $1,450.00  Paycheck $3,200.50',
   );
@@ -38,7 +38,7 @@ export default function MathLabPage() {
                   label: p.context.slice(0, 80),
                   amount: Math.abs(p.amount),
                   category: 'math-lab',
-                  date: new Date().toISOString().slice(0, 10),
+                  date: localIsoDate(),
                   source: 'import',
                 });
               }
@@ -50,7 +50,7 @@ export default function MathLabPage() {
         <div className="panel">
           <h2>Manual entry</h2>
           <AddLineForm onAdd={addLine} />
-          <LineTable lines={lines} onRemove={removeLine} />
+          <LineTable lines={lines} onRemove={removeLine} onUpdate={updateLine} />
         </div>
       </div>
     </WorkspaceShell>

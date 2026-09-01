@@ -29,6 +29,7 @@ export function DemoRouteMap() {
   const { data: session } = useSession();
   if (!session?.user?.isDemo) return null;
   if (pathname === '/login') return null;
+  if (pathname?.startsWith('/workspace')) return null;
 
   return (
     <div className="mb-6 rounded-lg border border-teal-700/40 bg-teal-50 p-4 dark:bg-teal-950/40">

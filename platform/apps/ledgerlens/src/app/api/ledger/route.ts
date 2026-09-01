@@ -8,12 +8,18 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import {
   getLedgerEntries,
+  getLedgerEntriesByFlow,
   createLedgerEntry,
   logActivity,
   type LedgerEntry,
 } from '@/lib/db';
+import {
+  fileCreateEntry,
+  fileListEntries,
+  fileLogActivity,
+} from '@/lib/ledger-file-store';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -32,14 +38,23 @@ export async function GET(req: Request) {
       );
     }
     
+    const flow = new URL(req.url).searchParams.get('flow');
     const personId = session.user.id;
-    
-    console.log('[GET /api/ledger]', { personId });
-    
-    // Fetch entries (RLS automatically filters by person_id)
-    const entries = await getLedgerEntries(personId);
-    
-    console.log('[GET /api/ledger] Found entries:', entries.length);
+
+    let entries: LedgerEntry[] = [];
+    try {
+      entries =
+        flow === 'income' || flow === 'expense' || flow === 'debt'
+          ? await getLedgerEntriesByFlow(personId, flow)
+          : await getLedgerEntries(personId);
+    } catch (error) {
+      console.warn('[GET /api/ledger] DB unavailable, using file store', error);
+      const all = await fileListEntries(personId);
+      entries =
+        flow === 'income' || flow === 'expense' || flow === 'debt'
+          ? all.filter((e) => e.flow === flow)
+          : all;
+    }
     
     return NextResponse.json({ 
       ok: true, 
@@ -122,8 +137,7 @@ export async function POST(req: Request) {
       );
     }
     
-    // Create entry
-    const entry = await createLedgerEntry(personId, {
+    const payload = {
       flow: body.flow,
       label: body.label,
       category: body.category,
@@ -131,21 +145,27 @@ export async function POST(req: Request) {
       date: body.date,
       source: body.source || 'manual',
       metadata: body.metadata || {},
-    });
-    
-    console.log('[POST /api/ledger] Created entry:', entry.id);
-    
-    // Log activity
-    await logActivity(
-      personId,
-      'entry',
-      `Added ${body.flow}: ${body.label} $${amount.toFixed(2)}`,
-      {
-        entry_id: entry.id,
-        flow: body.flow,
-        amount: amount.toFixed(2),
-      }
-    );
+    };
+
+    let entry: LedgerEntry;
+    try {
+      entry = await createLedgerEntry(personId, payload);
+      await logActivity(
+        personId,
+        'entry',
+        `Added ${body.flow}: ${body.label} $${amount.toFixed(2)}`,
+        { entry_id: entry.id, flow: body.flow, amount: amount.toFixed(2) },
+      );
+    } catch (error) {
+      console.warn('[POST /api/ledger] DB unavailable, using file store', error);
+      entry = await fileCreateEntry(personId, payload);
+      await fileLogActivity(
+        personId,
+        'entry',
+        `Added ${body.flow}: ${body.label} $${amount.toFixed(2)}`,
+        { entry_id: entry.id },
+      );
+    }
     
     return NextResponse.json({ 
       ok: true, 

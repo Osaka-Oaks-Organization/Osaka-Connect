@@ -17,6 +17,8 @@ services:
     volumes:
       - identity_pgdata:/var/lib/postgresql/data
       - ../../services/profile/schema/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./schema/002_personal_finance.sql:/docker-entrypoint-initdb.d/002_personal_finance.sql:ro
+      - ./schema/003_ledger.sql:/docker-entrypoint-initdb.d/003_ledger.sql:ro
     ports:
       - "5434:5432"
     healthcheck:
@@ -57,16 +59,22 @@ services:
       - "3001:3001"
     env_file:
       - .env.local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - NODE_ENV=production
       - PORT=3001
+      - HOSTNAME=0.0.0.0
       - STATEMENT_ENGINE_URL=${STATEMENT_ENGINE_URL:-http://engine-api:8000}
       - ENABLE_DEMO_LOGIN=true
       - DEMO_LOGIN=true
       - AUTH_TRUST_HOST=true
+      - AUTH_URL=http://localhost:3001
       - NEXTAUTH_URL=http://localhost:3001
       - PROFILE_SERVICE_URL=http://profile-service:8787
       - PROFILE_SERVICE_TOKEN=${PROFILE_SERVICE_TOKEN:-dev-profile-token}
+      # .env.local points at host localhost; that is this container, not Postgres.
+      - DATABASE_URL=postgresql://app:app@identity-postgres:5432/identity?sslmode=disable
     depends_on:
       profile-service:
         condition: service_healthy

@@ -11,8 +11,13 @@ import {
   updateLedgerEntry,
   logActivity,
 } from '@/lib/db';
+import {
+  fileDeleteEntry,
+  fileLogActivity,
+  fileUpdateEntry,
+} from '@/lib/ledger-file-store';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -48,8 +53,13 @@ export async function DELETE(
       );
     }
     
-    // Delete entry (RLS ensures user can only delete their own)
-    const deleted = await deleteLedgerEntry(personId, entryId);
+    let deleted = false;
+    try {
+      deleted = await deleteLedgerEntry(personId, entryId);
+    } catch (error) {
+      console.warn('[DELETE /api/ledger/:id] DB unavailable, using file store', error);
+      deleted = await fileDeleteEntry(personId, entryId);
+    }
     
     if (!deleted) {
       return NextResponse.json(
@@ -57,16 +67,16 @@ export async function DELETE(
         { status: 404 }
       );
     }
-    
-    console.log('[DELETE /api/ledger/:id] Deleted:', entryId);
-    
-    // Log activity
-    await logActivity(
-      personId,
-      'delete',
-      `Removed entry ${entryId.slice(0, 8)}...`,
-      { entry_id: entryId }
-    );
+
+    try {
+      await logActivity(personId, 'delete', `Removed entry ${entryId.slice(0, 8)}...`, {
+        entry_id: entryId,
+      });
+    } catch {
+      await fileLogActivity(personId, 'delete', `Removed entry ${entryId.slice(0, 8)}...`, {
+        entry_id: entryId,
+      });
+    }
     
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -146,8 +156,13 @@ export async function PATCH(
       body.amount = amount.toFixed(2);
     }
     
-    // Update entry (RLS ensures user can only update their own)
-    const updated = await updateLedgerEntry(personId, entryId, body);
+    let updated = null;
+    try {
+      updated = await updateLedgerEntry(personId, entryId, body);
+    } catch (error) {
+      console.warn('[PATCH /api/ledger/:id] DB unavailable, using file store', error);
+      updated = await fileUpdateEntry(personId, entryId, body);
+    }
     
     if (!updated) {
       return NextResponse.json(
@@ -155,16 +170,17 @@ export async function PATCH(
         { status: 404 }
       );
     }
-    
-    console.log('[PATCH /api/ledger/:id] Updated:', entryId);
-    
-    // Log activity
-    await logActivity(
-      personId,
-      'update',
-      `Updated entry ${entryId.slice(0, 8)}...`,
-      { entry_id: entryId, changes: Object.keys(body) }
-    );
+
+    try {
+      await logActivity(personId, 'update', `Updated ${updated.label}`, {
+        entry_id: entryId,
+        changes: Object.keys(body),
+      });
+    } catch {
+      await fileLogActivity(personId, 'update', `Updated ${updated.label}`, {
+        entry_id: entryId,
+      });
+    }
     
     return NextResponse.json({ ok: true, entry: updated });
   } catch (error) {

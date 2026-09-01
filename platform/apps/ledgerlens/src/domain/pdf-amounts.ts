@@ -22,9 +22,9 @@ export type AmountAggregate = {
 };
 
 const INCOME_RE =
-  /\b(income|deposit|payroll|salary|wage|refund|credit|payment\s+received|direct\s+deposit|benefit|va\s+comp|compensation|pension)\b/i;
+  /\b(income|deposit|payroll|salary|wage|refund|credit|payment\s+received|direct\s+deposit|benefit|va\s+comp|compensation|pension|gross|net\s+pay|regular\s+pay|overtime|current\s+earnings|ytd\s+earnings)\b/i;
 const EXPENSE_RE =
-  /\b(expense|paid|purchase|fee|charge|debit|rent|utility|utilities|grocery|subscription|premium|insurance|tax|withdrawal|due|invoice|bill)\b/i;
+  /\b(expense|paid|purchase|fee|charge|debit|rent|utility|utilities|grocery|subscription|premium|insurance|tax|withdrawal|due|invoice|bill|deduction|withholding|fica|oasdi|medicare|federal|state\s+tax|tsp|fehb|retire)\b/i;
 const DEBT_RE =
   /\b(loan|debt|mortgage|principal|interest|balance\s+owed|apr|financed|installment|credit\s+card|owed|owing)\b/i;
 
@@ -131,6 +131,28 @@ export function aggregateAmounts(hits: AmountHit[]): AmountAggregate {
     uniqueAmounts: [...unique].sort((a, b) => b - a),
     count: hits.length,
   };
+}
+
+/** Short label for a review row (OCR context is noisy). */
+export function labelFromContext(context: string): string {
+  const cleaned = context
+    .replace(/(?:USD|US\$|\$)\s*-?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?/gi, ' ')
+    .replace(/(?<![A-Za-z0-9])-?\d{1,3}(?:,\d{3})+\.\d{2}(?!\d)/g, ' ')
+    .replace(/[^A-Za-z0-9&./+\- ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (cleaned || 'Document amount').slice(0, 72);
+}
+
+/**
+ * Default review list: skip OCR noise (page numbers, hours, unlabeled cents).
+ * Users can still reveal every hit in the UI.
+ */
+export function isPrimaryAmountHit(hit: AmountHit): boolean {
+  if (hit.confidence >= 0.55) return true;
+  if (hit.suggestedFlow && Math.abs(hit.amount) >= 10) return true;
+  if (/\$/.test(hit.context) && Math.abs(hit.amount) >= 1) return true;
+  return false;
 }
 
 /** Merge table cell strings into the extract text for better amount discovery. */

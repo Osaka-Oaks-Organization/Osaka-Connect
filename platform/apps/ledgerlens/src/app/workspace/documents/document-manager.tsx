@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { FileText, Upload, Eye, Edit2, Tag, Download, Trash2, Clock, CheckCircle, AlertCircle, Loader } from 'lucide-react';
+import { money } from '@/lib/money-format';
 
 type DocumentStatus = 'uploaded' | 'processing' | 'completed' | 'needs_review' | 'error';
 
@@ -833,7 +834,7 @@ function DocumentViewer({
                   <td>{txn.description}</td>
                   <td>{txn.category || '—'}</td>
                   <td className={txn.amount_cents < 0 ? 'negative' : 'positive'}>
-                    ${(Math.abs(txn.amount_cents) / 100).toFixed(2)}
+                    {money(txn.amount_cents / 100, { signed: true })}
                   </td>
                   <td>{txn.page_num}</td>
                 </tr>

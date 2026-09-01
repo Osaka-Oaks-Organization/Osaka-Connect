@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   aggregateAmounts,
+  isPrimaryAmountHit,
+  labelFromContext,
   parseAmountsFromText,
 } from './pdf-amounts';
 
@@ -38,5 +40,32 @@ describe('pdf-amounts', () => {
   it('skips bare years', () => {
     const hits = parseAmountsFromText('Tax year 2024 summary');
     expect(hits.every((h) => h.amount !== 2024)).toBe(true);
+  });
+
+  it('treats paystub regular pay as income and federal tax as expense', () => {
+    const pay = parseAmountsFromText('CURRENT EARNINGS REGULAR PAY $2,943.20');
+    expect(pay[0]?.suggestedFlow).toBe('income');
+    const tax = parseAmountsFromText('DEDUCTIONS FEDERAL TAX $143.30');
+    expect(tax[0]?.suggestedFlow).toBe('expense');
+  });
+
+  it('builds a short label and flags primary hits', () => {
+    expect(labelFromContext('REGULAR PAY $2,943.20 CURRENT EARNINGS')).toMatch(/REGULAR PAY/i);
+    expect(
+      isPrimaryAmountHit({
+        amount: 2943.2,
+        context: 'REGULAR PAY $2943.20',
+        suggestedFlow: 'income',
+        confidence: 0.75,
+      }),
+    ).toBe(true);
+    expect(
+      isPrimaryAmountHit({
+        amount: 12,
+        context: 'page 12 of 40',
+        suggestedFlow: null,
+        confidence: 0.2,
+      }),
+    ).toBe(false);
   });
 });
