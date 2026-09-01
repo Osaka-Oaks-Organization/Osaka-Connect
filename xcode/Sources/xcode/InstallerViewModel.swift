@@ -62,10 +62,10 @@ final class InstallerViewModel: ObservableObject {
         shouldMirrorLogsToConsole = consoleLogsEnabled
         installMode = environment["XCODE_INSTALLER_MODE"].map(InstallMode.init(defaultingToAppStore:)) ?? .dryRun
         xcodeInstallCommand = defaultExecuteCommand
-        commandLineToolsCommand = environment["XCODE_CLI_COMMAND"] ?? DefaultInstallCommands.commandLineTools
-        simulatorRuntimeCommand = environment["XCODE_SIMULATOR_COMMAND"] ?? DefaultInstallCommands.simulatorRuntime
-        xcodeUninstallCommand = environment["XCODE_XCODEAPP_UNINSTALL_COMMAND"] ?? DefaultInstallCommands.xcodeUninstall
-        commandLineToolsUninstallCommand = environment["XCODE_CLI_UNINSTALL_COMMAND"] ?? DefaultInstallCommands.commandLineToolsUninstall
+        commandLineToolsCommand = environment["XCODE_CLI_COMMAND"] ?? #"/bin/bash -lc 'echo "20% Setting xcode-select for Command Line Tools"; /usr/bin/xcode-select -s "/Applications/Xcode.app/Contents/Developer"; echo "55% Accepting the Xcode license"; /usr/bin/xcodebuild -license accept; echo "100% Running xcodebuild -runFirstLaunch"; /usr/bin/xcodebuild -runFirstLaunch'"#
+        simulatorRuntimeCommand = environment["XCODE_SIMULATOR_COMMAND"] ?? #"/bin/bash -lc 'echo "20% Setting xcode-select for Simulator Runtime"; /usr/bin/xcode-select -s "/Applications/Xcode.app/Contents/Developer"; echo "100% Downloading iOS simulator platform"; /usr/bin/xcodebuild -downloadPlatform iOS'"#
+        xcodeUninstallCommand = environment["XCODE_XCODEAPP_UNINSTALL_COMMAND"] ?? #"/bin/bash -lc 'echo "15% Removing /Applications/Xcode.app"; /bin/rm -rf "/Applications/Xcode.app"; echo "100% Removed /Applications/Xcode.app"'"#
+        commandLineToolsUninstallCommand = environment["XCODE_CLI_UNINSTALL_COMMAND"] ?? #"/bin/bash -lc 'echo "15% Removing /Library/Developer/CommandLineTools"; /bin/rm -rf "/Library/Developer/CommandLineTools"; echo "100% Removed /Library/Developer/CommandLineTools"'"#
         simulatorUninstallCommand = environment["XCODE_SIMULATOR_UNINSTALL_COMMAND"] ?? ""
         allowBrewFallback = false
         xcodeFallbackCommand = environment["XCODE_XCODEAPP_FALLBACK_COMMAND"] ?? ""
@@ -224,11 +224,94 @@ final class InstallerViewModel: ObservableObject {
     }
 
     var combinedLocalSetupSteps: [String] {
-        LocalSetupScriptBuilder.steps(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
+        combinedLocalSetupSteps(for: combinedLocalSetupComponents)
     }
 
     var combinedLocalSetupScript: String {
-        LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
+        combinedLocalSetupScript(for: combinedLocalSetupComponents)
+    }
+
+    private func combinedLocalSetupSteps(for components: [InstallComponent]) -> [String] {
+        let firstStep = jamfPolicy.preferSelfServiceForXcodeApp && jamfPolicy.hasRealPolicyID
+            ? "Open Jamf Self Service to the configured Xcode policy."
+            : "Open the Mac App Store to the Xcode listing."
+        let licenseStep = jamfPolicy.preferSelfServiceForXcodeLicense && jamfPolicy.hasRealXcodeLicensePolicyID
+            ? "Open the configured Xcode License Self Service policy."
+            : "Accept the Xcode license locally with xcodebuild."
+
+        var steps = [
+            firstStep,
+            "Wait until /Applications/Xcode.app is present.",
+            "Switch xcode-select to /Applications/Xcode.app/Contents/Developer.",
+            licenseStep,
+        ]
+
+        if components.contains(.commandLineTools) {
+            steps.append("Run xcodebuild -runFirstLaunch.")
+        }
+
+        if components.contains(.iosSimulator) {
+            steps.append("Download the iOS simulator platform.")
+        }
+
+        return steps
+    }
+
+    private func combinedLocalSetupScript(for components: [InstallComponent]) -> String {
+        let handoffCommand: String
+        if jamfPolicy.preferSelfServiceForXcodeApp, jamfPolicy.hasRealPolicyID {
+            handoffCommand = "echo \"5% Opening Jamf Self Service for Xcode\"; open \"\(jamfPolicy.installationURL)\""
+        } else {
+            handoffCommand = "echo \"5% Opening the Mac App Store for Xcode\"; open \"macappstore://apps.apple.com/app/id497799835\" || open \"https://apps.apple.com/app/id497799835\""
+        }
+
+        let switchCommand = administratorCommand(
+            progress: 45,
+            detail: "Setting xcode-select to /Applications/Xcode.app/Contents/Developer",
+            shellCommand: #"/usr/bin/xcode-select -s "/Applications/Xcode.app/Contents/Developer""#
+        )
+
+        let licenseCommand: String
+        if jamfPolicy.preferSelfServiceForXcodeLicense, jamfPolicy.hasRealXcodeLicensePolicyID {
+            licenseCommand = "echo \"55% Opening Jamf Self Service for Xcode License\"; open \"\(jamfPolicy.xcodeLicenseInstallationURL)\"; sleep 10"
+        } else {
+            licenseCommand = administratorCommand(
+                progress: 55,
+                detail: "Accepting the Xcode license",
+                shellCommand: "/usr/bin/xcodebuild -license accept"
+            )
+        }
+
+        let firstLaunchCommand = components.contains(.commandLineTools)
+            ? administratorCommand(
+                progress: 75,
+                detail: "Running xcodebuild -runFirstLaunch",
+                shellCommand: "/usr/bin/xcodebuild -runFirstLaunch"
+            )
+            : "echo \"75% Skipping Command Line Tools setup\""
+        let simulatorCommand = components.contains(.iosSimulator)
+            ? administratorCommand(
+                progress: 90,
+                detail: "Downloading iOS simulator platform",
+                shellCommand: "/usr/bin/xcodebuild -downloadPlatform iOS"
+            ) + "; echo \"95% Opening Simulator\"; open -a Simulator || true"
+            : "echo \"90% Skipping iOS simulator runtime setup\""
+        let summary = components.map(\.title).joined(separator: ", ")
+
+        return #"/bin/bash -lc 'set -euo pipefail; XCODE_APP="/Applications/Xcode.app"; TIMEOUT_SECONDS=14400; SLEEP_SECONDS=15; ELAPSED=0; __HANDOFF__; echo "15% Waiting for /Applications/Xcode.app"; until [[ -d "$XCODE_APP" ]]; do sleep "$SLEEP_SECONDS"; ELAPSED=$((ELAPSED + SLEEP_SECONDS)); echo "20% Still waiting for Xcode install... ${ELAPSED}s elapsed"; if [[ "$ELAPSED" -ge "$TIMEOUT_SECONDS" ]]; then echo "Timed out waiting for /Applications/Xcode.app"; exit 1; fi; done; echo "35% Found /Applications/Xcode.app"; __SWITCH__; __LICENSE__; __FIRST_LAUNCH__; __SIMULATOR__; echo "100% Setup complete for __SUMMARY__"'"#
+            .replacingOccurrences(of: "__HANDOFF__", with: handoffCommand)
+            .replacingOccurrences(of: "__SWITCH__", with: switchCommand)
+            .replacingOccurrences(of: "__LICENSE__", with: licenseCommand)
+            .replacingOccurrences(of: "__FIRST_LAUNCH__", with: firstLaunchCommand)
+            .replacingOccurrences(of: "__SIMULATOR__", with: simulatorCommand)
+            .replacingOccurrences(of: "__SUMMARY__", with: summary)
+    }
+
+    private func administratorCommand(progress: Int, detail: String, shellCommand: String) -> String {
+        let escaped = shellCommand
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "echo \"\(progress)% \(detail)\"; /usr/bin/osascript -e 'do shell script \"\(escaped)\" with administrator privileges'"
     }
 
     var selectedComponentsSorted: [InstallComponent] {
@@ -364,7 +447,7 @@ final class InstallerViewModel: ObservableObject {
         let targets = combinedLocalSetupComponents
         installMode = .customCommand
         selectedComponents = Set(targets)
-        xcodeInstallCommand = LocalSetupScriptBuilder.script(components: targets, jamfPolicy: jamfPolicy)
+        xcodeInstallCommand = combinedLocalSetupScript(for: targets)
         statusTitle = "One-script setup ready"
         statusDetail = "The Xcode install command now installs \(targets.map(\.title).joined(separator: ", ")) in order: launch Xcode, wait for it to appear, accept the license, then run the remaining selected setup steps."
         appendLog("Applied the one-script local setup command to \(targets.map(\.title).joined(separator: ", ")).")
@@ -504,7 +587,7 @@ final class InstallerViewModel: ObservableObject {
             return [
                 WorkflowStep(
                     component: .xcodeApp,
-                    action: .shell(command: LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)),
+                    action: .shell(command: combinedLocalSetupScript(for: combinedLocalSetupComponents)),
                     fallbackCommand: normalizedFallbackCommand(for: .xcodeApp)
                 )
             ]
@@ -921,47 +1004,6 @@ final class InstallerViewModel: ObservableObject {
 
         backgroundStatusMessage = "This workflow was last cached at \(Self.relativeFormatter.localizedString(for: cached.savedAt, relativeTo: Date())). You can minimize the app and reopen it later to restore the last known state."
         isRestoringCache = false
-        migrateCachedCommandsIfNeeded()
-    }
-
-    private func migrateCachedCommandsIfNeeded() {
-        var didMigrate = false
-
-        if commandLineToolsCommand.contains("xcodebuild -license accept"),
-           !commandLineToolsCommand.contains("with administrator privileges") {
-            commandLineToolsCommand = DefaultInstallCommands.commandLineTools
-            didMigrate = true
-        }
-
-        if simulatorRuntimeCommand.contains("xcode-select -s"),
-           !simulatorRuntimeCommand.contains("with administrator privileges") {
-            simulatorRuntimeCommand = DefaultInstallCommands.simulatorRuntime
-            didMigrate = true
-        }
-
-        if xcodeInstallCommand.contains("/bin/bash -lc"),
-           (xcodeInstallCommand.contains("xcodebuild -license accept") || xcodeInstallCommand.contains("xcode-select")) {
-            xcodeInstallCommand = LocalSetupScriptBuilder.script(components: combinedLocalSetupComponents, jamfPolicy: jamfPolicy)
-            didMigrate = true
-        }
-
-        if xcodeUninstallCommand.contains("/Applications/Xcode.app"),
-           xcodeUninstallCommand.contains("/bin/rm -rf"),
-           !xcodeUninstallCommand.contains("with administrator privileges") {
-            xcodeUninstallCommand = DefaultInstallCommands.xcodeUninstall
-            didMigrate = true
-        }
-
-        if commandLineToolsUninstallCommand.contains("CommandLineTools"),
-           !commandLineToolsUninstallCommand.contains("with administrator privileges") {
-            commandLineToolsUninstallCommand = DefaultInstallCommands.commandLineToolsUninstall
-            didMigrate = true
-        }
-
-        if didMigrate {
-            appendLog("Updated cached install commands so license, xcode-select, and uninstall steps request administrator privileges.")
-            persistCurrentState()
-        }
     }
 
     private func persistCurrentState() {

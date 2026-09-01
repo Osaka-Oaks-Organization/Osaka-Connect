@@ -20,9 +20,9 @@
 - `XCODE_INSTALLER_MODE=dry-run|appstore|jamf`
 - `XCODE_JAMF_TRIGGER="install-xcode"`
 - `XCODE_INSTALL_COMMAND="/usr/local/bin/jamf policy -event install-xcode"`
-- `XCODE_CLI_COMMAND="/usr/bin/xcodebuild -runFirstLaunch"` (default wraps license/xcode-select/first-launch in an administrator prompt)
+- `XCODE_CLI_COMMAND="/usr/bin/xcodebuild -runFirstLaunch"`
 - `XCODE_SIMULATOR_COMMAND="/usr/bin/xcodebuild -downloadPlatform iOS"`
-- `XCODE_XCODEAPP_UNINSTALL_COMMAND="/bin/rm -rf /Applications/Xcode.app"` (default prompts for administrator rights)
+- `XCODE_XCODEAPP_UNINSTALL_COMMAND="/bin/rm -rf /Applications/Xcode.app"`
 - `XCODE_CLI_UNINSTALL_COMMAND="/bin/rm -rf /Library/Developer/CommandLineTools"`
 - `XCODE_SIMULATOR_UNINSTALL_COMMAND="<your simulator cleanup command>"`
 - `XCODE_XCODEAPP_FALLBACK_COMMAND="brew install <backup-package>"`
