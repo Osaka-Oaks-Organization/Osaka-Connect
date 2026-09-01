@@ -381,7 +381,7 @@ struct ContentView: View {
 
                     GroupBox("One-Script Setup") {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Use this when you want one local command that opens Jamf Self Service or the App Store, waits for Xcode to appear, accepts the Xcode license, then continues CLI tools and iOS simulator setup with visible progress percentages.")
+                            Text("Use this when you want one local command that opens Jamf Self Service or the App Store, waits for Xcode to appear, prompts for an administrator password, accepts the Xcode license, then continues CLI tools and iOS simulator setup with visible progress percentages.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 6) {
@@ -426,7 +426,7 @@ struct ContentView: View {
                                 title: "Command line tools command",
                                 text: $viewModel.commandLineToolsCommand,
                                 placeholder: "/usr/bin/xcodebuild -runFirstLaunch",
-                                note: "The default command sets xcode-select, accepts the Xcode license, and runs first-launch setup for the selected Xcode environment."
+                                note: "The default command prompts for an administrator password, then sets xcode-select, accepts the Xcode license, and runs first-launch setup."
                             )
                             commandField(
                                 title: "Simulator runtime command",
@@ -446,7 +446,7 @@ struct ContentView: View {
                                 title: "Xcode uninstall command",
                                 text: $viewModel.xcodeUninstallCommand,
                                 placeholder: "/bin/rm -rf /Applications/Xcode.app",
-                                note: "Removes the Xcode application bundle from /Applications. Admin rights may be required."
+                                note: "Removes the Xcode application bundle from /Applications. The default command prompts for an administrator password."
                             )
                             commandField(
                                 title: "CLI tools uninstall command",
