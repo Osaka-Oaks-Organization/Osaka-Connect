@@ -7,6 +7,7 @@ import {
   monthlyEquivalentUsd,
   parseAmountsFromText,
   periodTotals,
+  suggestCadence,
 } from './finance';
 
 describe('finance domain', () => {
@@ -203,5 +204,12 @@ describe('finance domain', () => {
     expect(periodTotals(lines, 'yearly').income).toBeCloseTo(
       Math.round(monthlyPay * 12 * 100) / 100,
     );
+  });
+
+  it('guesses paycheck, rent, and debt cadence', () => {
+    expect(suggestCadence('Net pay $2,139.20', 'income')).toBe('biweekly');
+    expect(suggestCadence('Monthly rent $1,450.00', 'expense')).toBe('monthly');
+    expect(suggestCadence('auto loan', 'debt')).toBe('monthly');
+    expect(suggestCadence('coffee', 'expense')).toBe('monthly');
   });
 });

@@ -27,6 +27,22 @@ export function normalizeCadence(value: unknown): PayCadence {
   return 'once';
 }
 
+/** Guess schedule from OCR words so income/expense/debt can be converted. */
+export function suggestCadence(context: string, flow: MoneyFlow = 'expense'): PayCadence {
+  const text = context.toLowerCase();
+  if (/\b(daily|per day|\/\s*day|each day)\b/.test(text)) return 'daily';
+  if (/\b(bi-?weekly|every two weeks|paycheck|payroll|net pay|regular pay|direct deposit)\b/.test(text)) {
+    return 'biweekly';
+  }
+  if (/\b(weekly|per week|\/\s*week)\b/.test(text)) return 'biweekly';
+  if (/\b(monthly|per month|\/\s*mo|rent|mortgage|loan|subscription|premium)\b/.test(text)) {
+    return 'monthly';
+  }
+  if (flow === 'income') return 'biweekly';
+  if (flow === 'debt') return 'monthly';
+  return 'monthly';
+}
+
 export interface FinanceLine {
   id: string;
   flow: MoneyFlow;

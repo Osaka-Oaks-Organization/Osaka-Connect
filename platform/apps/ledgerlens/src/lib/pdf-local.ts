@@ -9,8 +9,8 @@ export async function extractPdfTextLocal(
   bytes: Buffer,
 ): Promise<{ text: string; pageCount: number }> {
   const pdf = await getDocumentProxy(new Uint8Array(bytes));
-  const { totalPages, text } = await extractText(pdf, { mergePages: true });
-  const normalized = (Array.isArray(text) ? text.join('\n') : String(text ?? ''))
+  const { totalPages, text } = await extractText(pdf, { mergePages: false });
+  const normalized = (Array.isArray(text) ? text.join('\n\n') : String(text ?? ''))
     .replace(/\u0000/g, '')
     .trim();
   return { text: normalized, pageCount: totalPages };

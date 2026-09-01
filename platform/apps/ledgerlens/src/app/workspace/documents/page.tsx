@@ -1,111 +1,129 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import {
-  ActivityFeed,
-  WorkspaceShell,
-  useLedgerStore,
-} from '@/components/ledger-ui';
+import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { CadenceChips, WorkspaceShell, useLedgerStore } from '@/components/ledger-ui';
 import {
   formatUsd,
+  localIsoDate,
+  monthlyEquivalentUsd,
+  suggestCadence,
   type AmountHit,
   type MoneyFlow,
+  type PayCadence,
 } from '@/domain/finance';
 import { aggregateAmounts, parseAmountsFromText } from '@/domain/pdf-amounts';
+import { dateSearchText, uniqueIsoDates } from '@/domain/ocr-dates';
+import {
+  composeOcrLineLabel,
+  parseDocumentIdentity,
+  type DocumentIdentity,
+} from '@/domain/document-identity';
+import {
+  formatDecimalsAsUsd,
+  labelAmountPhrase,
+  splitUsdPhrases,
+  suggestLedgerLabel,
+} from '@/lib/money-format';
 
-type Mode = 'auto' | 'local' | 'extract' | 'both' | 'engine';
+type Mode = 'all' | 'auto' | 'local' | 'extract' | 'both' | 'engine';
+type Step = 'upload' | 'review' | 'done';
+type FilterKey = 'all' | 'suggested' | MoneyFlow | 'needs';
 
 type AggregatePayload = {
   count: number;
   total: number;
   byFlow: Record<MoneyFlow, number>;
   uniqueAmounts: number[];
+  uniqueDates?: string[];
 };
 
+const EMPTY_IDENTITY: DocumentIdentity = {
+  title: null,
+  vendor: null,
+  billingName: null,
+  date: null,
+  confidence: 0,
+};
+
+const FLOW_LABEL: Record<MoneyFlow, string> = {
+  income: 'Income',
+  expense: 'Expense',
+  debt: 'Debt',
+};
+
+function hitKey(hit: AmountHit, index: number): string {
+  return `${index}:${hit.amount}:${hit.context.slice(0, 40)}`;
+}
+
+function hitNote(context: string, amount: number): string {
+  const phrase = labelAmountPhrase(context, amount);
+  const cleaned = formatDecimalsAsUsd(context.replace(/\s+/g, ' ').trim())
+    .split(phrase)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > 88 ? `${cleaned.slice(0, 88).trim()}…` : cleaned;
+}
+
+function formatPipeline(steps: string[]): string {
+  return steps
+    .map((step) => {
+      if (step === 'local:unpdf') return 'local text';
+      if (step === 'adobe:ocr') return 'Adobe OCR';
+      if (step === 'adobe:extract') return 'Adobe tables';
+      if (step === 'engine:extract') return 'statement engine';
+      if (step === 'engine:skipped-offline') return 'engine offline';
+      if (step === 'adobe:skipped-no-credentials') return 'Adobe not configured';
+      if (step.startsWith('adobe:ocr-failed')) return 'Adobe OCR failed';
+      if (step.startsWith('adobe:extract-failed')) return 'Adobe tables failed';
+      if (step.startsWith('engine:failed')) return 'engine failed';
+      if (step.startsWith('local:failed')) return 'local text failed';
+      return step;
+    })
+    .join(' · ');
+}
+
+function UsdPhraseText({ text }: { text: string }) {
+  return (
+    <span className="doc-usd-text">
+      {splitUsdPhrases(text).map((part, i) =>
+        part.bold ? <strong key={i}>{part.text}</strong> : <span key={i}>{part.text}</span>,
+      )}
+    </span>
+  );
+}
+
 export default function DocumentsPage() {
-  const { addLine, activity, clearActivity, log } = useLedgerStore();
+  const { addLine, log } = useLedgerStore();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [amounts, setAmounts] = useState<AmountHit[]>([]);
   const [aggregate, setAggregate] = useState<AggregatePayload | null>(null);
-  const [pipeline, setPipeline] = useState<string[]>([]);
-  const [mode, setMode] = useState<Mode>('auto');
+  const [mode, setMode] = useState<Mode>('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [added, setAdded] = useState<string[]>([]);
+  const [overrides, setOverrides] = useState<Record<string, MoneyFlow>>({});
+  const [addedCount, setAddedCount] = useState(0);
+  const [query, setQuery] = useState('');
+  const [pasteDraft, setPasteDraft] = useState('');
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [cadences, setCadences] = useState<Record<string, PayCadence>>({});
+  const [defaultCadence, setDefaultCadence] = useState<PayCadence>('monthly');
+  const [identity, setIdentity] = useState<DocumentIdentity>(EMPTY_IDENTITY);
+  const [pipeline, setPipeline] = useState<string[]>([]);
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const [dateFilter, setDateFilter] = useState<string | 'all'>('all');
 
   const liveAggregate = useMemo(() => {
     if (amounts.length) return aggregateAmounts(amounts);
     return aggregateAmounts(parseAmountsFromText(text));
   }, [amounts, text]);
-
-  async function onUpload(file: File) {
-    setBusy(true);
-    setError(null);
-    setFilename(file.name);
-    const body = new FormData();
-    body.set('file', file);
-    body.set('mode', mode);
-    try {
-      const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(
-        /\/$/,
-        '',
-      );
-      const res = await fetch(`${apiBase}/api/pdf/extract`, {
-        method: 'POST',
-        body,
-      });
-      if (res.status === 404) {
-        setError(
-          'PDF extract API is not on this Hosting build. Use Vercel for OCR, or set NEXT_PUBLIC_PDF_API_URL.',
-        );
-        log('ocr_error', 'api missing on static hosting');
-        return;
-      }
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        text?: string;
-        amounts?: AmountHit[];
-        aggregate?: AggregatePayload;
-        pipeline?: string[];
-        ocrNote?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setError(data.error ?? 'Extract failed');
-        log('ocr_error', data.error ?? 'extract failed');
-        return;
-      }
-      setText(data.text ?? '');
-      setAmounts(data.amounts ?? []);
-      setAggregate(data.aggregate ?? null);
-      setPipeline(data.pipeline ?? []);
-      log(
-        'ocr',
-        `Parsed ${file.name} (${(data.amounts ?? []).length} amounts)${data.ocrNote ? ` — ${data.ocrNote}` : ''}`,
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function addAmount(hit: AmountHit, flow: MoneyFlow) {
-    addLine({
-      flow,
-      label: hit.context.slice(0, 80) || 'OCR amount',
-      amount: Math.abs(hit.amount),
-      category: hit.suggestedFlow ?? 'ocr',
-      date: new Date().toISOString().slice(0, 10),
-      source: 'ocr',
-    });
-  }
-
-  function addSuggested() {
-    for (const hit of amounts) {
-      if (hit.suggestedFlow) addAmount(hit, hit.suggestedFlow);
-    }
-  }
 
   const display = aggregate ?? {
     count: liveAggregate.count,
@@ -114,186 +132,613 @@ export default function DocumentsPage() {
     uniqueAmounts: liveAggregate.uniqueAmounts,
   };
 
+  const step: Step =
+    busy || (!amounts.length && !text) ? 'upload' : addedCount > 0 ? 'done' : 'review';
+
+  const visibleHits = useMemo(() => {
+    return amounts
+      .map((hit, index) => ({ hit, index, key: hitKey(hit, index) }))
+      .filter(({ hit, key }) => {
+        if (filter === 'all') return true;
+        const flow = overrides[key] ?? hit.suggestedFlow;
+        if (filter === 'suggested') return Boolean(hit.suggestedFlow);
+        if (filter === 'needs') return !flow;
+        return flow === filter;
+      })
+      .filter(({ hit, key }) => {
+        if (dateFilter === 'all') return true;
+        return (dates[key] ?? hit.date) === dateFilter;
+      })
+      .filter(({ hit, key }) => {
+        const q = query.trim().toLowerCase();
+        if (!q) return true;
+        const dateIso = dates[key] ?? hit.date ?? '';
+        return (
+          hit.context.toLowerCase().includes(q) ||
+          String(hit.amount).includes(q) ||
+          formatUsd(hit.amount).toLowerCase().includes(q) ||
+          (identity.vendor ?? '').toLowerCase().includes(q) ||
+          (identity.billingName ?? '').toLowerCase().includes(q) ||
+          (identity.title ?? '').toLowerCase().includes(q) ||
+          dateSearchText(dateIso).toLowerCase().includes(q) ||
+          dateSearchText(identity.date).toLowerCase().includes(q)
+        );
+      });
+  }, [amounts, filter, overrides, query, identity, dates, dateFilter]);
+
+  const pendingVisible = visibleHits.filter(({ key }) => !added.includes(key));
+  const foundDates = uniqueIsoDates([
+    identity.date,
+    ...amounts.map((hit) => hit.date),
+    ...Object.values(dates),
+  ]);
+
+  async function onUpload(file: File) {
+    setBusy(true);
+    setError(null);
+    setFilename(file.name);
+    setAdded([]);
+    setOverrides({});
+    setAddedCount(0);
+    setFilter('all');
+    setQuery('');
+    setLabels({});
+    setCadences({});
+    setIdentity(EMPTY_IDENTITY);
+    setPipeline([]);
+    setDates({});
+    setDateFilter('all');
+    const body = new FormData();
+    body.set('file', file);
+    body.set('mode', mode);
+    try {
+      const apiBase = (process.env.NEXT_PUBLIC_PDF_API_URL ?? '').replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/api/pdf/extract`, { method: 'POST', body });
+      if (res.status === 404) {
+        setError('PDF reading is not available on this build.');
+        log('ocr_error', 'api missing');
+        return;
+      }
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        text?: string;
+        amounts?: AmountHit[];
+        aggregate?: AggregatePayload;
+        identity?: DocumentIdentity;
+        pipeline?: string[];
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? 'Could not read this PDF.');
+        log('ocr_error', data.error ?? 'extract failed');
+        return;
+      }
+      const extracted = formatDecimalsAsUsd(data.text ?? '');
+      const hits = data.amounts ?? parseAmountsFromText(extracted);
+      setText(extracted);
+      setAmounts(hits);
+      setAggregate(data.aggregate ?? null);
+      setIdentity(
+        data.identity ??
+          parseDocumentIdentity({ text: extracted, filename: file.name }),
+      );
+      setPipeline(Array.isArray(data.pipeline) ? data.pipeline : []);
+      setFilter(hits.some((h) => h.suggestedFlow) ? 'suggested' : 'all');
+      log('ocr', `Parsed ${file.name} (${hits.length} amounts)`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Upload failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function acceptFile(file: File | undefined) {
+    if (!file) return;
+    if (file.type && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setError('Please upload a PDF.');
+      return;
+    }
+    void onUpload(file);
+  }
+
+  function flowFor(key: string, hit: AmountHit): MoneyFlow {
+    return overrides[key] ?? hit.suggestedFlow ?? 'expense';
+  }
+
+  function labelFor(key: string, hit: AmountHit): string {
+    return (
+      labels[key] ??
+      composeOcrLineLabel(suggestLedgerLabel(hit.context, hit.amount), identity.vendor)
+    );
+  }
+
+  function cadenceFor(key: string, hit: AmountHit, flow: MoneyFlow): PayCadence {
+    return cadences[key] ?? suggestCadence(hit.context, flow);
+  }
+
+  function applyCadenceToPending(next: PayCadence) {
+    setDefaultCadence(next);
+    setCadences((prev) => {
+      const copy = { ...prev };
+      for (const { key } of pendingVisible) {
+        copy[key] = next;
+      }
+      return copy;
+    });
+  }
+
+  function dateFor(key: string, hit: AmountHit): string {
+    return dates[key] ?? hit.date ?? identity.date ?? localIsoDate();
+  }
+
+  function addOne(key: string, hit: AmountHit, flow: MoneyFlow) {
+    if (added.includes(key)) return;
+    addLine({
+      flow,
+      label: labelFor(key, hit),
+      amount: Math.abs(hit.amount),
+      category: identity.vendor ?? hit.suggestedFlow ?? 'ocr',
+      date: dateFor(key, hit),
+      cadence: cadenceFor(key, hit, flow),
+      source: 'ocr',
+    });
+    setAdded((prev) => [...prev, key]);
+    setAddedCount((n) => n + 1);
+  }
+
+  function addPending() {
+    for (const row of pendingVisible) {
+      addOne(row.key, row.hit, flowFor(row.key, row.hit));
+    }
+  }
+
+  function resetDocument() {
+    setText('');
+    setAmounts([]);
+    setAggregate(null);
+    setFilename(null);
+    setError(null);
+    setAdded([]);
+    setOverrides({});
+    setAddedCount(0);
+    setFilter('all');
+    setQuery('');
+    setPasteDraft('');
+    setLabels({});
+    setCadences({});
+    setIdentity(EMPTY_IDENTITY);
+    setPipeline([]);
+    setDates({});
+    setDateFilter('all');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  function applyPastedText() {
+    const next = formatDecimalsAsUsd(pasteDraft.trim());
+    if (!next) {
+      setError('Paste some statement text first.');
+      return;
+    }
+    const hits = parseAmountsFromText(next);
+    setText(next);
+    setAmounts(hits);
+    setAggregate(null);
+    setFilename('Pasted text');
+    setAdded([]);
+    setOverrides({});
+    setAddedCount(0);
+    setError(null);
+    setFilter(hits.some((h) => h.suggestedFlow) ? 'suggested' : 'all');
+    setLabels({});
+    setCadences({});
+    setDates({});
+    setDateFilter('all');
+    setIdentity(parseDocumentIdentity({ text: next, filename: 'Pasted text' }));
+    log('ocr', `Parsed pasted text (${hits.length} amounts)`);
+  }
+
   return (
-    <WorkspaceShell title="Documents — OCR & parse">
-      <div style={{
-        padding: '1rem',
-        marginBottom: '1.5rem',
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-        borderRadius: '8px',
-        color: '#fff',
-      }}>
-        <h3 style={{ margin: '0 0 0.5rem 0', color: '#fff' }}>
-          🆕 New Document Manager Available!
-        </h3>
-        <p style={{ margin: '0 0 1rem 0', fontSize: '0.95rem', opacity: 0.9 }}>
-          Upload, view, name, and label your documents with the new comprehensive document library interface.
-        </p>
-        <a
-          href="/workspace/documents/manage"
-          style={{
-            display: 'inline-block',
-            padding: '0.75rem 1.5rem',
-            background: '#fff',
-            color: '#667eea',
-            borderRadius: '6px',
-            textDecoration: 'none',
-            fontWeight: 600,
-            transition: 'transform 0.2s',
+    <WorkspaceShell title="Documents">
+      <div className="doc-flow">
+        <div className="doc-flow-header">
+          <p className="muted" style={{ margin: 0 }}>
+            Upload a PDF. One pass runs local text, Adobe OCR, Adobe tables, and
+            the statement parser together.
+          </p>
+          <a className="doc-flow-quiet-link" href="/workspace/documents/manage">
+            Document library
+          </a>
+        </div>
+
+        <ol className="doc-steps" aria-label="Document flow">
+          <li className={`doc-step${step === 'upload' ? ' is-current' : ' is-done'}`}>
+            <span className="doc-step-num">1</span>
+            Upload
+          </li>
+          <li
+            className={`doc-step${step === 'review' ? ' is-current' : step === 'done' ? ' is-done' : ''}`}
+          >
+            <span className="doc-step-num">2</span>
+            Review amounts
+          </li>
+          <li className={`doc-step${step === 'done' ? ' is-current' : ''}`}>
+            <span className="doc-step-num">3</span>
+            Add to ledger
+          </li>
+        </ol>
+
+        <section
+          className={`doc-drop${dragOver ? ' is-over' : ''}${busy ? ' is-busy' : ''}`}
+          onClick={(e) => {
+            if (busy) return;
+            if ((e.target as HTMLElement).closest('button, select, label, a, textarea, input, details, summary')) {
+              return;
+            }
+            fileInputRef.current?.click();
           }}
-          onMouseOver={(e) => {
-            e.currentTarget.style.transform = 'scale(1.05)';
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
           }}
-          onMouseOut={(e) => {
-            e.currentTarget.style.transform = 'scale(1)';
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            acceptFile(e.dataTransfer.files[0]);
           }}
         >
-          → Open Document Manager
-        </a>
-      </div>
-      <div className="docs-grid">
-        <div className="panel docs-panel">
-          <h2>Upload PDF</h2>
-          <p className="muted">
-            Pipeline: <strong>unpdf</strong> (local text) → Adobe OCR (scanned)
-            → Adobe Extract (structure/tables) → amount aggregator → statement
-            categorizer + reconcile gate. Optional Python sidecar when
-            STATEMENT_ENGINE_URL is set. Existing upload modes are unchanged.
-          </p>
-          <label className="muted" htmlFor="pdf-mode">
-            Mode
-          </label>
-          <select
-            id="pdf-mode"
-            value={mode}
-            disabled={busy}
-            onChange={(e) => setMode(e.target.value as Mode)}
-            style={{ display: 'block', marginBottom: '0.75rem' }}
-          >
-            <option value="auto">Auto (local → OCR if needed → extract)</option>
-            <option value="local">Local only (unpdf)</option>
-            <option value="extract">Adobe Extract</option>
-            <option value="both">OCR + Extract</option>
-            <option value="engine">Python sidecar (STATEMENT_ENGINE_URL)</option>
-          </select>
           <input
+            ref={fileInputRef}
+            id="pdf-file"
             type="file"
             accept="application/pdf,.pdf"
             disabled={busy}
+            className="doc-file-input"
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onUpload(f);
+              acceptFile(e.target.files?.[0]);
+              e.target.value = '';
             }}
           />
-          {busy ? <p>Running PDF pipeline…</p> : null}
-          {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-          {filename ? <p className="muted">Last file: {filename}</p> : null}
-          {pipeline.length ? (
-            <p className="muted">Steps: {pipeline.join(' → ')}</p>
-          ) : null}
-          <h3>Extracted text</h3>
-          <textarea
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setAmounts(parseAmountsFromText(e.target.value));
-              setAggregate(null);
-            }}
-            placeholder="Parsed text appears here — edit to re-run the amount aggregator."
-          />
-        </div>
-        <div className="panel">
-          {amounts.length > 0 ? (
+          {busy ? (
+            <p className="doc-drop-title">Reading your PDF…</p>
+          ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                <h2 style={{ margin: 0 }}>Amount aggregator</h2>
+              <p className="doc-drop-title">Drop a PDF here, or choose a file</p>
+              <p className="muted">
+                Default is all readers: local text, Adobe OCR, Adobe tables, and
+                the statement engine.
+              </p>
+              <label htmlFor="pdf-file" className="btn btn-primary" style={{ marginTop: '0.75rem' }}>
+                Choose PDF
+              </label>
+            </>
+          )}
+          {filename && !busy ? <p className="doc-file-name">{filename}</p> : null}
+          {pipeline.length > 0 && !busy ? (
+            <p className="muted doc-pipeline">Ran {formatPipeline(pipeline)}</p>
+          ) : null}
+          {error ? <p className="doc-error">{error}</p> : null}
+          <details className="doc-advanced" open>
+            <summary>How to read the PDF</summary>
+            <label className="muted" htmlFor="pdf-mode">
+              Leave this on All readers unless you are debugging one step
+            </label>
+            <select
+              id="pdf-mode"
+              value={mode}
+              disabled={busy}
+              onChange={(e) => setMode(e.target.value as Mode)}
+            >
+              <option value="all">All readers — local + OCR + Adobe + engine</option>
+              <option value="auto">Auto (only what looks needed)</option>
+              <option value="local">Text layer only</option>
+              <option value="extract">Adobe tables only</option>
+              <option value="both">Adobe OCR + tables</option>
+              <option value="engine">Statement engine only</option>
+            </select>
+          </details>
+          <details className="doc-advanced">
+            <summary>Paste text instead</summary>
+            <label className="muted" htmlFor="paste-text">
+              Pay stub or statement text
+            </label>
+            <textarea
+              id="paste-text"
+              value={pasteDraft}
+              onChange={(e) => setPasteDraft(e.target.value)}
+              placeholder={'REGULAR PAY $2,943.20\nFEDERAL TAX $143.30'}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ marginTop: '0.65rem' }}
+              onClick={applyPastedText}
+            >
+              Find amounts
+            </button>
+          </details>
+        </section>
+
+        {amounts.length > 0 || text ? (
+          <section className="doc-review">
+            {addedCount > 0 ? (
+              <div className="doc-banner">
+                Added {addedCount} {addedCount === 1 ? 'line' : 'lines'} to your ledger.{' '}
+                <Link href="/workspace">Open ledger</Link>
+              </div>
+            ) : null}
+
+            <div className="doc-identity">
+              <h3>From the header</h3>
+              <p className="muted">
+                {identity.confidence < 0.45
+                  ? 'OCR did not find a clear letterhead. Type the title, vendor, and billed-to — then each amount uses the vendor in its name.'
+                  : 'Title, vendor, and billed-to come from the letterhead — not the words next to a dollar amount. Edit if OCR missed.'}
+              </p>
+              <div className="doc-identity-grid">
+                <label>
+                  Title
+                  <input
+                    value={identity.title ?? ''}
+                    placeholder="Statement or invoice name"
+                    onChange={(e) =>
+                      setIdentity((prev) => ({ ...prev, title: e.target.value || null }))
+                    }
+                  />
+                </label>
+                <label>
+                  Vendor
+                  <input
+                    value={identity.vendor ?? ''}
+                    placeholder="Who issued this"
+                    onChange={(e) =>
+                      setIdentity((prev) => ({ ...prev, vendor: e.target.value || null }))
+                    }
+                  />
+                </label>
+                <label>
+                  Billed to
+                  <input
+                    value={identity.billingName ?? ''}
+                    placeholder="Account or employee name"
+                    onChange={(e) =>
+                      setIdentity((prev) => ({
+                        ...prev,
+                        billingName: e.target.value || null,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  Statement date
+                  <input
+                    type="date"
+                    value={identity.date ?? ''}
+                    onChange={(e) =>
+                      setIdentity((prev) => ({ ...prev, date: e.target.value || null }))
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="doc-summary">
+              <button
+                type="button"
+                className={`doc-stat${filter === 'income' ? ' is-on' : ''}`}
+                onClick={() => setFilter(filter === 'income' ? 'all' : 'income')}
+              >
+                <span>Income</span>
+                <strong>{formatUsd(display.byFlow.income)}</strong>
+              </button>
+              <button
+                type="button"
+                className={`doc-stat${filter === 'expense' ? ' is-on' : ''}`}
+                onClick={() => setFilter(filter === 'expense' ? 'all' : 'expense')}
+              >
+                <span>Expense</span>
+                <strong>{formatUsd(display.byFlow.expense)}</strong>
+              </button>
+              <button
+                type="button"
+                className={`doc-stat${filter === 'debt' ? ' is-on' : ''}`}
+                onClick={() => setFilter(filter === 'debt' ? 'all' : 'debt')}
+              >
+                <span>Debt</span>
+                <strong>{formatUsd(display.byFlow.debt)}</strong>
+              </button>
+              <button
+                type="button"
+                className={`doc-stat${filter === 'needs' ? ' is-on' : ''}`}
+                onClick={() => setFilter(filter === 'needs' ? 'all' : 'needs')}
+              >
+                <span>Needs a look</span>
+                <strong>{amounts.filter((h) => !h.suggestedFlow).length}</strong>
+              </button>
+            </div>
+
+            <div className="doc-review-toolbar">
+              <div className="doc-review-filters">
+                <p className="muted" style={{ margin: 0 }}>
+                  Showing {visibleHits.length} of {amounts.length} amounts
+                </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAmounts([]);
-                    setText('');
-                    log('clear', 'Cleared amount aggregator');
-                  }}
-                  className="btn btn-ghost"
-                  style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
+                  className={`doc-chip${filter === 'suggested' ? ' is-on' : ''}`}
+                  onClick={() => setFilter(filter === 'suggested' ? 'all' : 'suggested')}
                 >
-                  Clear ({amounts.length})
+                  Suggested ({amounts.filter((h) => h.suggestedFlow).length})
                 </button>
+                <button
+                  type="button"
+                  className={`doc-chip${filter === 'all' ? ' is-on' : ''}`}
+                  onClick={() => setFilter('all')}
+                >
+                  All
+                </button>
+                <label className="doc-search">
+                  <span className="visually-hidden">Search name, vendor, amount, or date</span>
+                  <input
+                    type="search"
+                    value={query}
+                    placeholder="Search name, vendor, amount, or date"
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                {foundDates.length > 0 ? (
+                  <div className="doc-date-chips" role="group" aria-label="Dates found">
+                    <button
+                      type="button"
+                      className={`doc-chip${dateFilter === 'all' ? ' is-on' : ''}`}
+                      onClick={() => setDateFilter('all')}
+                    >
+                      All dates
+                    </button>
+                    {foundDates.map((iso) => (
+                      <button
+                        key={iso}
+                        type="button"
+                        className={`doc-chip${dateFilter === iso ? ' is-on' : ''}`}
+                        onClick={() => setDateFilter(dateFilter === iso ? 'all' : iso)}
+                      >
+                        {iso}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-              <p className="muted">
-                {display.count} hits · sum {formatUsd(display.total)} · income{' '}
-                {formatUsd(display.byFlow.income)} · expense{' '}
-                {formatUsd(display.byFlow.expense)} · debt{' '}
-                {formatUsd(display.byFlow.debt)}
-              </p>
-              {amounts.some((a) => a.suggestedFlow) ? (
+              <div className="doc-review-actions">
+                <div className="doc-cadence-default">
+                  <span>Apply to listed amounts</span>
+                  <CadenceChips
+                    value={defaultCadence}
+                    onChange={applyCadenceToPending}
+                  />
+                </div>
                 <button
                   type="button"
                   className="btn btn-primary"
-                  style={{ marginBottom: '0.75rem' }}
-                  onClick={addSuggested}
+                  disabled={pendingVisible.length === 0}
+                  onClick={addPending}
                 >
-                  Add all suggested flows
+                  Add {pendingVisible.length} to ledger
                 </button>
+                <button type="button" className="btn btn-ghost" onClick={resetDocument}>
+                  Start over
+                </button>
+              </div>
+            </div>
+
+            <ul className="doc-hit-list">
+              {visibleHits.length === 0 ? (
+                <li className="muted">Nothing in this filter.</li>
+              ) : (
+                visibleHits.map(({ hit, key }) => {
+                  const flow = flowFor(key, hit);
+                  const cadence = cadenceFor(key, hit, flow);
+                  const isAdded = added.includes(key);
+                  const phrase = labelAmountPhrase(hit.context, hit.amount);
+                  const note = hitNote(hit.context, hit.amount);
+                  return (
+                    <li key={key} className={`doc-hit${isAdded ? ' is-added' : ''}`}>
+                      <label className="doc-hit-date">
+                        <span>Date</span>
+                        <input
+                          type="date"
+                          value={dateFor(key, hit)}
+                          disabled={isAdded}
+                          onChange={(e) =>
+                            setDates((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <div className="doc-hit-body">
+                      <p className="doc-drop-title">{phrase}</p>
+                      {note ? <p className="muted">{note}</p> : null}
+                      <label className="doc-hit-label">
+                        <span className="visually-hidden">Ledger name</span>
+                        <input
+                          value={labelFor(key, hit)}
+                          disabled={isAdded}
+                          placeholder="Name on the ledger"
+                          onChange={(e) =>
+                            setLabels((prev) => ({ ...prev, [key]: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <div className="doc-hit-flow" role="group" aria-label="Amount type">
+                        {(['income', 'expense', 'debt'] as MoneyFlow[]).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            className={`doc-chip${flow === f ? ' is-on' : ''}`}
+                            disabled={isAdded}
+                            onClick={() => setOverrides((prev) => ({ ...prev, [key]: f }))}
+                          >
+                            {FLOW_LABEL[f]}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="doc-hit-cadence">
+                        <CadenceChips
+                          value={cadence}
+                          disabled={isAdded}
+                          onChange={(next) =>
+                            setCadences((prev) => ({ ...prev, [key]: next }))
+                          }
+                        />
+                        {cadence !== 'once' ? (
+                          <p className="muted">
+                            {formatUsd(monthlyEquivalentUsd(hit.amount, cadence))} / month
+                          </p>
+                        ) : (
+                          <p className="muted">Counted on its date only</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={isAdded}
+                        onClick={() => addOne(key, hit, flow)}
+                      >
+                        {isAdded ? 'Added' : 'Add'}
+                      </button>
+                      </div>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+
+            <details className="doc-advanced">
+              <summary>Extracted text</summary>
+              {text ? (
+                <p className="doc-usd-preview">
+                  <UsdPhraseText text={text} />
+                </p>
               ) : null}
-              <ol className="amount-list">
-                {amounts.map((a, i) => (
-                  <li key={`${a.amount}-${i}`}>
-                    <strong>{formatUsd(a.amount)}</strong>
-                    {a.suggestedFlow ? (
-                      <span className="muted">
-                        {' '}
-                        · suggested {a.suggestedFlow} (
-                        {Math.round((a.confidence ?? 0) * 100)}%)
-                      </span>
-                    ) : null}
-                    <div className="muted" style={{ fontSize: '0.9em' }}>
-                      {a.context}
-                    </div>
-                    <div className="cta-row" style={{ marginTop: '0.35rem' }}>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => addAmount(a, 'income')}
-                      >
-                        + Income
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => addAmount(a, 'expense')}
-                      >
-                        + Expense
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => addAmount(a, 'debt')}
-                      >
-                        + Debt
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : null}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: amounts.length > 0 ? '1.5rem' : 0 }}>
-            <h3 style={{ margin: 0 }}>Activity</h3>
-            {activity.length > 0 && (
-              <button
-                type="button"
-                onClick={clearActivity}
-                className="btn btn-ghost"
-                style={{ color: 'var(--danger)', fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
-                title="Clear activity log"
-              >
-                🔄 Clear ({activity.length})
-              </button>
-            )}
-          </div>
-          <ActivityFeed activity={activity} />
-        </div>
+              <textarea
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setAmounts(parseAmountsFromText(e.target.value));
+                  setAggregate(null);
+                  setAdded([]);
+                }}
+                onBlur={() => {
+                  const formatted = formatDecimalsAsUsd(text);
+                  if (formatted === text) return;
+                  setText(formatted);
+                  setAmounts(parseAmountsFromText(formatted));
+                }}
+              />
+            </details>
+          </section>
+        ) : (
+          <p className="muted doc-empty-hint">
+            After you upload, every decimal is shown as a US dollar amount.
+          </p>
+        )}
       </div>
     </WorkspaceShell>
   );

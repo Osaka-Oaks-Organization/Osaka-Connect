@@ -77,6 +77,37 @@ export function CadenceSelect({
   );
 }
 
+export function CadenceChips({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: PayCadence;
+  onChange: (cadence: PayCadence) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="cadence-chips" role="radiogroup" aria-label="How often">
+      {PAY_CADENCES.map((cadence) => (
+        <button
+          key={cadence}
+          type="button"
+          role="radio"
+          aria-checked={normalizeCadence(value) === cadence}
+          disabled={disabled}
+          className={`cadence-chip${normalizeCadence(value) === cadence ? ' is-on' : ''}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onChange(cadence);
+          }}
+        >
+          {CADENCE_LABEL[cadence]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function loadJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
@@ -553,7 +584,7 @@ export function LineTable({
                 </td>
                 <td>
                   {onUpdate ? (
-                    <CadenceSelect
+                    <CadenceChips
                       value={normalizeCadence(line.cadence)}
                       onChange={(cadence) => onUpdate(line.id, { cadence })}
                     />
@@ -695,7 +726,12 @@ export function LineDetail({
       </label>
       <label>
         How often
-        <CadenceSelect value={cadence} onChange={setCadence} />
+        <CadenceChips value={cadence} onChange={setCadence} />
+        {cadence !== 'once' ? (
+          <span className="muted">
+            {formatUsd(monthlyEquivalentUsd(Number(amount) || 0, cadence))} / month
+          </span>
+        ) : null}
       </label>
       <label>
         Date
@@ -781,7 +817,14 @@ export function AddLineForm({
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
-      <CadenceSelect value={cadence} onChange={setCadence} />
+      <div className="add-form-schedule">
+        <CadenceChips value={cadence} onChange={setCadence} />
+        {cadence !== 'once' ? (
+          <span className="muted">
+            {formatUsd(monthlyEquivalentUsd(Number(amount) || 0, cadence))} / month
+          </span>
+        ) : null}
+      </div>
       <button type="submit" className="btn btn-primary">
         Add to table
       </button>
