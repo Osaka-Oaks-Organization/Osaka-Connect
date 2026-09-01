@@ -384,12 +384,21 @@ a {
 .dark .ledger-search,
 .dark .add-form input,
 .dark .add-form select,
+.dark .cadence-select,
+.dark .cadence-chip,
+.dark .doc-identity-grid input,
 .dark .line-detail input,
 .dark .line-detail select,
 .dark .flow-chip {
   background: #0c1a17;
   color: #eef3f0;
   border-color: #2a4a42;
+}
+
+.dark .cadence-chip.is-on {
+  background: #5ee4a8;
+  color: #071512;
+  border-color: #5ee4a8;
 }
 
 .dark .flow-chip.is-selected {
@@ -594,12 +603,21 @@ td {
 
 .add-form {
   display: grid;
-  grid-template-columns: 1fr 1.4fr 1fr 1fr auto;
+  grid-template-columns: 1fr 1.4fr 1fr 0.9fr minmax(12rem, 1.9fr) auto;
   gap: 0.5rem;
+}
+
+.add-form-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  justify-content: center;
+  min-width: 0;
 }
 
 .add-form input,
 .add-form select,
+.cadence-select,
 textarea,
 .docs-panel input[type='file'] {
   font: inherit;
@@ -1079,6 +1097,7 @@ textarea {
   .doc-flow-steps,
   .doc-stats,
   .doc-review-grid,
+  .doc-identity-grid,
   .split-2,
   .add-form,
   .activity li,
@@ -1220,6 +1239,12 @@ textarea {
   font-size: 0.9rem;
 }
 
+.doc-pipeline {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  word-break: break-word;
+}
+
 .doc-error {
   color: var(--danger);
   margin: 0.75rem 0 0;
@@ -1262,6 +1287,44 @@ textarea {
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.doc-identity {
+  border: 1px solid var(--fog);
+  background: #fff;
+  border-radius: 12px;
+  padding: 1rem 1.1rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.doc-identity h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.doc-identity .muted {
+  margin: 0 0 0.85rem;
+}
+
+.doc-identity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+.doc-identity-grid label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: #5a6b65;
+}
+
+.doc-identity-grid input {
+  font: inherit;
+  color: var(--ink);
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--fog);
+  border-radius: 8px;
 }
 
 .doc-summary {
@@ -1361,6 +1424,71 @@ textarea {
   justify-content: center;
   gap: 0.35rem;
   margin-top: 0.25rem;
+}
+
+.cadence-select {
+  min-width: 8.5rem;
+}
+
+.cadence-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.cadence-chip {
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  padding: 0.32rem 0.55rem;
+  border: 1px solid var(--fog);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cadence-chip.is-on {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.cadence-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.lines td .cadence-chips {
+  justify-content: flex-start;
+}
+
+.amount-equiv {
+  display: block;
+  font-size: 0.78rem;
+  font-style: normal;
+  margin-top: 0.15rem;
+}
+
+.doc-cadence-default {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.doc-hit-cadence {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+}
+
+.doc-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
 }
 
 .doc-hit .btn-primary {

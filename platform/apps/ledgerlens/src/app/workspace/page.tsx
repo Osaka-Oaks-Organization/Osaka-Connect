@@ -65,7 +65,7 @@ export default function WorkspacePage() {
   return (
     <WorkspaceShell
       title="Track & forecast"
-      kicker="Net is income minus expenses minus debt. Week and month are actuals; quarter and year use this month’s pace."
+      kicker="Set each line to daily, bi-weekly, or monthly so week-to-year totals convert. Net is income minus expenses minus debt."
     >
       {!hydrated ? <p className="muted">Loading ledger…</p> : null}
       <PeriodCards lines={lines} selected={period} onSelect={setPeriod} />

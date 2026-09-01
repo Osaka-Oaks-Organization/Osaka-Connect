@@ -24,4 +24,19 @@ describe('entryToLine', () => {
       source: 'ocr',
     });
   });
+
+  it('reads cadence from metadata', () => {
+    expect(
+      entryToLine({
+        id: '11111111-1111-4111-8111-111111111111',
+        flow: 'income',
+        label: 'Net pay',
+        category: 'ocr',
+        amount: '2139.20',
+        date: '2026-08-31',
+        source: 'ocr',
+        metadata: { cadence: 'biweekly' },
+      }).cadence,
+    ).toBe('biweekly');
+  });
 });

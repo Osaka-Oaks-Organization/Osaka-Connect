@@ -1,5 +1,9 @@
-import type { FinanceLine, MoneyFlow, PayCadence } from '@/domain/finance';
-import { normalizeCadence } from '@/domain/finance';
+import {
+  normalizeCadence,
+  type FinanceLine,
+  type MoneyFlow,
+  type PayCadence,
+} from '../domain/finance';
 
 type ApiEntry = {
   id: string;

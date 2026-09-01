@@ -57,6 +57,7 @@ describe('pdf-amounts', () => {
         context: 'REGULAR PAY $2943.20',
         suggestedFlow: 'income',
         confidence: 0.75,
+        date: '2026-08-31',
       }),
     ).toBe(true);
     expect(
@@ -65,6 +66,7 @@ describe('pdf-amounts', () => {
         context: 'page 12 of 40',
         suggestedFlow: null,
         confidence: 0.2,
+        date: null,
       }),
     ).toBe(false);
   });

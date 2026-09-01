@@ -3,6 +3,12 @@
  * Domain-pure (no Adobe / React).
  */
 
+import {
+  documentDateFromText,
+  nearestOcrDate,
+  uniqueIsoDates,
+} from './ocr-dates';
+
 export type MoneyFlow = 'income' | 'expense' | 'debt';
 
 export type AmountHit = {
@@ -11,6 +17,8 @@ export type AmountHit = {
   /** Keyword-based suggestion for ledger flow */
   suggestedFlow: MoneyFlow | null;
   confidence: number;
+  /** YYYY-MM-DD from nearby OCR / statement header */
+  date: string | null;
 };
 
 export type AmountAggregate = {
@@ -18,6 +26,7 @@ export type AmountAggregate = {
   total: number;
   byFlow: Record<MoneyFlow, number>;
   uniqueAmounts: number[];
+  uniqueDates: string[];
   count: number;
 };
 
@@ -71,6 +80,7 @@ export function parseAmountsFromText(text: string): AmountHit[] {
 
   const seen = new Set<string>();
   const out: AmountHit[] = [];
+  const fallbackDate = documentDateFromText(text);
 
   for (const re of patterns) {
     re.lastIndex = 0;
@@ -80,8 +90,8 @@ export function parseAmountsFromText(text: string): AmountHit[] {
       const amount = Number(raw);
       if (!Number.isFinite(amount) || amount === 0) continue;
 
-      const start = Math.max(0, m.index - 48);
-      const end = Math.min(text.length, m.index + m[0].length + 48);
+      const start = Math.max(0, m.index - 80);
+      const end = Math.min(text.length, m.index + m[0].length + 80);
       const context = text.slice(start, end).replace(/\s+/g, ' ').trim();
 
       if (shouldSkipRaw(raw, context)) continue;
@@ -97,6 +107,7 @@ export function parseAmountsFromText(text: string): AmountHit[] {
         context,
         suggestedFlow: flow,
         confidence,
+        date: nearestOcrDate(text, m.index, fallbackDate),
       });
     }
   }
@@ -129,6 +140,7 @@ export function aggregateAmounts(hits: AmountHit[]): AmountAggregate {
     total,
     byFlow,
     uniqueAmounts: [...unique].sort((a, b) => b - a),
+    uniqueDates: uniqueIsoDates(hits.map((h) => h.date)),
     count: hits.length,
   };
 }

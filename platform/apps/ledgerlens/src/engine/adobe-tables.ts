@@ -80,3 +80,35 @@ export function statementHeaderFields(data: { elements?: AdobeElement[] }): Reco
   }
   return found;
 }
+
+/** First-page letterhead: top band and left column, or first text blocks if no Bounds. */
+export function firstPageHeaderTexts(data: { elements?: AdobeElement[] }): string[] {
+  const els = (data.elements ?? []).filter(
+    (el) => (el.Page ?? 0) === 0 && (el.Text ?? '').trim(),
+  );
+  if (!els.length) return [];
+  const rows = els.map((el) => {
+    const bounds = el.Bounds;
+    const left = Array.isArray(bounds) ? Number(bounds[0] ?? 0) : 0;
+    const top = Array.isArray(bounds) ? Number(bounds[3] ?? bounds[1] ?? 0) : 0;
+    return { text: (el.Text ?? '').trim(), left, top };
+  });
+  const hasBounds = rows.some((row) => row.top > 1 || row.left > 1);
+  const maxTop = Math.max(...rows.map((row) => row.top), 0);
+  const maxLeft = Math.max(...rows.map((row) => row.left), 1);
+  const picked = hasBounds
+    ? rows.filter(
+        (row) => row.top >= maxTop * 0.72 || row.left <= maxLeft * 0.34,
+      )
+    : rows.slice(0, 20);
+  if (hasBounds) picked.sort((a, b) => b.top - a.top || a.left - b.left);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const row of picked) {
+    if (seen.has(row.text)) continue;
+    seen.add(row.text);
+    out.push(row.text);
+    if (out.length >= 24) break;
+  }
+  return out;
+}

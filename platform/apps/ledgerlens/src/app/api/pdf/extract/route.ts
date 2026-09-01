@@ -9,22 +9,40 @@ import {
   appendTablesToText,
   parseAmountsFromText,
 } from '@/domain/pdf-amounts';
+import { parseDocumentIdentity } from '@/domain/document-identity';
 import { runStatementPipeline } from '@/engine/pipeline';
+import { firstPageHeaderTexts, type AdobeElement } from '@/engine/adobe-tables';
 import { engineAvailable, engineExtract } from '@/lib/statement-engine';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-type Mode = 'auto' | 'local' | 'extract' | 'ocr' | 'both' | 'engine';
+type Mode = 'all' | 'auto' | 'local' | 'extract' | 'ocr' | 'both' | 'engine';
+
+function mergeTextChunks(chunks: string[]): string {
+  const kept: string[] = [];
+  for (const chunk of chunks) {
+    const next = chunk.replace(/\s+/g, ' ').trim();
+    if (next.length < 8) continue;
+    const already = kept.some(
+      (prev) => prev.includes(next) || (next.includes(prev) && next.length < prev.length + 40),
+    );
+    if (already) continue;
+    kept.push(chunk.trim());
+  }
+  return kept.join('\n\n');
+}
 
 /**
- * Upload PDF → local extract and/or Adobe OCR + Extract → text + amount aggregator.
- * POST multipart/form-data: file=<pdf>, mode=auto|local|extract|ocr|both
+ * Upload PDF → every available reader (local, Adobe OCR, Extract, engine).
+ * POST multipart/form-data: file=<pdf>, mode=all|auto|local|extract|ocr|both|engine
  */
 export async function POST(req: Request) {
   const form = await req.formData();
   const file = form.get('file');
-  const mode = (String(form.get('mode') ?? 'auto') as Mode) || 'auto';
+  const modeRaw = String(form.get('mode') ?? 'all');
+  const allowed: Mode[] = ['all', 'auto', 'local', 'extract', 'ocr', 'both', 'engine'];
+  const mode = (allowed.includes(modeRaw as Mode) ? modeRaw : 'all') as Mode;
 
   if (!(file instanceof File)) {
     return NextResponse.json({ ok: false, error: 'file required' }, { status: 400 });
@@ -57,9 +75,15 @@ export async function POST(req: Request) {
         }
       | undefined;
 
-    // Optional Python sidecar. Skipped unless STATEMENT_ENGINE_URL is set
-    // (or the caller asked for mode=engine). Does not replace local/Adobe.
-    if (mode === 'engine' || ((mode === 'auto' || mode === 'both') && process.env.STATEMENT_ENGINE_URL)) {
+    const useAll = mode === 'all';
+    let engineText = '';
+
+    const runEngine =
+      useAll ||
+      mode === 'engine' ||
+      ((mode === 'auto' || mode === 'both') && Boolean(process.env.STATEMENT_ENGINE_URL));
+
+    if (runEngine) {
       if (await engineAvailable()) {
         try {
           const sidecar = await engineExtract(bytes, file.name);
@@ -68,13 +92,11 @@ export async function POST(req: Request) {
             pages: sidecar.pages,
             text: sidecar.text,
           };
+          engineText = sidecar.text ?? '';
           pipeline.push('engine:extract');
           if (mode === 'engine') {
             text = sidecar.text ?? '';
             pageCount = sidecar.pageCount ?? 0;
-          } else if (!text && sidecar.text) {
-            text = sidecar.text;
-            pageCount = sidecar.pageCount ?? pageCount;
           }
         } catch (e) {
           pipeline.push(
@@ -101,15 +123,17 @@ export async function POST(req: Request) {
           },
           { status: 503 },
         );
+      } else if (useAll) {
+        pipeline.push('engine:skipped-offline');
       }
     }
 
-    // 1) Local digital-PDF pass (unpdf) — fast, no credentials
-    if (mode === 'auto' || mode === 'local' || mode === 'both') {
+    // Local digital-PDF pass (unpdf) — fast, no credentials
+    if (useAll || mode === 'auto' || mode === 'local' || mode === 'both') {
       try {
         const local = await extractPdfTextLocal(bytes);
-        text = local.text;
-        pageCount = local.pageCount;
+        text = mergeTextChunks([text, local.text]);
+        pageCount = local.pageCount || pageCount;
         pipeline.push('local:unpdf');
       } catch (e) {
         pipeline.push(
@@ -118,15 +142,19 @@ export async function POST(req: Request) {
       }
     }
 
-    const needsAdobe =
+    const scanned = looksLikeScannedPdf(text, pageCount || 1);
+    const runAdobeOcr =
+      useAll || mode === 'ocr' || mode === 'both' || (mode === 'auto' && scanned);
+    const runAdobeExtract =
+      useAll ||
       mode === 'extract' ||
-      mode === 'ocr' ||
       mode === 'both' ||
-      (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1));
+      (mode === 'auto' && scanned);
+    const needsAdobe = runAdobeOcr || runAdobeExtract;
 
     if (needsAdobe) {
       if (!hasAdobe) {
-        if (!text) {
+        if (!text && !engineText) {
           return NextResponse.json(
             {
               ok: false,
@@ -141,41 +169,61 @@ export async function POST(req: Request) {
       } else {
         let workBytes: Buffer = bytes;
 
-        if (
-          mode === 'ocr' ||
-          mode === 'both' ||
-          (mode === 'auto' && looksLikeScannedPdf(text, pageCount || 1))
-        ) {
-          const ocr = await ocrPdfToBytes(workBytes, file.name);
-          workBytes = Buffer.from(ocr.bytes);
-          ocrNote = ocr.message;
-          pipeline.push('adobe:ocr');
+        if (runAdobeOcr) {
+          try {
+            const ocr = await ocrPdfToBytes(workBytes, file.name);
+            workBytes = Buffer.from(ocr.bytes);
+            ocrNote = ocr.message;
+            pipeline.push('adobe:ocr');
+          } catch (e) {
+            pipeline.push(
+              `adobe:ocr-failed:${e instanceof Error ? e.message : 'error'}`,
+            );
+          }
         }
 
-        if (mode !== 'ocr') {
-          const extracted = await extractPdfText(workBytes, file.name);
-          if (extracted.text.trim().length >= text.trim().length) {
-            text = extracted.text;
+        if (runAdobeExtract) {
+          try {
+            const extracted = await extractPdfText(workBytes, file.name);
             tables = extracted.tables;
             rawJson = extracted.rawJson;
-          } else if (extracted.text.trim()) {
-            text = `${text}\n\n${extracted.text}`.trim();
-            tables = extracted.tables;
-            rawJson = extracted.rawJson;
+            text = mergeTextChunks([text, extracted.text]);
+            pipeline.push('adobe:extract');
+          } catch (e) {
+            pipeline.push(
+              `adobe:extract-failed:${e instanceof Error ? e.message : 'error'}`,
+            );
           }
-          pipeline.push('adobe:extract');
         }
       }
     }
 
-    text = appendTablesToText(text, tables);
+    text = mergeTextChunks([engineText, text, appendTablesToText('', tables)]);
     const hits = parseAmountsFromText(text);
     const aggregate = aggregateAmounts(hits);
     const statement = runStatementPipeline(text, rawJson);
+    const headerLines = rawJson
+      ? firstPageHeaderTexts(rawJson as { elements?: AdobeElement[] })
+      : [];
+    const enginePages = engine?.pages;
+    const engineFirstPage =
+      Array.isArray(enginePages) &&
+      enginePages[0] &&
+      typeof enginePages[0] === 'object' &&
+      enginePages[0] !== null &&
+      'text' in enginePages[0]
+        ? String((enginePages[0] as { text?: string }).text ?? '')
+        : '';
+    const identity = parseDocumentIdentity({
+      text: [engineFirstPage, text].filter((chunk) => chunk.trim()).join('\n\n'),
+      filename: file.name,
+      headerLines,
+    });
 
     return NextResponse.json({
       ok: true,
       filename: file.name,
+      identity,
       pipeline,
       ocrNote,
       pageCount: pageCount || undefined,
@@ -186,6 +234,7 @@ export async function POST(req: Request) {
         total: aggregate.total,
         byFlow: aggregate.byFlow,
         uniqueAmounts: aggregate.uniqueAmounts.slice(0, 40),
+        uniqueDates: aggregate.uniqueDates,
       },
       elementCount: Array.isArray((rawJson as { elements?: unknown[] })?.elements)
         ? (rawJson as { elements: unknown[] }).elements.length
