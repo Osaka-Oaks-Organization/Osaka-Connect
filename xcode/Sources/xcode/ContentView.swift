@@ -5,10 +5,14 @@ struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if viewModel.showTopWarningBanner {
+                topWarningBanner
+            }
             header
             modePicker
             selectionSection
             policySection
+            currentStepCard
             progressSection
             if viewModel.showLicenseHelp {
                 licenseHelpSection
@@ -23,6 +27,30 @@ struct ContentView: View {
         }
         .padding(20)
         .frame(minWidth: 900, minHeight: 780)
+    }
+
+    private var topWarningBanner: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: viewModel.showLicenseHelp ? "exclamationmark.shield.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(viewModel.topWarningTitle)
+                    .font(.headline)
+                Text(viewModel.topWarningMessage)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if viewModel.canReopenActivePolicy {
+                Button(viewModel.activePolicyButtonTitle) { viewModel.reopenActivePolicy() }
+                    .buttonStyle(.borderedProminent)
+            } else if viewModel.canOpenLicensePolicy {
+                Button("Open Xcode License Policy") { viewModel.openLicensePolicy() }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(14)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var header: some View {
@@ -81,20 +109,81 @@ struct ContentView: View {
         }
     }
 
+    private var currentStepCard: some View {
+        GroupBox("Current step") {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: currentStepIconName)
+                    .font(.title2)
+                    .foregroundStyle(currentStepAccentColor)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(viewModel.workflowHeadline)
+                        .font(.title3.weight(.semibold))
+                    Text(viewModel.currentStepDetail)
+                        .foregroundStyle(.secondary)
+                    Text(viewModel.workflowSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if viewModel.canReopenActivePolicy {
+                    Button(viewModel.activePolicyButtonTitle) { viewModel.reopenActivePolicy() }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(6)
+        }
+    }
+
     private var progressSection: some View {
         GroupBox(viewModel.userMode == .beginner ? "3. Start setup" : "Progress") {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(viewModel.workflowHeadline)
+                            .font(.title3.weight(.semibold))
+                        Text(viewModel.workflowSummary)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(viewModel.progressPercentText)
+                        .font(.headline.monospacedDigit())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.quaternary, in: Capsule())
+                }
+
                 ProgressView(value: viewModel.progress)
-                Text(viewModel.status)
-                    .font(.headline)
-                if viewModel.userMode == .beginner {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(viewModel.setupSteps, id: \.self) { step in
-                            Text("• \(step)")
-                                .foregroundStyle(.secondary)
+                    .controlSize(.large)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(viewModel.stepPresentations) { step in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: stepIconName(for: step.state))
+                                .foregroundStyle(stepAccentColor(for: step.state))
+                                .frame(width: 16)
+                            Rectangle()
+                                .fill(stepAccentColor(for: step.state).opacity(0.35))
+                                .frame(width: 3)
+                                .clipShape(RoundedRectangle(cornerRadius: 2))
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(step.message)
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text("\(step.progress)%")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(step.state.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(stepAccentColor(for: step.state))
+                            }
                         }
+                        .padding(10)
+                        .background(stepBadgeBackground(for: step.state), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
+
                 HStack {
                     Button("Start") { viewModel.start() }
                         .disabled(viewModel.isRunning || !viewModel.canStart)
@@ -190,6 +279,58 @@ struct ContentView: View {
                 }
             }
             .frame(minHeight: 180)
+        }
+    }
+
+    private var currentStepAccentColor: Color {
+        if viewModel.showLicenseHelp {
+            return .orange
+        }
+        if viewModel.status == "Completed" {
+            return .green
+        }
+        if viewModel.status == "Failed" || viewModel.status == "Failed to start" {
+            return .red
+        }
+        return .blue
+    }
+
+    private var currentStepIconName: String {
+        if viewModel.showLicenseHelp {
+            return "exclamationmark.shield.fill"
+        }
+        if viewModel.status == "Completed" {
+            return "checkmark.circle.fill"
+        }
+        if viewModel.status == "Failed" || viewModel.status == "Failed to start" {
+            return "xmark.octagon.fill"
+        }
+        return "arrow.triangle.2.circlepath.circle.fill"
+    }
+
+    private func stepBadgeBackground(for state: WorkflowStepState) -> Color {
+        stepAccentColor(for: state).opacity(0.12)
+    }
+
+    private func stepAccentColor(for state: WorkflowStepState) -> Color {
+        switch state {
+        case .pending:
+            return .gray
+        case .active:
+            return .blue
+        case .completed:
+            return .green
+        }
+    }
+
+    private func stepIconName(for state: WorkflowStepState) -> String {
+        switch state {
+        case .pending:
+            return "circle"
+        case .active:
+            return "arrow.triangle.2.circlepath.circle.fill"
+        case .completed:
+            return "checkmark.circle.fill"
         }
     }
 }

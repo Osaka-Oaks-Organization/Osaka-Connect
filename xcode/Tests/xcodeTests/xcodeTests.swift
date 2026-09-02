@@ -49,4 +49,17 @@ final class xcodeTests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(rows.map(\.label), ["Xcode.app", "Xcode License"])
     }
+
+    @MainActor
+    func testActiveStepExposesReopenPolicyAction() {
+        let viewModel = InstallerViewModel()
+        viewModel.policy.xcodePolicy = "100"
+        viewModel.policy.commandLineToolsPolicy = "660"
+        viewModel.progress = 0.45
+        viewModel.status = "45% Opening Jamf Self Service for Command Line Tools"
+        viewModel.isRunning = true
+
+        XCTAssertTrue(viewModel.canReopenActivePolicy)
+        XCTAssertEqual(viewModel.activePolicyButtonTitle, "Re-open Command Line Tools policy")
+    }
 }

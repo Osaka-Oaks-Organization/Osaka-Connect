@@ -5,6 +5,21 @@ struct GeneratedStep: Equatable {
     let progress: Int
     let message: String
     let shellLine: String
+    let policyKind: JamfPolicyKind?
+}
+
+enum WorkflowStepState: String {
+    case pending = "Pending"
+    case active = "Running"
+    case completed = "Done"
+}
+
+struct WorkflowStepPresentation: Identifiable, Equatable {
+    let id: Int
+    let progress: Int
+    let message: String
+    let state: WorkflowStepState
+    let policyKind: JamfPolicyKind?
 }
 
 @MainActor
@@ -29,6 +44,104 @@ final class InstallerViewModel: ObservableObject {
         installXcodeApp
     }
 
+    var progressPercentValue: Int {
+        min(max(Int((progress * 100).rounded()), 0), 100)
+    }
+
+    var progressPercentText: String {
+        "\(progressPercentValue)%"
+    }
+
+    var workflowHeadline: String {
+        if showLicenseHelp {
+            return "Needs Xcode license attention"
+        }
+        if isRunning {
+            return currentStepTitle
+        }
+        if status == "Completed" {
+            return "Setup complete"
+        }
+        if status == "Failed" || status == "Failed to start" {
+            return "Setup failed"
+        }
+        return "Ready to start"
+    }
+
+    var workflowSummary: String {
+        if isRunning {
+            return "Step \(activeStepNumber) of \(generatedSteps.count)"
+        }
+        if status == "Completed" {
+            return "All selected Jamf setup steps finished."
+        }
+        if showLicenseHelp {
+            return "Use the in-app license actions below instead of reading raw terminal text."
+        }
+        return "Paste Jamf policy URLs, then press Start."
+    }
+
+    var currentStepDetail: String {
+        if let active = stepPresentations.first(where: { $0.state == .active }) {
+            if let policyKind = active.policyKind {
+                return "Current Jamf handoff: \(policyKind.rawValue)"
+            }
+            return "Current phase: \(active.message)"
+        }
+        return workflowSummary
+    }
+
+    var showTopWarningBanner: Bool {
+        showLicenseHelp || status == "Failed" || status == "Failed to start"
+    }
+
+    var topWarningTitle: String {
+        if showLicenseHelp {
+            return "Xcode license action needed"
+        }
+        return "Setup needs attention"
+    }
+
+    var topWarningMessage: String {
+        if showLicenseHelp {
+            return licenseHelpMessage
+        }
+        return logs.suffix(3).joined(separator: " ")
+    }
+
+    var canOpenLicensePolicy: Bool {
+        policy.target(for: .xcodeLicense).shouldOpen
+    }
+
+    var canReopenActivePolicy: Bool {
+        activePolicyTarget?.shouldOpen == true
+    }
+
+    var activePolicyButtonTitle: String {
+        if let kind = activePolicyTarget?.kind {
+            return "Re-open \(kind.rawValue) policy"
+        }
+        return "Re-open Jamf policy"
+    }
+
+    var currentStepTitle: String {
+        guard let activeStep = stepPresentations.first(where: { $0.state == .active }) else {
+            return status
+        }
+        return activeStep.message
+    }
+
+    var activeStepNumber: Int {
+        guard let activeIndex = stepPresentations.firstIndex(where: { $0.state == .active }) else {
+            return min(stepPresentations.count, max(1, completedStepCount))
+        }
+        return activeIndex + 1
+    }
+
+    var completedStepCount: Int {
+        stepPresentations.filter { $0.state == .completed }.count
+    }
+
     var importantLimitations: [String] {
         [
             "This app is Jamf-first. The generated one-script setup does not run local osascript or sudo fallback commands.",
@@ -37,10 +150,6 @@ final class InstallerViewModel: ObservableObject {
             "For a fully Jamf-only workflow, configure all four policies: Xcode.app, Command Line Tools, Xcode License, and iOS Simulator Runtime.",
             "The Apple license itself is still a command-line workflow. This app can guide you and open the Jamf license policy, but it does not embed Apple's interactive license viewer.",
         ]
-    }
-
-    var canOpenLicensePolicy: Bool {
-        policy.target(for: .xcodeLicense).shouldOpen
     }
 
     var setupSteps: [String] {
@@ -96,11 +205,49 @@ final class InstallerViewModel: ObservableObject {
         return steps
     }
 
+    var stepPresentations: [WorkflowStepPresentation] {
+        let currentProgress = progressPercentValue
+        let activeIndex: Int?
+        if status == "Completed" {
+            activeIndex = nil
+        } else if let lastReached = generatedSteps.lastIndex(where: { currentProgress >= $0.progress }) {
+            activeIndex = min(lastReached, generatedSteps.count - 1)
+        } else if isRunning {
+            activeIndex = 0
+        } else {
+            activeIndex = nil
+        }
+
+        return generatedSteps.enumerated().map { index, step in
+            let state: WorkflowStepState
+            if status == "Completed" || currentProgress > step.progress {
+                state = .completed
+            } else if currentProgress == step.progress, isRunning {
+                state = .active
+            } else if activeIndex == index, isRunning {
+                state = .active
+            } else {
+                state = .pending
+            }
+            return WorkflowStepPresentation(id: index, progress: step.progress, message: step.message, state: state, policyKind: step.policyKind)
+        }
+    }
+
+    private var activePolicyTarget: PolicyExecutionTarget? {
+        guard let activePolicyKind = stepPresentations.first(where: { $0.state == .active })?.policyKind else {
+            return nil
+        }
+        return policy.target(for: activePolicyKind)
+    }
+
     func start() {
         stopIfNeeded()
         logs.removeAll()
         progress = 0
         status = "Running combined Jamf setup"
+        showLicenseHelp = false
+        licenseHelpMessage = ""
+        lastLicenseOutput = ""
         isRunning = true
 
         let process = Process()
@@ -155,12 +302,14 @@ final class InstallerViewModel: ObservableObject {
     }
 
     func openLicensePolicy() {
-        guard let urlString = policy.xcodeLicenseInstallationURL,
-              let url = URL(string: urlString) else {
+        openPolicy(for: .xcodeLicense)
+    }
+
+    func reopenActivePolicy() {
+        guard let target = activePolicyTarget else {
             return
         }
-        NSWorkspace.shared.open(url)
-        status = "Opened Xcode License policy"
+        openPolicy(for: target.kind)
     }
 
     func copyTerminalLicenseCommand() {
@@ -179,19 +328,31 @@ final class InstallerViewModel: ObservableObject {
         isRunning = false
     }
 
+    private func openPolicy(for kind: JamfPolicyKind) {
+        let target = policy.target(for: kind)
+        guard let urlString = target.url,
+              let url = URL(string: urlString) else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+        status = "Opened \(kind.rawValue) policy"
+    }
+
     private func openStep(for target: PolicyExecutionTarget, progress: Int, fallbackMessage: String, fallbackShellLine: String) -> GeneratedStep {
         if target.shouldOpen, let url = target.url {
             return GeneratedStep(
                 progress: progress,
                 message: "Opening Jamf Self Service for \(target.kind.rawValue)",
-                shellLine: "echo \"\(progress)% Opening Jamf Self Service for \(target.kind.rawValue)\"; open \"\(url)\"; sleep 10"
+                shellLine: "echo \"\(progress)% Opening Jamf Self Service for \(target.kind.rawValue)\"; open \"\(url)\"; sleep 10",
+                policyKind: target.kind
             )
         }
 
         return GeneratedStep(
             progress: progress,
             message: fallbackMessage,
-            shellLine: "echo \"\(progress)% \(fallbackMessage)\"; \(fallbackShellLine)"
+            shellLine: "echo \"\(progress)% \(fallbackMessage)\"; \(fallbackShellLine)",
+            policyKind: nil
         )
     }
 
@@ -199,7 +360,8 @@ final class InstallerViewModel: ObservableObject {
         GeneratedStep(
             progress: 15,
             message: "Waiting for /Applications/Xcode.app",
-            shellLine: "echo \"15% Waiting for /Applications/Xcode.app\"; XCODE_APP=\"/Applications/Xcode.app\"; TIMEOUT_SECONDS=14400; SLEEP_SECONDS=15; ELAPSED=0; until [[ -d \"$XCODE_APP\" ]]; do sleep \"$SLEEP_SECONDS\"; ELAPSED=$((ELAPSED + SLEEP_SECONDS)); echo \"20% Still waiting for Xcode install... ${ELAPSED}s elapsed\"; if [[ \"$ELAPSED\" -ge \"$TIMEOUT_SECONDS\" ]]; then echo \"Timed out waiting for /Applications/Xcode.app\"; exit 1; fi; done; echo \"35% Found /Applications/Xcode.app\""
+            shellLine: "echo \"15% Waiting for /Applications/Xcode.app\"; XCODE_APP=\"/Applications/Xcode.app\"; TIMEOUT_SECONDS=14400; SLEEP_SECONDS=15; ELAPSED=0; until [[ -d \"$XCODE_APP\" ]]; do sleep \"$SLEEP_SECONDS\"; ELAPSED=$((ELAPSED + SLEEP_SECONDS)); echo \"20% Still waiting for Xcode install... ${ELAPSED}s elapsed\"; if [[ \"$ELAPSED\" -ge \"$TIMEOUT_SECONDS\" ]]; then echo \"Timed out waiting for /Applications/Xcode.app\"; exit 1; fi; done; echo \"35% Found /Applications/Xcode.app\"",
+            policyKind: nil
         )
     }
 
@@ -207,7 +369,8 @@ final class InstallerViewModel: ObservableObject {
         GeneratedStep(
             progress: progress,
             message: message,
-            shellLine: "echo \"\(progress)% \(message)\""
+            shellLine: "echo \"\(progress)% \(message)\"",
+            policyKind: nil
         )
     }
 
