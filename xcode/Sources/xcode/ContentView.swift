@@ -26,7 +26,7 @@ struct ContentView: View {
             logSection
         }
         .padding(20)
-        .frame(minWidth: 900, minHeight: 780)
+        .frame(minWidth: 900, minHeight: 820)
     }
 
     private var topWarningBanner: some View {
