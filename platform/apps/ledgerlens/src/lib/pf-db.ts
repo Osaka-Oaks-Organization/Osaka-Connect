@@ -9,6 +9,11 @@ export function isMissingRelation(err: unknown): boolean {
   return /relation .+ does not exist/i.test(msg) || /42P01/.test(msg);
 }
 
+export function isMissingColumn(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /column .+ does not exist/i.test(msg) || /42703/.test(msg);
+}
+
 function num(v: unknown): number {
   return Number(v ?? 0);
 }
@@ -227,12 +232,26 @@ export async function createGoal(
   personId: string,
   input: { name: string; target_amount: number; target_date: string; account_id?: string | null },
 ) {
-  const rows = await sql`
-    INSERT INTO pf_goals (person_id, name, target_amount, target_date, account_id)
-    VALUES (${personId}, ${input.name}, ${input.target_amount}, ${input.target_date}, ${input.account_id ?? null})
-    RETURNING *
-  `;
-  return rows[0];
+  const targetCents = Math.round(input.target_amount * 100);
+  try {
+    const rows = await sql`
+      INSERT INTO pf_goals (person_id, name, target_amount, target_cents, target_date, account_id, status)
+      VALUES (
+        ${personId}, ${input.name}, ${input.target_amount}, ${targetCents},
+        ${input.target_date}, ${input.account_id ?? null}, 'active'
+      )
+      RETURNING *
+    `;
+    return rows[0];
+  } catch (err) {
+    if (!isMissingColumn(err) && !isMissingRelation(err)) throw err;
+    const rows = await sql`
+      INSERT INTO pf_goals (person_id, name, target_amount, target_date, account_id)
+      VALUES (${personId}, ${input.name}, ${input.target_amount}, ${input.target_date}, ${input.account_id ?? null})
+      RETURNING *
+    `;
+    return rows[0];
+  }
 }
 
 export async function createTicket(

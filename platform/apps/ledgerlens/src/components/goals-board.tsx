@@ -1,14 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { money } from '@/lib/money-format';
+import { centsToUsd } from '@/engine/money';
+import { dollarsToCents, projectGoal } from '@/engine/goals';
 
 type Goal = {
   id: string;
   name: string;
   target_amount: string;
   target_date: string;
-  progress: { ratio: number; remaining: number; currentBalance: number };
+  progress: {
+    ratio: number;
+    remaining: number;
+    currentBalance: number;
+    requiredMonthly?: number;
+    monthsRemaining?: number;
+    status?: string;
+  };
 };
 
 type Account = { id: string; name: string; current_bal: string };
@@ -16,9 +25,9 @@ type Account = { id: string; name: string; current_bal: string };
 export function GoalsBoard() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [name, setName] = useState('Save $5,000 by June');
+  const [name, setName] = useState('Emergency fund');
   const [target, setTarget] = useState('5000');
-  const [date, setDate] = useState('2026-06-30');
+  const [date, setDate] = useState('2027-06-30');
   const [accountId, setAccountId] = useState('');
 
   async function load() {
@@ -51,8 +60,10 @@ export function GoalsBoard() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        A goal is a target amount, a date, and a linked account. Progress is current balance ÷
-        target — CRUD, not a model.
+        Name, target amount, and target date. The name cannot be changed after setup. Required
+        monthly contribution is ceiling-divided from remaining cents. Ledger-detected
+        contributions land in the statement engine; this board still reads the linked account
+        balance until that sidecar is wired for the signed-in profile.
       </p>
 
       <form onSubmit={save} className="flex flex-wrap gap-2 items-end">
@@ -62,6 +73,7 @@ export function GoalsBoard() {
             className="mt-1 w-full px-3 py-2 border rounded-md bg-background"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            required
           />
         </label>
         <label className="text-sm">
@@ -120,31 +132,61 @@ export function GoalsBoard() {
       </form>
 
       {goals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No goals yet. Add a linked account on this page after creating one under Dashboard empty-state, or POST /api/pf/accounts.</p>
+        <p className="text-sm text-muted-foreground">
+          No goals yet. Add a linked account, then a target amount and date.
+        </p>
       ) : (
         <ul className="space-y-4">
           {goals.map((g) => (
-            <li key={g.id} className="rounded-lg border border-border p-4">
-              <div className="flex justify-between gap-4">
-                <div>
-                  <p className="font-medium">{g.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {money(g.progress.currentBalance)} of {money(Number(g.target_amount))} by{' '}
-                    {String(g.target_date).slice(0, 10)}
-                  </p>
-                </div>
-                <p className="tabular-nums text-sm">{Math.round(g.progress.ratio * 100)}%</p>
-              </div>
-              <div className="h-2 rounded-full bg-muted mt-3 overflow-hidden">
-                <div
-                  className="h-full bg-emerald-600"
-                  style={{ width: `${Math.min(100, g.progress.ratio * 100)}%` }}
-                />
-              </div>
-            </li>
+            <GoalRow key={g.id} goal={g} />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function GoalRow({ goal }: { goal: Goal }) {
+  const proj = useMemo(() => {
+    const targetDate = new Date(`${String(goal.target_date).slice(0, 10)}T00:00:00`);
+    return projectGoal({
+      targetCents: dollarsToCents(Number(goal.target_amount)),
+      savedCents: dollarsToCents(goal.progress.currentBalance),
+      targetDate,
+    });
+  }, [goal]);
+  const requiredCents =
+    goal.progress.requiredMonthly != null
+      ? dollarsToCents(goal.progress.requiredMonthly)
+      : proj.requiredCents;
+  const months = goal.progress.monthsRemaining ?? proj.monthsRemaining;
+  const status = goal.progress.status ?? proj.status;
+
+  return (
+    <li className="rounded-lg border border-border p-4">
+      <div className="flex justify-between gap-4">
+        <div>
+          <p className="font-medium">{goal.name}</p>
+          <p className="text-sm text-muted-foreground">
+            {money(goal.progress.currentBalance)} of {money(Number(goal.target_amount))} by{' '}
+            {String(goal.target_date).slice(0, 10)}
+            {status !== 'active' ? ` · ${status}` : ''}
+          </p>
+          {requiredCents != null && status === 'active' ? (
+            <p className="text-sm mt-1">
+              Required monthly: {centsToUsd(requiredCents)}
+              {months > 0 ? ` for ${months} months` : ''}
+            </p>
+          ) : null}
+        </div>
+        <p className="tabular-nums text-sm">{Math.round(goal.progress.ratio * 100)}%</p>
+      </div>
+      <div className="h-2 rounded-full bg-muted mt-3 overflow-hidden">
+        <div
+          className="h-full bg-emerald-600"
+          style={{ width: `${Math.min(100, goal.progress.ratio * 100)}%` }}
+        />
+      </div>
+    </li>
   );
 }

@@ -19,6 +19,7 @@ services:
       - ../../services/profile/schema/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ./schema/002_personal_finance.sql:/docker-entrypoint-initdb.d/002_personal_finance.sql:ro
       - ./schema/003_ledger.sql:/docker-entrypoint-initdb.d/003_ledger.sql:ro
+      - ./schema/004_insights_goals.sql:/docker-entrypoint-initdb.d/004_insights_goals.sql:ro
     ports:
       - "5434:5432"
     healthcheck:
