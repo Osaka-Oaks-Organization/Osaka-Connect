@@ -1,0 +1,31 @@
+{
+  "": {
+    "dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode.d",
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode.o",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/primary.swiftdeps"
+  },
+  "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/ContentView.swift": {
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/ContentView.swift.o",
+    "swiftmodule": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/ContentView~partial.swiftmodule",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/ContentView.swiftdeps",
+    "diagnostics": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/ContentView.dia"
+  },
+  "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/InstallerViewModel.swift": {
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/InstallerViewModel.swift.o",
+    "swiftmodule": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/InstallerViewModel~partial.swiftmodule",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/InstallerViewModel.swiftdeps",
+    "diagnostics": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/InstallerViewModel.dia"
+  },
+  "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/Models.swift": {
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/Models.swift.o",
+    "swiftmodule": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/Models~partial.swiftmodule",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/Models.swiftdeps",
+    "diagnostics": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/Models.dia"
+  },
+  "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/xcode.swift": {
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode.swift.o",
+    "swiftmodule": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode~partial.swiftmodule",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode.swiftdeps",
+    "diagnostics": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/release/xcode.build/xcode.dia"
+  }
+}

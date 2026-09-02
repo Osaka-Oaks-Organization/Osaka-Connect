@@ -7,6 +7,25 @@ enum UserMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum JamfPolicyKind: String, CaseIterable, Identifiable {
+    case xcode = "Xcode.app"
+    case commandLineTools = "Command Line Tools"
+    case xcodeLicense = "Xcode License"
+    case simulatorRuntime = "iOS Simulator Runtime"
+
+    var id: String { rawValue }
+}
+
+struct PolicyExecutionTarget: Equatable {
+    let kind: JamfPolicyKind
+    let enabled: Bool
+    let url: String?
+
+    var shouldOpen: Bool {
+        enabled && url != nil
+    }
+}
+
 struct JamfPolicyConfiguration: Codable, Equatable {
     var xcodePolicy: String = ""
     var commandLineToolsPolicy: String = ""
@@ -17,7 +36,7 @@ struct JamfPolicyConfiguration: Codable, Equatable {
     var useJamfForXcodeLicense: Bool = true
     var useJamfForSimulatorRuntime: Bool = true
 
-    private static func normalizedPolicyIdentifier(from value: String) -> String? {
+    static func normalizedPolicyIdentifier(from value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != "-1" else {
             return nil
@@ -33,7 +52,7 @@ struct JamfPolicyConfiguration: Codable, Equatable {
         return nil
     }
 
-    private static func installationURL(from value: String) -> String? {
+    static func installationURL(from value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("jamfselfservice://") {
             return trimmed
@@ -53,4 +72,17 @@ struct JamfPolicyConfiguration: Codable, Equatable {
     var hasCommandLineToolsPolicy: Bool { commandLineToolsInstallationURL != nil }
     var hasXcodeLicensePolicy: Bool { xcodeLicenseInstallationURL != nil }
     var hasSimulatorRuntimePolicy: Bool { simulatorRuntimeInstallationURL != nil }
+
+    func target(for kind: JamfPolicyKind) -> PolicyExecutionTarget {
+        switch kind {
+        case .xcode:
+            return PolicyExecutionTarget(kind: kind, enabled: useJamfForXcodeApp, url: xcodeInstallationURL)
+        case .commandLineTools:
+            return PolicyExecutionTarget(kind: kind, enabled: useJamfForCommandLineTools, url: commandLineToolsInstallationURL)
+        case .xcodeLicense:
+            return PolicyExecutionTarget(kind: kind, enabled: useJamfForXcodeLicense, url: xcodeLicenseInstallationURL)
+        case .simulatorRuntime:
+            return PolicyExecutionTarget(kind: kind, enabled: useJamfForSimulatorRuntime, url: simulatorRuntimeInstallationURL)
+        }
+    }
 }
