@@ -21,6 +21,8 @@ from app.pipeline.matrix import (
     scorecard,
 )
 from app.pipeline.providers import LADDERS
+from app.insights.evaluate import MatrixPeriod, evaluate_insights
+from app.insights.goals import project_goal
 from app.pipeline.run import ingest
 
 app = FastAPI(title="LedgerLens statement engine", version="2026.08.1")
@@ -358,6 +360,81 @@ def dispute_validate(body: ClaimIn):
         "label": basis.label,
         "route": basis.route.value,
         "provisions": basis.provisions,
+    }
+
+
+class MatrixPeriodIn(BaseModel):
+    period_start: dt.date
+    period_end: dt.date
+    inflow_cents: int = 0
+    outflow_cents: int
+    liquid_balance_cents: int
+    reconciled: bool = True
+    statement_ids: list[int] = Field(default_factory=list)
+    matrix_cell_ids: list[int] = Field(default_factory=list)
+
+
+class InsightsIn(BaseModel):
+    periods: list[MatrixPeriodIn]
+
+
+class GoalProjectIn(BaseModel):
+    target_cents: int
+    saved_cents: int = 0
+    target_date: dt.date
+    today: dt.date | None = None
+
+
+@app.post("/insights/evaluate")
+def insights_evaluate(body: InsightsIn):
+    """Stage 10: rule evaluation over matrix periods. Integer cents, no eval()."""
+    periods = [
+        MatrixPeriod(
+            period_start=p.period_start,
+            period_end=p.period_end,
+            inflow_cents=p.inflow_cents,
+            outflow_cents=p.outflow_cents,
+            liquid_balance_cents=p.liquid_balance_cents,
+            reconciled=p.reconciled,
+            statement_ids=p.statement_ids,
+            matrix_cell_ids=p.matrix_cell_ids,
+        )
+        for p in body.periods
+    ]
+    results = evaluate_insights(periods)
+    return {
+        "ok": True,
+        "results": [
+            {
+                "rule_key": r.rule_key,
+                "emitted": r.emitted,
+                "suppressed": r.suppressed,
+                "severity": r.severity,
+                "facts": r.facts,
+                "message": r.message,
+                "evidence": [{"source_table": t, "source_id": i} for t, i in r.evidence],
+                "period_count": r.period_count,
+            }
+            for r in results
+        ],
+    }
+
+
+@app.post("/goals/project")
+def goals_project(body: GoalProjectIn):
+    proj = project_goal(
+        target_cents=body.target_cents,
+        saved_cents=body.saved_cents,
+        target_date=body.target_date,
+        today=body.today,
+    )
+    return {
+        "ok": True,
+        "status": proj.status,
+        "saved_cents": proj.saved_cents,
+        "remaining_cents": proj.remaining_cents,
+        "months_remaining": proj.months_remaining,
+        "required_cents": proj.required_cents,
     }
 
 

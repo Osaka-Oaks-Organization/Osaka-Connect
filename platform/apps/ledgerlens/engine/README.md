@@ -296,6 +296,14 @@ if anyone adds them:
 - **Surya / Marker — GPL-3.0 code + Rail-M model licence.** Free for research
   and companies under $2M revenue; commercial use above that needs a paid
   licence. Best accuracy in the OSS field and still the wrong choice here.
+- **Grafana / Metabase OSS — AGPL-3.0.** Fine as a *separate* internal ops
+  tool. Do not embed in the product — the network clause reaches users.
+- **Sentry — FSL/BSL, not OSI-approved.** Failed the Phase 5 criteria. Use
+  OpenTelemetry (Apache-2.0) plus Postgres logs (or self-hosted GlitchTip).
+- **Elasticsearch — SSPL.** Same category as the Redis exclusion. OpenSearch
+  (Apache-2.0) if search is ever needed.
+- **Highcharts — proprietary.** Free for non-commercial only. Insight cards
+  use a hand-rolled SVG; charts later can use Recharts (MIT).
 
 Verified guard:
 
@@ -536,8 +544,8 @@ phase 1, which today pulls a source-available build. That's now Valkey.
 | LLM | Ollama + Qwen2.5 7B | MIT + Apache-2.0, free, local |
 | Letter PDF | WeasyPrint | BSD-3, free |
 | Dev mail | Mailpit | MIT, free |
-| Errors | GlitchTip (self-host) or Sentry free tier | free |
-| Metrics | Prometheus + OpenTelemetry | Apache-2.0, free |
+| Errors | OpenTelemetry + Postgres logs | Apache-2.0, free |
+| Insights / goals | JSONLogic subset in-repo + PL/pgSQL | MIT / PostgreSQL, free |
 
 Free hosting, if you don't self-host: **Oracle Cloud Always Free** (4 ARM cores
 / 24 GB — enough to run PaddleOCR comfortably), **Cloudflare Pages** for the

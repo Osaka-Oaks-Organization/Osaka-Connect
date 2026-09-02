@@ -13,6 +13,7 @@ export default function WorkspaceLayout({
   const tabs = [
     { href: '/workspace', label: 'Overview', icon: 'home' },
     { href: '/workspace/budget', label: 'Budget', icon: 'account_balance_wallet' },
+    { href: '/workspace/insights', label: 'Insights', icon: 'lightbulb' },
     { href: '/workspace/documents', label: 'Documents', icon: 'upload_file' },
     { href: '/workspace/math', label: 'Math Lab', icon: 'calculate' },
     { href: '/workspace/credit', label: 'Credit', icon: 'credit_score' },

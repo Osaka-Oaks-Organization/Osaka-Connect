@@ -46,5 +46,35 @@ def ingest_task(payload: dict) -> dict:
     return payload
 
 
+@celery.task(name="pipeline.evaluate_insights")
+def evaluate_insights_task(payload: dict) -> dict:
+    """Stage 10. Fires after ingest; skips when reconciliation failed."""
+    ingest = payload.get("ingest") or {}
+    if not ingest.get("ok"):
+        payload["insights"] = {"skipped": "reconcile_failed"}
+        return payload
+    profile_id = payload.get("profile_id")
+    if not profile_id:
+        payload["insights"] = {"skipped": "no_profile_id"}
+        return payload
+    from app.db import SessionLocal
+    from app.insights.persist import evaluate_and_persist
+
+    db = SessionLocal()
+    try:
+        payload["insights"] = evaluate_and_persist(db, int(profile_id))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        payload["insights"] = {"skipped": "evaluate_failed", "error": str(exc)}
+    finally:
+        db.close()
+    return payload
+
+
 def ingest_chain(path: str, **kwargs):
-    return chain(extract_task.s({"path": path, **kwargs}), ingest_task.s())
+    return chain(
+        extract_task.s({"path": path, **kwargs}),
+        ingest_task.s(),
+        evaluate_insights_task.s(),
+    )

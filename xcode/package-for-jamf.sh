@@ -35,18 +35,6 @@ Usage:
   ./package-for-jamf.sh --dmg          Build app + dmg
   ./package-for-jamf.sh --all          Build app + pkg + dmg
   ./package-for-jamf.sh --pkg --dmg    Build app + pkg + dmg
-
-Optional environment overrides:
-  APP_NAME
-  BUNDLE_ID
-  VERSION
-  BUILD_NUMBER
-  MIN_OS
-  OUTPUT_DIR
-  SIGNING_IDENTITY
-  PKG_SIGNING_IDENTITY
-  CREATE_DMG=1
-  SKIP_BUILD=1
 EOF
 }
 
@@ -85,13 +73,6 @@ parse_args() {
   else
     BUILD_PKG=$pkg_selected
     BUILD_DMG=$dmg_selected
-  fi
-}
-
-require_tool() {
-  if ! command -v "$1" >/dev/null 2>&1; then
-    echo "Missing required tool: $1" >&2
-    exit 1
   fi
 }
 
@@ -181,20 +162,9 @@ build_pkg() {
   cp -R "$APP_BUNDLE" "$PKG_ROOT/"
 
   if [[ -n "$PKG_SIGNING_IDENTITY" ]]; then
-    pkgbuild \
-      --root "$PKG_ROOT" \
-      --identifier "$BUNDLE_ID" \
-      --version "$VERSION" \
-      --install-location "$INSTALL_LOCATION" \
-      --sign "$PKG_SIGNING_IDENTITY" \
-      "$PKG_PATH"
+    pkgbuild --root "$PKG_ROOT" --identifier "$BUNDLE_ID" --version "$VERSION" --install-location "$INSTALL_LOCATION" --sign "$PKG_SIGNING_IDENTITY" "$PKG_PATH"
   else
-    pkgbuild \
-      --root "$PKG_ROOT" \
-      --identifier "$BUNDLE_ID" \
-      --version "$VERSION" \
-      --install-location "$INSTALL_LOCATION" \
-      "$PKG_PATH"
+    pkgbuild --root "$PKG_ROOT" --identifier "$BUNDLE_ID" --version "$VERSION" --install-location "$INSTALL_LOCATION" "$PKG_PATH"
   fi
 }
 
@@ -204,29 +174,15 @@ build_dmg() {
   fi
 
   log "Creating DMG"
-  hdiutil create \
-    -volname "$APP_NAME" \
-    -srcfolder "$APP_BUNDLE" \
-    -ov \
-    -format UDZO \
-    "$DMG_PATH"
+  hdiutil create -volname "$APP_NAME" -srcfolder "$APP_BUNDLE" -ov -format UDZO "$DMG_PATH"
 }
 
 print_summary() {
   local pkg_summary=""
   local dmg_summary=""
-  local jamf_summary=""
 
   if [[ "$BUILD_PKG" == "1" ]]; then
     pkg_summary="- Package:    $PKG_PATH"
-    jamf_summary=$(cat <<EOF
-Recommended Jamf workflow:
-1. Upload $PKG_PATH to Jamf Admin / Jamf Pro.
-2. Create a Self Service policy that installs the package.
-3. Scope the policy to your target Macs.
-4. Use Self Service or a policy URL to let users install the app.
-EOF
-)
   fi
 
   if [[ "$BUILD_DMG" == "1" ]]; then
@@ -239,44 +195,15 @@ Created artifacts:
 - App bundle: $APP_BUNDLE
 $pkg_summary
 $dmg_summary
-
-$jamf_summary
-Optional environment overrides:
-- APP_NAME
-- BUNDLE_ID
-- VERSION
-- BUILD_NUMBER
-- MIN_OS
-- OUTPUT_DIR
-- SIGNING_IDENTITY        (defaults to ad-hoc '-'; set a real Developer ID to sign properly)
-- PKG_SIGNING_IDENTITY    (optional signing identity for pkgbuild)
-- CREATE_DMG=1            (default DMG output when no flags are passed)
-- SKIP_BUILD=1            (reuse an existing release build)
 EOF
 }
 
-main() {
-  parse_args "$@"
-
-  require_tool swift
-  require_tool codesign
-
-  if [[ "$BUILD_PKG" == "1" ]]; then
-    require_tool pkgbuild
-  fi
-
-  if [[ "$BUILD_DMG" == "1" ]]; then
-    require_tool hdiutil
-  fi
-
-  build_release_binary
-  resolve_binary_path
-  prepare_output
-  assemble_app_bundle
-  sign_app_bundle
-  build_pkg
-  build_dmg
-  print_summary
-}
-
-main "$@"
+parse_args "$@"
+build_release_binary
+resolve_binary_path
+prepare_output
+assemble_app_bundle
+sign_app_bundle
+build_pkg
+build_dmg
+print_summary

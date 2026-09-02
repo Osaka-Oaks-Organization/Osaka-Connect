@@ -31,3 +31,19 @@ export { parseAdobeStructuredTables, statementHeaderFields } from './adobe-table
 export { parseStatementLines } from './parse-statement';
 export { runStatementPipeline } from './pipeline';
 export { engineAvailable, engineExtract, engineIngest, enginePost } from './sidecar';
+export { applyJsonLogic } from './jsonlogic';
+export {
+  evaluateInsights,
+  evaluateRule,
+  EMERGENCY_FUND_THIN,
+  SEED_INSIGHT_RULES,
+} from './insights';
+export type { InsightResult, InsightRule, MatrixPeriod } from './insights';
+export {
+  percentileDisc50,
+  requiredMonthlyCents,
+  runwayMonthsLabel,
+  runwayBarFill,
+} from './insight-math';
+export { detectContributions, dollarsToCents, projectGoal } from './goals';
+export type { GoalProjection } from './goals';

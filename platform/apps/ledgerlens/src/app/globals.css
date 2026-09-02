@@ -1891,6 +1891,89 @@ textarea {
   margin-top: 1rem;
 }
 
+.insight-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.insight-liquid {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #5a6f66;
+  max-width: 16rem;
+}
+
+.insight-liquid input {
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--fog);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-card {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.insight-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.insight-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.insight-card-kicker {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #5a6f66;
+}
+
+.insight-runway {
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+}
+
+.insight-card-copy {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.insight-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.insight-facts dt {
+  font-size: 0.75rem;
+  color: #5a6f66;
+}
+
+.insight-facts dd {
+  margin: 0.15rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-dismiss {
+  justify-self: start;
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--fog);
+  background: #fff;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
 @media (max-width: 900px) {
   .workspace-split {
     grid-template-columns: 1fr;

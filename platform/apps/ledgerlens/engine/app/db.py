@@ -14,6 +14,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, clas
 def init_db() -> None:
     from app.auth import session as _auth  # noqa: F401
     from app.profile import models as _profile  # noqa: F401
+    from app.insights import models as _insights  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
 

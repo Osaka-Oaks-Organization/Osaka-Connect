@@ -13,6 +13,7 @@ import {
   WorkspaceShell,
   useLedgerStore,
 } from '@/components/ledger-ui';
+import { InsightsPanel } from '@/components/insights-panel';
 import {
   filterLinesByPeriod,
   type BudgetPeriod,
@@ -71,6 +72,9 @@ export default function WorkspacePage() {
       <PeriodCards lines={lines} selected={period} onSelect={setPeriod} />
       <div className="panel" style={{ marginTop: '1.25rem' }}>
         <DtiPanel lines={lines} />
+      </div>
+      <div className="panel" style={{ marginTop: '1.25rem' }}>
+        <InsightsPanel />
       </div>
       <div className={`workspace-split${selected ? ' has-detail' : ''}`}>
         <div className="panel">

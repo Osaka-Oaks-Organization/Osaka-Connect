@@ -88,6 +88,11 @@ EXCLUDED = {
     "azure_f0": ("Free tier silently returns only the first 2 pages of a multi-page "
                  "document with no error. On a 6-page statement the reconciler reports "
                  "missing rows and you never trace it back. Unsafe for this workload."),
+    "grafana": "AGPL-3.0. Fine as a separate internal ops tool. Do not embed in-product.",
+    "metabase": "AGPL-3.0 OSS edition. Same as Grafana — ops only, never in-product.",
+    "sentry": "FSL/BSL — not OSI-approved. Use OpenTelemetry (Apache-2.0) plus Postgres logs.",
+    "elasticsearch": "SSPL. Same category as the Redis exclusion. OpenSearch (Apache-2.0) if needed.",
+    "highcharts": "Proprietary. Free for non-commercial only. Use a hand-rolled SVG or Recharts (MIT).",
 }
 
 
