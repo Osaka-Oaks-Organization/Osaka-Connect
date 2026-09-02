@@ -2,7 +2,12 @@
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CadenceChips, WorkspaceShell, useLedgerStore } from '@/components/ledger-ui';
+import {
+  CadenceChips,
+  CadenceSelect,
+  WorkspaceShell,
+  useLedgerStore,
+} from '@/components/ledger-ui';
 import {
   formatUsd,
   localIsoDate,
@@ -29,6 +34,7 @@ import {
 type Mode = 'all' | 'auto' | 'local' | 'extract' | 'both' | 'engine';
 type Step = 'upload' | 'review' | 'done';
 type FilterKey = 'all' | 'suggested' | MoneyFlow | 'needs';
+type ReviewView = 'table' | 'source';
 
 type AggregatePayload = {
   count: number;
@@ -65,6 +71,19 @@ function hitNote(context: string, amount: number): string {
     .trim();
   if (!cleaned) return '';
   return cleaned.length > 88 ? `${cleaned.slice(0, 88).trim()}…` : cleaned;
+}
+
+function documentReadout(
+  identity: DocumentIdentity,
+  filename: string | null,
+  count: number,
+): string {
+  const name = identity.title || filename || 'This document';
+  const vendor = identity.vendor ? ` from ${identity.vendor}` : '';
+  const billed = identity.billingName ? `, billed to ${identity.billingName}` : '';
+  const when = identity.date ? `, dated ${identity.date}` : '';
+  const n = `${count} amount${count === 1 ? '' : 's'}`;
+  return `${name}${vendor}${billed}${when}. Found ${n} — search, filter, then add what belongs on the ledger.`;
 }
 
 function formatPipeline(steps: string[]): string {
@@ -119,6 +138,7 @@ export default function DocumentsPage() {
   const [pipeline, setPipeline] = useState<string[]>([]);
   const [dates, setDates] = useState<Record<string, string>>({});
   const [dateFilter, setDateFilter] = useState<string | 'all'>('all');
+  const [reviewView, setReviewView] = useState<ReviewView>('table');
 
   const liveAggregate = useMemo(() => {
     if (amounts.length) return aggregateAmounts(amounts);
@@ -153,8 +173,13 @@ export default function DocumentsPage() {
         const q = query.trim().toLowerCase();
         if (!q) return true;
         const dateIso = dates[key] ?? hit.date ?? '';
+        const label = (
+          labels[key] ??
+          composeOcrLineLabel(suggestLedgerLabel(hit.context, hit.amount), identity.vendor)
+        ).toLowerCase();
         return (
           hit.context.toLowerCase().includes(q) ||
+          label.includes(q) ||
           String(hit.amount).includes(q) ||
           formatUsd(hit.amount).toLowerCase().includes(q) ||
           (identity.vendor ?? '').toLowerCase().includes(q) ||
@@ -163,8 +188,14 @@ export default function DocumentsPage() {
           dateSearchText(dateIso).toLowerCase().includes(q) ||
           dateSearchText(identity.date).toLowerCase().includes(q)
         );
+      })
+      .sort((a, b) => {
+        const dateA = dates[a.key] ?? a.hit.date ?? '';
+        const dateB = dates[b.key] ?? b.hit.date ?? '';
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        return Math.abs(b.hit.amount) - Math.abs(a.hit.amount);
       });
-  }, [amounts, filter, overrides, query, identity, dates, dateFilter]);
+  }, [amounts, filter, overrides, query, identity, dates, dateFilter, labels]);
 
   const pendingVisible = visibleHits.filter(({ key }) => !added.includes(key));
   const foundDates = uniqueIsoDates([
@@ -188,6 +219,7 @@ export default function DocumentsPage() {
     setPipeline([]);
     setDates({});
     setDateFilter('all');
+    setReviewView('table');
     const body = new FormData();
     body.set('file', file);
     body.set('mode', mode);
@@ -310,6 +342,7 @@ export default function DocumentsPage() {
     setPipeline([]);
     setDates({});
     setDateFilter('all');
+    setReviewView('table');
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -333,17 +366,18 @@ export default function DocumentsPage() {
     setCadences({});
     setDates({});
     setDateFilter('all');
+    setReviewView('table');
     setIdentity(parseDocumentIdentity({ text: next, filename: 'Pasted text' }));
     log('ocr', `Parsed pasted text (${hits.length} amounts)`);
   }
 
   return (
     <WorkspaceShell title="Documents">
-      <div className="doc-flow">
+      <div className={`doc-flow${amounts.length || text ? ' is-reviewing' : ''}`}>
         <div className="doc-flow-header">
           <p className="muted" style={{ margin: 0 }}>
-            Upload a PDF. One pass runs local text, Adobe OCR, Adobe tables, and
-            the statement parser together.
+            Upload a PDF. After it parses, you get a table you can search and a
+            source view of the extract.
           </p>
           <a className="doc-flow-quiet-link" href="/workspace/documents/manage">
             Document library
@@ -359,7 +393,7 @@ export default function DocumentsPage() {
             className={`doc-step${step === 'review' ? ' is-current' : step === 'done' ? ' is-done' : ''}`}
           >
             <span className="doc-step-num">2</span>
-            Review amounts
+            Query the table
           </li>
           <li className={`doc-step${step === 'done' ? ' is-current' : ''}`}>
             <span className="doc-step-num">3</span>
@@ -736,7 +770,8 @@ export default function DocumentsPage() {
           </section>
         ) : (
           <p className="muted doc-empty-hint">
-            After you upload, every decimal is shown as a US dollar amount.
+            After you upload, amounts land in a table you can search by name,
+            vendor, amount, or date. Switch to Extracted text to read the source.
           </p>
         )}
       </div>
