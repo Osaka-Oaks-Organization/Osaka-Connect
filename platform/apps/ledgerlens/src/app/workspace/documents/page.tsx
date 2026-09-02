@@ -180,16 +180,11 @@ export default function DocumentsPage() {
           labels[key] ??
           composeOcrLineLabel(suggestLedgerLabel(hit.context, hit.amount), identity.vendor)
         ).toLowerCase();
-        const onPage = [
-          labelAmountPhrase(hit.context, hit.amount),
-          hitNote(hit.context, hit.amount),
-        ]
-          .join(' ')
-          .toLowerCase();
+        const phrase = labelAmountPhrase(hit.context, hit.amount).toLowerCase();
         const flow = (overrides[key] ?? hit.suggestedFlow ?? 'expense') as MoneyFlow;
         return (
           label.includes(q) ||
-          onPage.includes(q) ||
+          phrase.includes(q) ||
           String(hit.amount).includes(q) ||
           formatUsd(hit.amount).toLowerCase().includes(q) ||
           FLOW_LABEL[flow].toLowerCase().includes(q) ||
