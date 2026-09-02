@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/primary.swiftdeps"
+  },
+  "/Users/m1876041/Documents/MYHOME/CODE/xcode/Tests/xcodeTests/xcodeTests.swift": {
+    "dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.d",
+    "object": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.swift.o",
+    "swiftmodule": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.swiftdeps",
+    "diagnostics": "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.dia"
+  }
+}

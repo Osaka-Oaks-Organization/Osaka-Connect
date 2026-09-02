@@ -1,0 +1,699 @@
+{
+  "builtTestProducts" : [
+    {
+      "binaryPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.xctest/Contents/MacOS/xcodePackageTests",
+      "packagePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode",
+      "productName" : "xcodePackageTests"
+    }
+  ],
+  "copyCommands" : {
+
+  },
+  "explicitTargetDependencyImportCheckingMode" : {
+    "none" : {
+
+    }
+  },
+  "generatedSourceTargetSet" : [
+
+  ],
+  "pluginDescriptions" : [
+
+  ],
+  "swiftCommands" : {
+    "C.xcode-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/sources",
+      "importPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/ContentView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/InstallerViewModel.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/Models.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/xcode.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/sources"
+        }
+      ],
+      "isLibrary" : false,
+      "moduleName" : "xcode",
+      "moduleOutputPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcode.swiftmodule",
+      "objects" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/ContentView.swift.o",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/InstallerViewModel.swift.o",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/Models.swift.o",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/xcode.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j12",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-Xfrontend",
+        "-entry-point-function-name",
+        "-Xfrontend",
+        "xcode_main",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "xcode"
+      ],
+      "outputFileMapPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/ContentView.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/InstallerViewModel.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/Models.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/xcode.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcode.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/ContentView.swift",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/InstallerViewModel.swift",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/Models.swift",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/xcode.swift"
+      ],
+      "tempsPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.xcodePackageTests-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/sources",
+      "importPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcodeTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "xcodePackageTests",
+      "moduleOutputPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcodePackageTests.swiftmodule",
+      "objects" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/runner.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j12",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/include/xcodePackageTests-Swift.h",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "xcode"
+      ],
+      "outputFileMapPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcodePackageTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift"
+      ],
+      "tempsPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.xcodeTests-arm64-apple-macosx-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/sources",
+      "importPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Tests/xcodeTests/xcodeTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/XcodeInstaller"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "xcodeTests",
+      "moduleOutputPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcodeTests.swiftmodule",
+      "objects" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j12",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "5",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "xcode"
+      ],
+      "outputFileMapPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules/xcodeTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/m1876041/Documents/MYHOME/CODE/xcode/Tests/xcodeTests/xcodeTests.swift"
+      ],
+      "tempsPath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build",
+      "wholeModuleOptimization" : false
+    }
+  },
+  "swiftFrontendCommands" : {
+
+  },
+  "swiftTargetScanArgs" : {
+    "xcode" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "xcode",
+      "-package-name",
+      "xcode",
+      "-c",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/ContentView.swift",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/InstallerViewModel.swift",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/Models.swift",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/xcode.swift",
+      "-I",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j12",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-Xfrontend",
+      "-entry-point-function-name",
+      "-Xfrontend",
+      "xcode_main",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "xcode",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "xcodePackageTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "xcodePackageTests",
+      "-package-name",
+      "xcode",
+      "-c",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift",
+      "-I",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j12",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/include/xcodePackageTests-Swift.h",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "xcode",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "xcodeTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "xcodeTests",
+      "-package-name",
+      "xcode",
+      "-c",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/Tests/xcodeTests/xcodeTests.swift",
+      "-I",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j12",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "5",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "xcode",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ]
+  },
+  "targetDependencyMap" : {
+    "xcode" : [
+
+    ],
+    "xcodePackageTests" : [
+      "xcodeTests",
+      "xcode"
+    ],
+    "xcodeTests" : [
+      "xcode"
+    ]
+  },
+  "testDiscoveryCommands" : {
+
+  },
+  "testEntryPointCommands" : {
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift" : {
+      "inputs" : [
+
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift"
+        }
+      ]
+    }
+  },
+  "traitConfiguration" : {
+    "default" : {
+
+    }
+  },
+  "writeCommands" : {
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/XcodeInstaller-entitlement.plist" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<entitlement-plist>"
+        },
+        {
+          "kind" : "virtual",
+          "name" : "<com.apple.security.get-task-allow>"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/XcodeInstaller-entitlement.plist"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/XcodeInstaller.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/ContentView.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/InstallerViewModel.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/Models.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/xcode.swift.o"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/XcodeInstaller.product/Objects.LinkFileList"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt" : {
+      "alwaysOutOfDate" : true,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<swift-get-version>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/ContentView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/InstallerViewModel.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/Models.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Sources/xcode/xcode.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/sources"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.derived/runner.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/sources"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/ContentView.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/InstallerViewModel.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/Models.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcode.build/xcode.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/xcodeTests.swift.o"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodePackageTests.product/Objects.LinkFileList"
+    },
+    "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/Tests/xcodeTests/xcodeTests.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/m1876041/Documents/MYHOME/CODE/xcode/.build/arm64-apple-macosx/debug/xcodeTests.build/sources"
+    }
+  }
+}
