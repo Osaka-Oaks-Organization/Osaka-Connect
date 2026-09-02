@@ -9,6 +9,7 @@ import {
   type InsightResult,
 } from '@/domain/insights/evaluate';
 import { netWorthFromAccounts } from '@/domain/pf/net-worth';
+import { detectAndStoreSubscriptions } from '@/lib/pf-subscriptions';
 
 export { isMissingColumn };
 
@@ -53,6 +54,7 @@ export async function evaluateAndStoreInsights(personId: string): Promise<{
     await persistSuppressions(personId, evaluated.suppressions);
     await detectAndStoreContributions(personId);
     await closePastDueGoals(personId, accounts, txns);
+    await detectAndStoreSubscriptions(personId);
   } catch (err) {
     if (isMissingRelation(err) || isMissingColumn(err)) {
       return { ...evaluated, missingSchema: true };

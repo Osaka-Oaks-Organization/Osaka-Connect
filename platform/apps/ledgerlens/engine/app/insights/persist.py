@@ -160,7 +160,44 @@ def evaluate_and_persist(db: Session, profile_id: int) -> dict[str, Any]:
     results = evaluate_insights(periods_for_profile(db, profile_id), load_rules(db))
     out = persist_results(db, profile_id, results)
     out["goals"] = refresh_goals(db, profile_id)
+    out["subscriptions"] = refresh_subscriptions(db, profile_id)
     return out
+
+
+def refresh_subscriptions(db: Session, profile_id: int) -> list[dict[str, Any]]:
+    from app.ledger.subscriptions import Outflow, detect_subscriptions, persist_detected
+    from app.models import Transaction
+    from app.profile.models import Profile
+
+    profile = db.get(Profile, profile_id)
+    if profile is None:
+        return []
+    txns = db.scalars(select(Transaction).where(Transaction.entity_id == profile.entity_id)).all()
+    found = detect_subscriptions(
+        [
+            Outflow(
+                id=t.id,
+                posted_date=t.post_date,
+                amount_cents=t.amount_cents,
+                description=t.description_norm,
+            )
+            for t in txns
+        ]
+    )
+    try:
+        return persist_detected(db, profile_id, found)
+    except Exception:
+        return [
+            {
+                "merchant_norm": s.merchant_norm,
+                "cadence": s.cadence,
+                "typical_cents": s.typical_cents,
+                "last_cents": s.last_cents,
+                "status": s.status,
+                "price_increased": s.price_increased,
+            }
+            for s in found
+        ]
 
 
 def refresh_goals(db: Session, profile_id: int) -> list[dict[str, Any]]:

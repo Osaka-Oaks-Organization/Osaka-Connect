@@ -1,4 +1,4 @@
-export { cleanMerchant, merchantMatchKey } from './merchant';
+export { cleanMerchant, merchantMatchKey, merchantNorm } from './merchant';
 export { SEED_CATEGORIES, slugFromEngineCode } from './categories';
 export { firstMatchingRule, ruleMatches } from './rules';
 export type { CategoryRuleSpec, RuleMatch, RuleSet } from './rules';
@@ -6,6 +6,7 @@ export { classifyLine, rememberOverride } from './categorize';
 export type { CategorySource, ClassifyInput, ClassifyResult } from './categorize';
 export { detectRecurring } from './recurring';
 export type { RecurringSeries, RecurringTxn } from './recurring';
+export { detectSubscriptions, subscriptionPriceInsight } from './subscriptions';
 export { evaluateBudget, safeToSpend, nextEnvelopeRollover } from './budget';
 export type { BudgetModel, BudgetBar, CategoryBudget } from './budget';
 export { netWorthFromAccounts, goalProgress } from './net-worth';

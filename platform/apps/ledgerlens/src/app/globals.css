@@ -1963,15 +1963,11 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.insight-dismiss {
-  justify-self: start;
-  font: inherit;
-  font-size: 0.82rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid var(--fog);
-  background: #fff;
-  border-radius: var(--radius);
-  cursor: pointer;
+.sub-list ul {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.4rem;
 }
 
 @media (max-width: 900px) {

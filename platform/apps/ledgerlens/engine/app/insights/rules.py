@@ -26,6 +26,21 @@ EMERGENCY_FUND_THIN: dict[str, Any] = {
     "evidence": ["statement_ids"],
 }
 
+SUBSCRIPTION_PRICE_INCREASE: dict[str, Any] = {
+    "rule_key": "subscription_price_increase",
+    "severity": 2,
+    "requires": ["typical_cents", "last_cents", "merchant_norm"],
+    "min_periods": 3,
+    "predicate": {
+        "and": [
+            {">": [{"var": "last_cents"}, {"var": "typical_cents"}]},
+            {">": [{"var": "typical_cents"}, 0]},
+        ]
+    },
+    "template": "{merchant_norm} went from {typical_display} to {last_display}.",
+    "evidence": ["transaction_ids"],
+}
+
 SEED_RULES: list[dict[str, Any]] = [EMERGENCY_FUND_THIN]
 RULES_BY_KEY: dict[str, dict[str, Any]] = {r["rule_key"]: r for r in SEED_RULES}
 

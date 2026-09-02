@@ -11,6 +11,7 @@ from app.models import Base
 from app.auth import session as _auth  # noqa: F401
 from app.profile import models as _profile  # noqa: F401
 from app.insights import models as _insights  # noqa: F401
+from app.ledger import models as _ledger  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

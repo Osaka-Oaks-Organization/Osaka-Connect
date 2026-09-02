@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/app-layout';
 import { DashboardFinance } from '@/components/dashboard-finance';
 import { DashboardEnginePanel } from '@/components/dashboard-engine-panel';
 import { InsightFeed } from '@/components/insight-feed';
+import { SubscriptionsPanel } from '@/components/subscriptions-panel';
 
 export const metadata: Metadata = {
   title: 'Dashboard | LedgerLens',
@@ -19,6 +20,10 @@ export default function DashboardPage() {
             <InsightFeed />
           </div>
           <DashboardFinance />
+          <section className="mt-10">
+            <h2 className="text-lg font-semibold mb-3">Recurring charges</h2>
+            <SubscriptionsPanel />
+          </section>
           <div className="mt-10">
             <DashboardEnginePanel />
           </div>

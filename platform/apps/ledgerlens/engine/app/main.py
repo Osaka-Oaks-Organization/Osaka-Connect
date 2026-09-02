@@ -5,7 +5,7 @@ import datetime as dt
 import json
 
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pypdf.errors import PdfReadError, PdfStreamError
@@ -23,6 +23,7 @@ from app.pipeline.matrix import (
 from app.pipeline.providers import LADDERS
 from app.insights.evaluate import MatrixPeriod, evaluate_insights
 from app.insights.goals import project_goal
+from app.ledger.subscriptions import Outflow, detect_subscriptions
 from app.pipeline.run import ingest
 
 app = FastAPI(title="LedgerLens statement engine", version="2026.08.1")
@@ -436,6 +437,119 @@ def goals_project(body: GoalProjectIn):
         "months_remaining": proj.months_remaining,
         "required_cents": proj.required_cents,
     }
+
+
+class SubTxnIn(BaseModel):
+    id: int | str = 0
+    posted_date: dt.date
+    amount_cents: int
+    description: str
+
+
+class DetectSubsIn(BaseModel):
+    transactions: list[SubTxnIn]
+    today: dt.date | None = None
+
+
+@app.post("/subscriptions/detect")
+def subscriptions_detect(body: DetectSubsIn):
+    found = detect_subscriptions(
+        [
+            Outflow(
+                id=t.id,
+                posted_date=t.posted_date,
+                amount_cents=t.amount_cents,
+                description=t.description,
+            )
+            for t in body.transactions
+        ],
+        today=body.today,
+    )
+    return {
+        "ok": True,
+        "subscriptions": [
+            {
+                "merchant_norm": s.merchant_norm,
+                "cadence": s.cadence,
+                "amount_type": s.amount_type,
+                "typical_cents": s.typical_cents,
+                "last_cents": s.last_cents,
+                "confidence": s.confidence,
+                "status": s.status,
+                "price_increased": s.price_increased,
+                "first_seen": s.first_seen.isoformat(),
+                "last_seen": s.last_seen.isoformat(),
+                "next_expected": s.next_expected.isoformat(),
+                "txn_ids": s.txn_ids,
+            }
+            for s in found
+        ],
+    }
+
+
+class CloseIn(BaseModel):
+    source: str = "stripe"
+    source_refs: list[str]
+
+
+@app.post("/ledger/close")
+def ledger_close(body: CloseIn):
+    from app.db import SessionLocal
+    from app.ledger.close import ProviderTxn, close_period
+
+    db = SessionLocal()
+    try:
+        result = close_period(
+            db,
+            source=body.source,
+            provider_txns=[ProviderTxn(source_ref=r, source=body.source) for r in body.source_refs],
+        )
+        if not result.ok:
+            return {
+                "ok": False,
+                "halted": True,
+                "missing_in_ledger": result.missing_in_ledger,
+                "missing_in_provider": result.missing_in_provider,
+            }
+        return {"ok": True, "closed": True}
+    finally:
+        db.close()
+
+
+@app.post("/webhooks/stripe")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(None, alias="Stripe-Signature"),
+):
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.ledger.webhooks import WebhookSignatureError, ingest_webhook, verify_stripe_signature
+    from app.tasks import process_webhook_task
+
+    raw = await request.body()
+    if not settings.stripe_webhook_secret:
+        raise HTTPException(status_code=503, detail="STRIPE_WEBHOOK_SECRET is not set")
+    if not stripe_signature:
+        raise HTTPException(status_code=400, detail="missing Stripe-Signature")
+    try:
+        verify_stripe_signature(raw, stripe_signature, settings.stripe_webhook_secret)
+    except WebhookSignatureError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        event = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="invalid json") from exc
+    event_id = str(event.get("id") or "")
+    if not event_id:
+        raise HTTPException(status_code=400, detail="event id missing")
+    db = SessionLocal()
+    try:
+        ingest_webhook(db, "stripe", event_id, event)
+        db.commit()
+    finally:
+        db.close()
+    process_webhook_task.delay(event_id)
+    return {"ok": True}
 
 
 @app.get("/corpus/status")

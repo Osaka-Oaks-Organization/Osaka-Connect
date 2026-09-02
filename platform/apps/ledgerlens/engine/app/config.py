@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     govinfo_api_key: str = ""
     kms_provider: str = "env"
     app_env: str = "development"
+    stripe_webhook_secret: str = ""
 
 
 settings = Settings()

@@ -81,6 +81,7 @@ def ingest(
     opening_cents: int | None = None,
     closing_cents: int | None = None,
     account_last4: str | None = None,
+    db=None,
 ) -> dict:
     pages = extract(raw, password)
     cat = categorizer()
@@ -117,6 +118,7 @@ def ingest(
                 _handlers(),
                 ok,
                 doc_allows_cloud=cloud_ocr_allowed and settings.allow_cloud_ocr,
+                db=db,
             )
             if isinstance(last, dict):
                 by_num = {p.number: p for p in pages}

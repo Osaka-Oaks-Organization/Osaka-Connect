@@ -32,6 +32,21 @@ export const EMERGENCY_FUND_THIN: InsightRule = {
   evidence: ['statement_ids', 'outflow_transaction_ids'],
 };
 
+export const SUBSCRIPTION_PRICE_INCREASE: InsightRule = {
+  ruleKey: 'subscription_price_increase',
+  severity: 2,
+  requires: ['typical_cents', 'last_cents', 'merchant_norm'],
+  minPeriods: 3,
+  predicate: {
+    and: [
+      { '>': [{ var: 'last_cents' }, { var: 'typical_cents' }] },
+      { '>': [{ var: 'typical_cents' }, 0] },
+    ],
+  },
+  template: '{merchant_norm} went from {typical_display} to {last_display}.',
+  evidence: ['transaction_ids'],
+};
+
 export const INSIGHT_RULES: InsightRule[] = [EMERGENCY_FUND_THIN];
 
 export function templatePlaceholders(template: string): string[] {

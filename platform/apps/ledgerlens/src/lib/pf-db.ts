@@ -1,6 +1,7 @@
 import { sql } from './db';
 import { classifyLine, rememberOverride, type CategoryRuleSpec } from '@/domain/pf';
 import { detectRecurring } from '@/domain/pf/recurring';
+import { merchantNorm } from '@/domain/insights/subscriptions';
 import { evaluateBudget, type BudgetModel } from '@/domain/pf/budget';
 import { netWorthFromAccounts } from '@/domain/pf/net-worth';
 
@@ -150,15 +151,16 @@ export async function createTransaction(
     slug: verdict.categorySlug,
     source: verdict.categorySource,
     transfer: verdict.isTransfer,
+    norm: merchantNorm(input.merchant_raw || verdict.merchantClean),
   };
   if (input.provider_txn_id) {
     const rows = await sql`
       INSERT INTO pf_transactions (
         person_id, account_id, provider_txn_id, posted_date, amount,
-        merchant_raw, merchant_clean, category_slug, category_source, is_transfer
+        merchant_raw, merchant_clean, merchant_norm, category_slug, category_source, is_transfer
       ) VALUES (
         ${values.personId}, ${values.accountId}, ${values.providerId}, ${values.posted},
-        ${values.amount}, ${values.raw}, ${values.clean}, ${values.slug}, ${values.source}, ${values.transfer}
+        ${values.amount}, ${values.raw}, ${values.clean}, ${values.norm}, ${values.slug}, ${values.source}, ${values.transfer}
       )
       ON CONFLICT (person_id, provider_txn_id)
       DO UPDATE SET merchant_raw = EXCLUDED.merchant_raw
@@ -169,10 +171,10 @@ export async function createTransaction(
   const rows = await sql`
     INSERT INTO pf_transactions (
       person_id, account_id, posted_date, amount,
-      merchant_raw, merchant_clean, category_slug, category_source, is_transfer
+      merchant_raw, merchant_clean, merchant_norm, category_slug, category_source, is_transfer
     ) VALUES (
       ${values.personId}, ${values.accountId}, ${values.posted},
-      ${values.amount}, ${values.raw}, ${values.clean}, ${values.slug}, ${values.source}, ${values.transfer}
+      ${values.amount}, ${values.raw}, ${values.clean}, ${values.norm}, ${values.slug}, ${values.source}, ${values.transfer}
     )
     RETURNING *
   `;

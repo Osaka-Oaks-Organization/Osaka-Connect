@@ -159,24 +159,38 @@ class Budget:
 
 def walk(raw: bytes, suspect_pages: list[int], ladder: Ladder, budget: Budget,
          handlers: dict[str, Extractor], reconcile_fn: Callable[[dict], bool],
-         doc_allows_cloud: bool = True) -> tuple[dict, str]:
+         doc_allows_cloud: bool = True, db=None) -> tuple[dict, str]:
     """Climb the ladder until reconciliation passes.
 
     Escalation is driven by the reconciler, never by a guess about how the page
     looks — same rule as phase 1. Each rung is only tried on the pages the
     previous rung failed on, so cost scales with damage, not volume.
+    Cloud rungs with a page budget use an atomic SQL reservation when `db` is
+    set, so concurrent Celery workers cannot race past the Adobe free tier.
     """
     last: dict = {}
     for cap in ladder.enabled():
         if cap.locality is Locality.cloud and not doc_allows_cloud:
             log.info("skip %s: per-document consent withheld", cap.name)
             continue
-        if not budget.can_afford(cap, len(suspect_pages)):
-            log.warning("skip %s: free budget exhausted (%s pages left)",
-                        cap.name, budget.remaining(cap))
-            continue
         fn = handlers.get(cap.name)
         if fn is None:
+            continue
+        n = len(suspect_pages)
+        if cap.free_page_budget is not None and db is not None:
+            from app.ledger.quota import reserve_quota
+
+            try:
+                reserved = reserve_quota(db, cap.name, n)
+            except Exception as exc:
+                log.warning("quota reservation failed (%s); falling back to in-memory budget", exc)
+                reserved = budget.can_afford(cap, n)
+            if not reserved:
+                log.warning("skip %s: quota reservation refused", cap.name)
+                continue
+        elif not budget.can_afford(cap, n):
+            log.warning("skip %s: free budget exhausted (%s pages left)",
+                        cap.name, budget.remaining(cap))
             continue
 
         log.info("rung %d: %s on pages %s", cap.rung, cap.name, suspect_pages)
@@ -186,7 +200,7 @@ def walk(raw: bytes, suspect_pages: list[int], ladder: Ladder, budget: Budget,
             log.warning("%s failed: %s", cap.name, e)
             continue
 
-        budget.used[cap.name] = budget.used.get(cap.name, 0) + len(suspect_pages)
+        budget.used[cap.name] = budget.used.get(cap.name, 0) + n
         if reconcile_fn(last):
             return last, cap.name
 

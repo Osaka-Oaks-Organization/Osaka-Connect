@@ -139,6 +139,7 @@ class Transaction(Base):
     post_date: Mapped[dt.date] = mapped_column(Date, index=True)
     description_raw: Mapped[str] = mapped_column(Text)
     description_norm: Mapped[str] = mapped_column(Text, index=True)
+    merchant_norm: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
 
     amount_cents: Mapped[int] = mapped_column(BigInteger)   # signed: + inflow, - outflow
     direction: Mapped[Direction] = mapped_column(Enum(Direction))

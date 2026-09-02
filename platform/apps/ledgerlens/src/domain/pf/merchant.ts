@@ -64,3 +64,15 @@ export function cleanMerchant(raw: string): string {
 export function merchantMatchKey(rawOrClean: string): string {
   return normalizeDescription(cleanMerchant(rawOrClean) || rawOrClean);
 }
+
+const PHONE = /\b(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b/g;
+const DATE_FRAG = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g;
+
+/**
+ * Stable grouping key stored on pf_transactions.merchant_norm.
+ * Strip phones, dates, store numbers — don't re-normalize at query time.
+ */
+export function merchantNorm(raw: string): string {
+  let s = (raw || '').replace(PHONE, ' ').replace(DATE_FRAG, ' ');
+  return merchantMatchKey(s);
+}

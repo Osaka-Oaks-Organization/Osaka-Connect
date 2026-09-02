@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Apply LedgerLens SQL files with psql using .env.local.
 # Usage:
-#   ./scripts/apply-schema.sh
-#   ./scripts/apply-schema.sh schema/002_personal_finance.sql
+#   ./scripts/apply-schema.sh                              # schema/005_layer0.sql (subscriptions)
+#   ./scripts/apply-schema.sh schema/005_books.sql          # journal + quota on this DB
+#   ./scripts/apply-schema.sh schema/004_insights_goals.sql
+# Company books in the statement engine: cd engine && alembic upgrade head
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,7 +40,7 @@ if [[ "$URL" == *"localhost"* || "$URL" == *"127.0.0.1"* ]]; then
   fi
 fi
 
-FILE="${1:-schema/004_insights_goals.sql}"
+FILE="${1:-schema/005_layer0.sql}"
 if [ ! -f "$FILE" ]; then
   echo "Schema file not found: $FILE"
   exit 1

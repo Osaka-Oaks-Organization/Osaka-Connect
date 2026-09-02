@@ -91,13 +91,15 @@ CREATE OR REPLACE FUNCTION books_post(
   p_source TEXT,
   p_source_ref TEXT,
   p_memo TEXT,
-  p_lines JSONB
+  p_lines JSONB,
+  p_reverses UUID DEFAULT NULL
 ) RETURNS UUID
 LANGUAGE plpgsql
 AS $$
 DECLARE
-  entry_id UUID;
+  v_entry_id UUID;
   line_count INT;
+  inserted INT;
   s BIGINT;
 BEGIN
   IF jsonb_typeof(p_lines) IS DISTINCT FROM 'array' THEN
@@ -114,31 +116,30 @@ BEGIN
     RAISE EXCEPTION 'books_post does not balance (sum=%)', s;
   END IF;
 
-  INSERT INTO books_journal_entry (person_id, occurred_at, source, source_ref, memo)
-  VALUES (p_person, p_occurred, p_source, NULLIF(p_source_ref, ''), p_memo)
-  RETURNING id INTO entry_id;
+  INSERT INTO books_journal_entry (person_id, occurred_at, source, source_ref, memo, reverses_id)
+  VALUES (p_person, p_occurred, p_source, NULLIF(p_source_ref, ''), p_memo, p_reverses)
+  RETURNING id INTO v_entry_id;
 
   INSERT INTO books_journal_line (entry_id, account_id, amount_cents, person_id)
-  SELECT entry_id, a.id, (l->>'amount_cents')::bigint, p_person
+  SELECT v_entry_id, a.id, (l->>'amount_cents')::bigint, p_person
   FROM jsonb_array_elements(p_lines) l
   JOIN books_account a ON a.code = l->>'account_code';
 
-  IF (SELECT COUNT(*) FROM books_journal_line WHERE entry_id = books_post.entry_id) <> line_count THEN
+  GET DIAGNOSTICS inserted = ROW_COUNT;
+  IF inserted <> line_count THEN
     RAISE EXCEPTION 'books_post: unknown account_code in lines';
   END IF;
 
-  RETURN entry_id;
+  RETURN v_entry_id;
 END;
 $$;
 
--- Reverse by posting the negated lines. Original rows stay.
 CREATE OR REPLACE FUNCTION books_reverse(p_entry UUID, p_memo TEXT)
 RETURNS UUID
 LANGUAGE plpgsql
 AS $$
 DECLARE
   src books_journal_entry%ROWTYPE;
-  new_id UUID;
   lines JSONB;
 BEGIN
   SELECT * INTO src FROM books_journal_entry WHERE id = p_entry;
@@ -154,18 +155,15 @@ BEGIN
   JOIN books_account a ON a.id = jl.account_id
   WHERE jl.entry_id = p_entry;
 
-  new_id := books_post(
+  RETURN books_post(
     src.person_id,
     now(),
     src.source,
     NULL,
     COALESCE(p_memo, 'reversal of ' || p_entry::text),
-    lines
+    lines,
+    p_entry
   );
-  -- reverses_id cannot UPDATE the original (append-only). Stamp on the new row via insert above
-  -- would require a column default. New entries store the link in memo; optional insert used
-  -- a dedicated column only if we insert it at post time.
-  RETURN new_id;
 END;
 $$;
 
@@ -223,32 +221,8 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Detected subscriptions (pattern over pf_transactions; not Stripe)
+-- Detected subscriptions live in schema/005_layer0.sql (pf_detected_subscriptions).
+-- merchant_norm is added there too; IF NOT EXISTS makes a second ALTER safe.
 -- ---------------------------------------------------------------------------
 ALTER TABLE pf_transactions
   ADD COLUMN IF NOT EXISTS merchant_norm TEXT;
-
-CREATE INDEX IF NOT EXISTS ix_pf_txn_merchant_norm
-  ON pf_transactions (person_id, merchant_norm, posted_date);
-
-CREATE TABLE IF NOT EXISTS detected_subscription (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  person_id      UUID NOT NULL,
-  merchant_norm  TEXT NOT NULL,
-  cadence        TEXT NOT NULL,
-  amount_type    TEXT NOT NULL CHECK (amount_type IN ('fixed','variable')),
-  typical_cents  BIGINT NOT NULL,
-  confidence     SMALLINT NOT NULL CHECK (confidence BETWEEN 0 AND 100),
-  status         TEXT NOT NULL CHECK (status IN ('active','lapsed','dismissed')),
-  first_seen     DATE NOT NULL,
-  last_seen      DATE NOT NULL,
-  next_expected  DATE,
-  prior_cents    BIGINT,
-  UNIQUE (person_id, merchant_norm)
-);
-
-CREATE TABLE IF NOT EXISTS subscription_occurrence (
-  subscription_id UUID NOT NULL REFERENCES detected_subscription(id) ON DELETE CASCADE,
-  transaction_id  UUID NOT NULL REFERENCES pf_transactions(id),
-  PRIMARY KEY (subscription_id, transaction_id)
-);
