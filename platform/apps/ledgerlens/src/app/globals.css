@@ -387,6 +387,9 @@ a {
 .dark .cadence-select,
 .dark .cadence-chip,
 .dark .doc-identity-grid input,
+.dark .doc-amounts input,
+.dark .doc-amounts select,
+.dark .doc-source textarea,
 .dark .line-detail input,
 .dark .line-detail select,
 .dark .flow-chip {
@@ -405,6 +408,20 @@ a {
   background: #5ee4a8;
   color: #071512;
   border-color: #5ee4a8;
+}
+
+.dark .doc-readout,
+.dark .doc-identity,
+.dark .doc-amounts,
+.dark .doc-source {
+  background: #12211d;
+  border-color: #24443c;
+}
+
+.dark .doc-amounts th {
+  background: #0c1a17;
+  color: #9ab5ac;
+  border-color: #24443c;
 }
 
 .panel {
@@ -1098,6 +1115,7 @@ textarea {
   .doc-stats,
   .doc-review-grid,
   .doc-identity-grid,
+  .doc-summary,
   .split-2,
   .add-form,
   .activity li,
@@ -1122,11 +1140,20 @@ textarea {
     width: 100%;
     overflow-x: auto;
   }
+
+  .doc-search input {
+    min-width: 0;
+    width: 100%;
+  }
 }
 
 .doc-flow {
   max-width: 52rem;
   margin: 0 auto;
+}
+
+.doc-flow.is-reviewing {
+  max-width: 74rem;
 }
 
 .doc-flow-header {
@@ -1308,7 +1335,7 @@ textarea {
 
 .doc-identity-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.75rem;
 }
 
@@ -1377,10 +1404,143 @@ textarea {
 
 .doc-search input {
   font: inherit;
-  padding: 0.35rem 0.65rem;
+  padding: 0.4rem 0.8rem;
   border: 1px solid var(--fog);
   border-radius: 999px;
+  min-width: 18rem;
+}
+
+.doc-date-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.doc-readout {
+  border: 1px solid var(--fog);
+  background: rgba(94, 228, 168, 0.12);
+  border-radius: 12px;
+  padding: 0.9rem 1.05rem;
+  margin-bottom: 1rem;
+}
+
+.doc-readout-title {
+  margin: 0 0 0.2rem;
+  font-weight: 650;
+}
+
+.doc-readout .muted {
+  margin: 0;
+}
+
+.doc-view-toggle {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.doc-amounts {
+  overflow: auto;
+  max-height: min(42rem, 68vh);
+  border: 1px solid var(--fog);
+  border-radius: 12px;
+  background: #fff;
+  margin-bottom: 1rem;
+}
+
+.doc-amounts table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.doc-amounts th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5a6b65;
+  background: #f4f7f5;
+  padding: 0.35rem 0.45rem;
+  border-bottom: 1px solid var(--fog);
+}
+
+.doc-sort {
+  font: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0.2rem 0.15rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.doc-amounts td {
+  vertical-align: middle;
+  padding: 0.5rem 0.6rem;
+  border-top: 1px solid var(--fog);
+}
+
+.doc-amounts tbody tr.is-added {
+  opacity: 0.55;
+}
+
+.doc-amounts input[type='date'],
+.doc-amounts select,
+.doc-amounts .cadence-select {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--fog);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.doc-amounts .doc-hit-label {
+  max-width: none;
   min-width: 10rem;
+}
+
+.doc-amounts .doc-hit-label input {
+  text-align: left;
+}
+
+.doc-amount-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.doc-why {
+  font-size: 0.8rem;
+  color: #5a6f66;
+  max-width: 16rem;
+  line-height: 1.35;
+}
+
+.doc-source {
+  border: 1px solid var(--fog);
+  border-radius: 12px;
+  background: #fff;
+  padding: 1rem 1.1rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.doc-source textarea {
+  width: 100%;
+  min-height: 14rem;
+  font: inherit;
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--fog);
+  border-radius: 8px;
 }
 
 .doc-hit-list {

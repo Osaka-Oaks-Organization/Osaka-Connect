@@ -34,6 +34,7 @@ import {
 type Mode = 'all' | 'auto' | 'local' | 'extract' | 'both' | 'engine';
 type Step = 'upload' | 'review' | 'done';
 type FilterKey = 'all' | 'suggested' | MoneyFlow | 'needs';
+type SortKey = 'date' | 'name' | 'amount';
 type ReviewView = 'table' | 'source';
 
 type AggregatePayload = {
@@ -138,6 +139,8 @@ export default function DocumentsPage() {
   const [pipeline, setPipeline] = useState<string[]>([]);
   const [dates, setDates] = useState<Record<string, string>>({});
   const [dateFilter, setDateFilter] = useState<string | 'all'>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [reviewView, setReviewView] = useState<ReviewView>('table');
 
   const liveAggregate = useMemo(() => {
@@ -177,25 +180,50 @@ export default function DocumentsPage() {
           labels[key] ??
           composeOcrLineLabel(suggestLedgerLabel(hit.context, hit.amount), identity.vendor)
         ).toLowerCase();
+        const onPage = [
+          labelAmountPhrase(hit.context, hit.amount),
+          hitNote(hit.context, hit.amount),
+        ]
+          .join(' ')
+          .toLowerCase();
+        const flow = (overrides[key] ?? hit.suggestedFlow ?? 'expense') as MoneyFlow;
         return (
-          hit.context.toLowerCase().includes(q) ||
           label.includes(q) ||
+          onPage.includes(q) ||
           String(hit.amount).includes(q) ||
           formatUsd(hit.amount).toLowerCase().includes(q) ||
+          FLOW_LABEL[flow].toLowerCase().includes(q) ||
           (identity.vendor ?? '').toLowerCase().includes(q) ||
           (identity.billingName ?? '').toLowerCase().includes(q) ||
           (identity.title ?? '').toLowerCase().includes(q) ||
-          dateSearchText(dateIso).toLowerCase().includes(q) ||
-          dateSearchText(identity.date).toLowerCase().includes(q)
+          dateSearchText(dateIso).toLowerCase().includes(q)
         );
-      })
-      .sort((a, b) => {
-        const dateA = dates[a.key] ?? a.hit.date ?? '';
-        const dateB = dates[b.key] ?? b.hit.date ?? '';
-        if (dateA !== dateB) return dateA.localeCompare(dateB);
-        return Math.abs(b.hit.amount) - Math.abs(a.hit.amount);
       });
   }, [amounts, filter, overrides, query, identity, dates, dateFilter, labels]);
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    setSortKey(key);
+    setSortDir(key === 'name' ? 'asc' : 'desc');
+  }
+
+  const sortedHits = useMemo(() => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...visibleHits].sort((a, b) => {
+      if (sortKey === 'amount') return (Math.abs(a.hit.amount) - Math.abs(b.hit.amount)) * dir;
+      if (sortKey === 'name') {
+        const left = labels[a.key] ?? a.hit.context;
+        const right = labels[b.key] ?? b.hit.context;
+        return left.localeCompare(right) * dir;
+      }
+      const left = dates[a.key] ?? a.hit.date ?? identity.date ?? '';
+      const right = dates[b.key] ?? b.hit.date ?? identity.date ?? '';
+      return left.localeCompare(right) * dir;
+    });
+  }, [visibleHits, sortKey, sortDir, labels, dates, identity.date]);
 
   const pendingVisible = visibleHits.filter(({ key }) => !added.includes(key));
   const foundDates = uniqueIsoDates([
@@ -502,6 +530,15 @@ export default function DocumentsPage() {
               </div>
             ) : null}
 
+            <div className="doc-readout" role="status">
+              <p className="doc-readout-title">
+                {documentReadout(identity, filename, amounts.length)}
+              </p>
+              {pipeline.length > 0 ? (
+                <p className="muted">Read with {formatPipeline(pipeline)}</p>
+              ) : null}
+            </div>
+
             <div className="doc-identity">
               <h3>From the header</h3>
               <p className="muted">
@@ -593,6 +630,26 @@ export default function DocumentsPage() {
 
             <div className="doc-review-toolbar">
               <div className="doc-review-filters">
+                <div className="doc-view-toggle" role="tablist" aria-label="Document view">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={reviewView === 'table'}
+                    className={`doc-chip${reviewView === 'table' ? ' is-on' : ''}`}
+                    onClick={() => setReviewView('table')}
+                  >
+                    Table
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={reviewView === 'source'}
+                    className={`doc-chip${reviewView === 'source' ? ' is-on' : ''}`}
+                    onClick={() => setReviewView('source')}
+                  >
+                    Extracted text
+                  </button>
+                </div>
                 <p className="muted" style={{ margin: 0 }}>
                   Showing {visibleHits.length} of {amounts.length} amounts
                 </p>
@@ -663,110 +720,155 @@ export default function DocumentsPage() {
               </div>
             </div>
 
-            <ul className="doc-hit-list">
-              {visibleHits.length === 0 ? (
-                <li className="muted">Nothing in this filter.</li>
-              ) : (
-                visibleHits.map(({ hit, key }) => {
-                  const flow = flowFor(key, hit);
-                  const cadence = cadenceFor(key, hit, flow);
-                  const isAdded = added.includes(key);
-                  const phrase = labelAmountPhrase(hit.context, hit.amount);
-                  const note = hitNote(hit.context, hit.amount);
-                  return (
-                    <li key={key} className={`doc-hit${isAdded ? ' is-added' : ''}`}>
-                      <label className="doc-hit-date">
-                        <span>Date</span>
-                        <input
-                          type="date"
-                          value={dateFor(key, hit)}
-                          disabled={isAdded}
-                          onChange={(e) =>
-                            setDates((prev) => ({ ...prev, [key]: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <div className="doc-hit-body">
-                      <p className="doc-drop-title">{phrase}</p>
-                      {note ? <p className="muted">{note}</p> : null}
-                      <label className="doc-hit-label">
-                        <span className="visually-hidden">Ledger name</span>
-                        <input
-                          value={labelFor(key, hit)}
-                          disabled={isAdded}
-                          placeholder="Name on the ledger"
-                          onChange={(e) =>
-                            setLabels((prev) => ({ ...prev, [key]: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <div className="doc-hit-flow" role="group" aria-label="Amount type">
-                        {(['income', 'expense', 'debt'] as MoneyFlow[]).map((f) => (
-                          <button
-                            key={f}
-                            type="button"
-                            className={`doc-chip${flow === f ? ' is-on' : ''}`}
-                            disabled={isAdded}
-                            onClick={() => setOverrides((prev) => ({ ...prev, [key]: f }))}
-                          >
-                            {FLOW_LABEL[f]}
+            {reviewView === 'table' ? (
+              <div className="doc-amounts">
+                {visibleHits.length === 0 ? (
+                  <p className="muted">Nothing matches this search or filter.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th aria-sort={sortKey === 'date' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                          <button type="button" className="doc-sort" onClick={() => toggleSort('date')}>
+                            Date{sortKey === 'date' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
                           </button>
-                        ))}
-                      </div>
-                      <div className="doc-hit-cadence">
-                        <CadenceChips
-                          value={cadence}
-                          disabled={isAdded}
-                          onChange={(next) =>
-                            setCadences((prev) => ({ ...prev, [key]: next }))
-                          }
-                        />
-                        {cadence !== 'once' ? (
-                          <p className="muted">
-                            {formatUsd(monthlyEquivalentUsd(hit.amount, cadence))} / month
-                          </p>
-                        ) : (
-                          <p className="muted">Counted on its date only</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={isAdded}
-                        onClick={() => addOne(key, hit, flow)}
-                      >
-                        {isAdded ? 'Added' : 'Add'}
-                      </button>
-                      </div>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-
-            <details className="doc-advanced">
-              <summary>Extracted text</summary>
-              {text ? (
-                <p className="doc-usd-preview">
-                  <UsdPhraseText text={text} />
+                        </th>
+                        <th aria-sort={sortKey === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                          <button type="button" className="doc-sort" onClick={() => toggleSort('name')}>
+                            Name{sortKey === 'name' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+                          </button>
+                        </th>
+                        <th aria-sort={sortKey === 'amount' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                          <button type="button" className="doc-sort" onClick={() => toggleSort('amount')}>
+                            Amount{sortKey === 'amount' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+                          </button>
+                        </th>
+                        <th>Type</th>
+                        <th>How often</th>
+                        <th>On the page</th>
+                        <th>
+                          <span className="visually-hidden">Add</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedHits.map(({ hit, key }) => {
+                        const flow = flowFor(key, hit);
+                        const cadence = cadenceFor(key, hit, flow);
+                        const isAdded = added.includes(key);
+                        const note = hitNote(hit.context, hit.amount);
+                        return (
+                          <tr key={key} className={isAdded ? 'is-added' : undefined}>
+                            <td>
+                              <input
+                                type="date"
+                                aria-label="Date"
+                                value={dateFor(key, hit)}
+                                disabled={isAdded}
+                                onChange={(e) =>
+                                  setDates((prev) => ({ ...prev, [key]: e.target.value }))
+                                }
+                              />
+                            </td>
+                            <td>
+                              <label className="doc-hit-label">
+                                <span className="visually-hidden">Ledger name</span>
+                                <input
+                                  value={labelFor(key, hit)}
+                                  disabled={isAdded}
+                                  placeholder="Name on the ledger"
+                                  onChange={(e) =>
+                                    setLabels((prev) => ({ ...prev, [key]: e.target.value }))
+                                  }
+                                />
+                              </label>
+                            </td>
+                            <td className="doc-amount-cell">
+                              {formatUsd(hit.amount)}
+                              {cadence !== 'once' ? (
+                                <span className="amount-equiv">
+                                  {formatUsd(monthlyEquivalentUsd(hit.amount, cadence))} / mo
+                                </span>
+                              ) : null}
+                            </td>
+                            <td>
+                              <select
+                                aria-label="Type"
+                                value={flow}
+                                disabled={isAdded}
+                                onChange={(e) =>
+                                  setOverrides((prev) => ({
+                                    ...prev,
+                                    [key]: e.target.value as MoneyFlow,
+                                  }))
+                                }
+                              >
+                                {(['income', 'expense', 'debt'] as MoneyFlow[]).map((f) => (
+                                  <option key={f} value={f}>
+                                    {FLOW_LABEL[f]}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td>
+                              <CadenceSelect
+                                value={cadence}
+                                disabled={isAdded}
+                                onChange={(next) =>
+                                  setCadences((prev) => ({ ...prev, [key]: next }))
+                                }
+                              />
+                            </td>
+                            <td className="doc-why">
+                              {note || labelAmountPhrase(hit.context, hit.amount)}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={isAdded}
+                                onClick={() => addOne(key, hit, flow)}
+                              >
+                                {isAdded ? 'Added' : 'Add'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ) : (
+              <div className="doc-source">
+                <p className="muted">
+                  Full extract. Dollar amounts are highlighted. Edit the text to
+                  re-parse the table.
                 </p>
-              ) : null}
-              <textarea
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setAmounts(parseAmountsFromText(e.target.value));
-                  setAggregate(null);
-                  setAdded([]);
-                }}
-                onBlur={() => {
-                  const formatted = formatDecimalsAsUsd(text);
-                  if (formatted === text) return;
-                  setText(formatted);
-                  setAmounts(parseAmountsFromText(formatted));
-                }}
-              />
-            </details>
+                {text ? (
+                  <p className="doc-usd-preview">
+                    <UsdPhraseText text={text} />
+                  </p>
+                ) : (
+                  <p className="muted">No extracted text yet.</p>
+                )}
+                <textarea
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    setAmounts(parseAmountsFromText(e.target.value));
+                    setAggregate(null);
+                    setAdded([]);
+                  }}
+                  onBlur={() => {
+                    const formatted = formatDecimalsAsUsd(text);
+                    if (formatted === text) return;
+                    setText(formatted);
+                    setAmounts(parseAmountsFromText(formatted));
+                  }}
+                />
+              </div>
+            )}
           </section>
         ) : (
           <p className="muted doc-empty-hint">
