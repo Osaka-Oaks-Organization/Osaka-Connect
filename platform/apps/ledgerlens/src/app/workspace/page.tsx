@@ -48,7 +48,9 @@ export default function WorkspacePage() {
       next = next.filter(
         (line) =>
           line.label.toLowerCase().includes(q) ||
-          line.category.toLowerCase().includes(q),
+          line.category.toLowerCase().includes(q) ||
+          (line.vendor ?? '').toLowerCase().includes(q) ||
+          (line.tags ?? []).some((tag) => tag.includes(q.replace(/^#/, ''))),
       );
     }
     return next;
@@ -88,7 +90,7 @@ export default function WorkspacePage() {
             </div>
             <input
               className="ledger-search"
-              placeholder="Search names"
+              placeholder="Search name, vendor, or #tag"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               aria-label="Search ledger names"

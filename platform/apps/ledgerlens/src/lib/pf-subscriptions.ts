@@ -1,5 +1,10 @@
 import { sql } from './db';
-import { isMissingColumn, isMissingRelation, listTransactions } from './pf-db';
+import {
+  isMissingColumn,
+  isMissingRelation,
+  listTransactions,
+  upsertRecurringExpenseFromDetected,
+} from './pf-db';
 import { dollarsToCents } from '@/domain/insights/cents';
 import { centsToUsd } from '@/engine/money';
 import {
@@ -27,7 +32,7 @@ export async function detectAndStoreSubscriptions(personId: string): Promise<{
         postedDate: String(t.posted_date).slice(0, 10),
         amountCents: dollarsToCents(num(t.amount)),
         description: t.merchant_raw || t.merchant_clean || '',
-      })),
+      }))
   );
 
   try {
@@ -54,6 +59,14 @@ export async function detectAndStoreSubscriptions(personId: string): Promise<{
       `;
       const id = rows[0]?.id;
       if (!id) continue;
+      await upsertRecurringExpenseFromDetected(personId, {
+        detected_subscription_id: String(id),
+        merchant_norm: sub.merchantNorm,
+        amount: sub.lastCents / 100,
+        cadence: sub.cadence,
+        next_due_date: sub.nextExpected,
+        status: sub.status,
+      });
       for (const txnId of sub.txnIds) {
         await sql`
           INSERT INTO pf_subscription_occurrences (subscription_id, transaction_id)
@@ -64,7 +77,11 @@ export async function detectAndStoreSubscriptions(personId: string): Promise<{
     }
   } catch (err) {
     if (isMissingRelation(err) || isMissingColumn(err)) {
-      return { subscriptions: detected, priceInsights: priceInsights(detected), missingSchema: true };
+      return {
+        subscriptions: detected,
+        priceInsights: priceInsights(detected),
+        missingSchema: true,
+      };
     }
     throw err;
   }

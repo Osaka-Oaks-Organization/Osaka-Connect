@@ -1,4 +1,10 @@
 import { normalizeDescription } from '../../engine/money';
+import {
+  COMMON_VENDORS as VENDOR_CATALOG,
+  matchVendor,
+  vendorLogoUrl as catalogLogoUrl,
+  type Vendor,
+} from './vendors';
 
 const POS_PREFIX =
   /^(SQ|TST|SP|PY|PAYPAL|AMZN|AMAZON|GOOGLE|UBER\s*EATS|DOORDASH|WMT|WM)\s*\*?\s*/i;
@@ -6,33 +12,20 @@ const POS_PREFIX =
 const TRAILING_LOCATION = /\s+[A-Z]{2}\s*$/;
 const STORE_NUM = /\s+#?\d{3,6}\s*$/;
 
-const KNOWN: Record<string, string> = {
-  STARBUCKS: 'Starbucks',
-  'BLUE BOTTLE': 'Blue Bottle Coffee',
-  'BLUE BOTTLE COFFEE': 'Blue Bottle Coffee',
-  'WHOLE FOODS': 'Whole Foods',
-  TRADER: 'Trader Joe’s',
-  "TRADER JOE'S": 'Trader Joe’s',
-  'TRADER JOES': 'Trader Joe’s',
-  NETFLIX: 'Netflix',
-  SPOTIFY: 'Spotify',
-  HULU: 'Hulu',
-  COMCAST: 'Comcast',
-  XFINITY: 'Xfinity',
-  VERIZON: 'Verizon',
-  TMOBILE: 'T-Mobile',
-  'T-MOBILE': 'T-Mobile',
-  ATT: 'AT&T',
-  'AT&T': 'AT&T',
-  COSTCO: 'Costco',
-  TARGET: 'Target',
-  WALMART: 'Walmart',
-  AMAZON: 'Amazon',
-  SHELL: 'Shell',
-  CHEVRON: 'Chevron',
-  UBER: 'Uber',
-  LYFT: 'Lyft',
+export type VendorBrand = {
+  name: string;
+  norm: string;
+  domain?: string;
+  logoUrl?: string;
+  color?: string;
+  slug?: string;
 };
+
+export function vendorLogoUrl(domain: string): string {
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+}
+
+export const COMMON_VENDORS = VENDOR_CATALOG.map((vendor) => vendor.name);
 
 function titleCase(s: string): string {
   return s
@@ -54,10 +47,8 @@ export function cleanMerchant(raw: string): string {
   s = s.replace(TRAILING_LOCATION, '').trim();
   s = s.replace(STORE_NUM, '').trim();
 
-  const norm = normalizeDescription(s);
-  for (const [key, name] of Object.entries(KNOWN)) {
-    if (norm.includes(key)) return name;
-  }
+  const vendor = matchVendor(s);
+  if (vendor) return vendor.name;
   return titleCase(s) || 'Unknown merchant';
 }
 
@@ -75,4 +66,27 @@ const DATE_FRAG = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g;
 export function merchantNorm(raw: string): string {
   let s = (raw || '').replace(PHONE, ' ').replace(DATE_FRAG, ' ');
   return merchantMatchKey(s);
+}
+
+export function resolveVendorBrand(raw: string | null | undefined): VendorBrand | null {
+  const source = (raw || '').trim();
+  if (!source) return null;
+  const cleaned = cleanMerchant(source);
+  const norm = merchantNorm(source);
+  const vendor = matchVendor(source) ?? matchVendor(cleaned);
+  if (vendor) {
+    return brandFromVendor(vendor, norm);
+  }
+  return { name: cleaned, norm };
+}
+
+export function brandFromVendor(vendor: Vendor, norm = vendor.name.toUpperCase()): VendorBrand {
+  return {
+    name: vendor.name,
+    norm,
+    domain: vendor.domain ?? undefined,
+    logoUrl: catalogLogoUrl(vendor) ?? undefined,
+    color: vendor.color,
+    slug: vendor.slug,
+  };
 }

@@ -4,7 +4,6 @@ import { DashboardFinance } from '@/components/dashboard-finance';
 import { DashboardEnginePanel } from '@/components/dashboard-engine-panel';
 import { InsightFeed } from '@/components/insight-feed';
 import { SubscriptionsPanel } from '@/components/subscriptions-panel';
-
 export const metadata: Metadata = {
   title: 'Dashboard | LedgerLens',
   description: 'Net worth, safe to spend, and top budgets',

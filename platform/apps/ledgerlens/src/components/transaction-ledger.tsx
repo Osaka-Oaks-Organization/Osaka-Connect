@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SEED_CATEGORIES } from '@/domain/pf/categories';
 import { money } from '@/lib/money-format';
+import { VendorMark } from '@/components/vendor-mark';
 
 type Txn = {
   id: string;
@@ -158,13 +159,16 @@ export function TransactionLedger() {
                 const amt = Number(t.amount);
                 return (
                   <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 flex items-center gap-2">
+                      <VendorMark vendor={t.merchant_clean || t.merchant_raw} />
+                      <div className="min-w-0">
                       <p className="font-medium truncate">
                         {t.merchant_clean || t.merchant_raw || 'Unknown'}
                       </p>
                       {t.merchant_raw && t.merchant_clean !== t.merchant_raw ? (
                         <p className="text-xs text-muted-foreground truncate">{t.merchant_raw}</p>
                       ) : null}
+                      </div>
                     </div>
                     <select
                       className="text-xs border border-input rounded-full px-2 py-1 bg-background"

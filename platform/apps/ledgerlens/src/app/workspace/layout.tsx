@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { LedgerSyncBar } from '@/components/ledger-sync-bar';
 
 export default function WorkspaceLayout({
   children,
@@ -55,6 +56,7 @@ export default function WorkspaceLayout({
 
       {/* Page Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <LedgerSyncBar />
         {children}
       </main>
     </div>

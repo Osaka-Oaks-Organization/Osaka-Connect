@@ -52,6 +52,8 @@ export interface FinanceLine {
   date: string; // ISO date
   cadence?: PayCadence;
   source?: 'manual' | 'ocr' | 'import';
+  tags?: string[];
+  vendor?: string;
 }
 
 export interface ActivityEvent {

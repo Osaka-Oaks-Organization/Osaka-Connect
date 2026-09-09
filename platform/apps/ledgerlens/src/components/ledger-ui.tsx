@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -31,21 +30,25 @@ import {
   PERIOD_LABEL,
   PERIOD_SUBTITLE,
 } from '@/domain/finance';
-import {
-  createLedgerLine,
-  deleteLedgerLine,
-  fetchLedgerLines,
-  patchLedgerLine,
-  type LinePatch,
-} from '@/lib/ledger-api';
+import { type LinePatch } from '@/lib/ledger-api';
 import { suggestLedgerLabel } from '@/lib/money-format';
+import { parseHashtags, uniqueTags, vendorTag } from '@/domain/labels';
+import { rememberVendor, useCachedVendors } from '@/lib/label-cache';
+import { TagEditor, TagList } from '@/components/tag-chips';
+import { VendorMark } from '@/components/vendor-mark';
+import { VendorPicker } from '@/components/vendor-picker';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { ChevronDown } from 'lucide-react';
 
-const LINES_KEY = 'ledgerlens.lines.v1';
-const ACTIVITY_KEY = 'ledgerlens.activity.v1';
-
-function uid(): string {
-  return crypto.randomUUID();
-}
+export { LedgerProvider, useLedgerStore } from '@/components/ledger-provider';
 
 export function CadenceSelect({
   value,
@@ -108,178 +111,135 @@ export function CadenceChips({
   );
 }
 
-function loadJson<T>(key: string, fallback: T): T {
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+const FLOW_OPTIONS: Array<{
+  value: MoneyFlow;
+  label: string;
+  description: string;
+}> = [
+  { value: 'income', label: 'Income', description: 'Money coming in, like payroll or benefits.' },
+  {
+    value: 'expense',
+    label: 'Expense',
+    description: 'Everyday spending, bills, and planned costs.',
+  },
+  { value: 'debt', label: 'Debt', description: 'Credit, loan, or payoff obligations.' },
+];
+
+const CADENCE_OPTIONS: Array<{
+  value: PayCadence;
+  label: string;
+  description: string;
+}> = PAY_CADENCES.map((cadence) => ({
+  value: cadence,
+  label: CADENCE_LABEL[cadence],
+  description:
+    cadence === 'once'
+      ? 'Count this line only on the selected date.'
+      : cadence === 'daily'
+        ? 'Spread it across a 30-day month for forecasting.'
+        : cadence === 'biweekly'
+          ? 'Uses 26 pay periods per year for accurate monthly math.'
+          : 'Repeat it once per month as entered.',
+}));
+
+function DropdownChoice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: T;
+  options: Array<{ value: T; label: string; description?: string }>;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  const current = options.find((option) => option.value === value) ?? options[0];
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="border-border bg-background h-auto w-full justify-between rounded-xl px-3 py-2 text-left shadow-sm"
+        >
+          <span className="flex min-w-0 flex-col items-start gap-0.5">
+            <span className="text-muted-foreground text-[0.68rem] font-semibold uppercase tracking-[0.14em]">
+              {label}
+            </span>
+            <span className="text-foreground truncate text-sm font-semibold">{current?.label}</span>
+          </span>
+          <ChevronDown className="text-muted-foreground h-4 w-4 shrink-0" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.value}
+              value={option.value}
+              className="flex flex-col items-start gap-0.5"
+            >
+              <span className="font-medium">{option.label}</span>
+              {option.description ? (
+                <span className="text-muted-foreground pr-4 text-xs leading-5">
+                  {option.description}
+                </span>
+              ) : null}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function FlowDropdown({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: MoneyFlow;
+  onChange: (flow: MoneyFlow) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <DropdownChoice
+      label="Flow"
+      value={value}
+      options={FLOW_OPTIONS}
+      onChange={onChange}
+      disabled={disabled}
+    />
+  );
+}
+
+function CadenceDropdown({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: PayCadence;
+  onChange: (cadence: PayCadence) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <DropdownChoice
+      label="Schedule"
+      value={normalizeCadence(value)}
+      options={CADENCE_OPTIONS}
+      onChange={onChange}
+      disabled={disabled}
+    />
+  );
 }
 
 function looksLikeOcrDump(label: string): boolean {
   return label.length > 36 || /\$[\d,]+\.\d{2}.+\$/.test(label);
-}
-
-export function useLedgerStore() {
-  const [lines, setLines] = useState<FinanceLine[]>([]);
-  const [activity, setActivity] = useState<ActivityEvent[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-  const [syncState, setSyncState] = useState<'local' | 'server'>('local');
-
-  useEffect(() => {
-    const local = loadJson<FinanceLine[]>(LINES_KEY, []);
-    setLines(local);
-    setActivity(loadJson(ACTIVITY_KEY, []));
-    setHydrated(true);
-
-    void fetchLedgerLines().then((result) => {
-      if (!result.ok) return;
-      setSyncState('server');
-      if (result.lines.length > 0) {
-        setLines(result.lines);
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem(LINES_KEY, JSON.stringify(lines));
-  }, [lines, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activity.slice(0, 200)));
-  }, [activity, hydrated]);
-
-  const log = useCallback((kind: string, summary: string) => {
-    setActivity((a) => [
-      { id: uid(), at: new Date().toISOString(), kind, summary },
-      ...a,
-    ]);
-  }, []);
-
-  const addLine = useCallback(
-    (partial: Omit<FinanceLine, 'id'>) => {
-      const line: FinanceLine = { ...partial, id: uid() };
-      setLines((prev) => [line, ...prev]);
-      log('entry', `${partial.flow} ${partial.label} ${formatUsd(partial.amount)}`);
-      void createLedgerLine(partial).then((saved) => {
-        if (!saved) return;
-        setSyncState('server');
-        setLines((prev) =>
-          prev.map((item) =>
-            item.id === line.id
-              ? {
-                  ...saved,
-                  label: item.label,
-                  category: item.category,
-                  flow: item.flow,
-                  amount: item.amount,
-                  cadence: item.cadence,
-                }
-              : item,
-          ),
-        );
-      });
-      return line;
-    },
-    [log],
-  );
-
-  const updateLine = useCallback(
-    (id: string, patch: LinePatch) => {
-      let snapshot: FinanceLine | undefined;
-      setLines((prev) => {
-        const next = prev.map((item) => {
-          if (item.id !== id) return item;
-          snapshot = { ...item, ...patch };
-          return snapshot;
-        });
-        return next;
-      });
-      const summary = Object.entries(patch)
-        .map(([key, value]) => `${key}=${String(value)}`)
-        .join(', ');
-      log('update', `Edited ${summary}`);
-      void (async () => {
-        const saved = await patchLedgerLine(id, patch);
-        if (saved) {
-          setSyncState('server');
-          setLines((prev) =>
-            prev.map((item) =>
-              item.id === id || item.id === saved.id
-                ? { ...item, ...saved, ...patch }
-                : item,
-            ),
-          );
-          return;
-        }
-        if (!snapshot) return;
-        const created = await createLedgerLine({
-          flow: snapshot.flow,
-          label: snapshot.label,
-          amount: snapshot.amount,
-          category: snapshot.category,
-          date: snapshot.date,
-          cadence: snapshot.cadence,
-          source: snapshot.source ?? 'manual',
-        });
-        if (!created) return;
-        setSyncState('server');
-        setLines((prev) =>
-          prev.map((item) => (item.id === id ? { ...created, ...patch } : item)),
-        );
-      })();
-    },
-    [log],
-  );
-
-  const removeLine = useCallback(
-    (id: string) => {
-      setLines((prev) => prev.filter((item) => item.id !== id));
-      log('delete', `Removed ${id.slice(0, 8)}`);
-      void deleteLedgerLine(id);
-    },
-    [log],
-  );
-
-  const tidyOcrLabels = useCallback(() => {
-    setLines((prev) =>
-      prev.map((item) => {
-        if (!looksLikeOcrDump(item.label)) return item;
-        const next = suggestLedgerLabel(item.label, item.amount);
-        if (!next || next === item.label) return item;
-        void patchLedgerLine(item.id, { label: next });
-        return { ...item, label: next };
-      }),
-    );
-    log('update', 'Cleaned OCR labels');
-  }, [log]);
-
-  const clearAll = useCallback(() => {
-    setLines([]);
-    log('clear', 'Cleared all lines');
-  }, [log]);
-
-  const clearActivity = useCallback(() => {
-    setActivity([]);
-  }, []);
-
-  return {
-    lines,
-    activity,
-    hydrated,
-    syncState,
-    addLine,
-    updateLine,
-    removeLine,
-    tidyOcrLabels,
-    clearAll,
-    clearActivity,
-    log,
-  };
 }
 
 export function SiteNav() {
@@ -336,53 +296,53 @@ export function PeriodCards({
 
   return (
     <div>
-    <div className="period-grid" role={onSelect ? 'tablist' : undefined} aria-label="Time window">
-      {periods.map((period) => {
-        const totals = periodTotals(lines, period);
-        const active = selected === period;
-        const body = (
-          <>
-            <h3>{PERIOD_LABEL[period]}</h3>
-            <p className="period-sub">{PERIOD_SUBTITLE[period]}</p>
-            <p>
-              <span>Income</span> {formatUsd(totals.income)}
-            </p>
-            <p>
-              <span>Expense</span> {formatUsd(totals.expense)}
-            </p>
-            <p>
-              <span>Debt</span> {formatUsd(totals.debt)}
-            </p>
-            <p className={totals.net >= 0 ? 'pos' : 'neg'}>
-              <span>Net</span> {formatUsd(totals.net)}
-            </p>
-          </>
-        );
-        if (onSelect) {
-          return (
-            <button
-              key={period}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`stat-block is-interactive${active ? ' is-selected' : ''}`}
-              onClick={() => onSelect(active ? 'all' : period)}
-            >
-              {body}
-            </button>
+      <div className="period-grid" role={onSelect ? 'tablist' : undefined} aria-label="Time window">
+        {periods.map((period) => {
+          const totals = periodTotals(lines, period);
+          const active = selected === period;
+          const body = (
+            <>
+              <h3>{PERIOD_LABEL[period]}</h3>
+              <p className="period-sub">{PERIOD_SUBTITLE[period]}</p>
+              <p>
+                <span>Income</span> {formatUsd(totals.income)}
+              </p>
+              <p>
+                <span>Expense</span> {formatUsd(totals.expense)}
+              </p>
+              <p>
+                <span>Debt</span> {formatUsd(totals.debt)}
+              </p>
+              <p className={totals.net >= 0 ? 'pos' : 'neg'}>
+                <span>Net</span> {formatUsd(totals.net)}
+              </p>
+            </>
           );
-        }
-        return (
-          <article key={period} className="stat-block">
-            {body}
-          </article>
-        );
-      })}
-    </div>
+          if (onSelect) {
+            return (
+              <button
+                key={period}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`stat-block is-interactive${active ? ' is-selected' : ''}`}
+                onClick={() => onSelect(active ? 'all' : period)}
+              >
+                {body}
+              </button>
+            );
+          }
+          return (
+            <article key={period} className="stat-block">
+              {body}
+            </article>
+          );
+        })}
+      </div>
       {lines.length > 0 ? (
         <p className="muted period-note">
-          Daily, bi-weekly, and monthly lines convert into each window (bi-weekly
-          is 26 pays a year, not × 2). One-time lines count on their date.
+          Daily, bi-weekly, and monthly lines convert into each window (bi-weekly is 26 pays a year,
+          not × 2). One-time lines count on their date.
         </p>
       ) : null}
     </div>
@@ -430,10 +390,10 @@ export function DtiPanel({ lines }: { lines: FinanceLine[] }) {
       </div>
       <div>
         <h3>90-day forecast</h3>
-        <p className={`big-num${forecast.projected < 0 ? ' neg' : ''}`}>{formatUsd(forecast.projected)}</p>
-        <p className="muted">
-          Monthly net {formatUsd(monthly.net)} × 3
+        <p className={`big-num${forecast.projected < 0 ? ' neg' : ''}`}>
+          {formatUsd(forecast.projected)}
         </p>
+        <p className="muted">Monthly net {formatUsd(monthly.net)} × 3</p>
       </div>
     </div>
   );
@@ -451,9 +411,7 @@ function NameEditor({
   const [draft, setDraft] = useState(value);
   const [saved, setSaved] = useState(false);
   const suggested =
-    amount != null && looksLikeOcrDump(value)
-      ? suggestLedgerLabel(value, amount)
-      : '';
+    amount != null && looksLikeOcrDump(value) ? suggestLedgerLabel(value, amount) : '';
   const long = draft.length > 42 || value.length > 42;
 
   useEffect(() => {
@@ -476,16 +434,12 @@ function NameEditor({
     className: `name-editor-input${long ? ' is-long' : ''}`,
     'aria-label': 'Name',
     value: draft,
-    onChange: (
-      event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-    ) => {
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setDraft(event.target.value);
       setSaved(false);
     },
     onBlur: () => save(),
-    onKeyDown: (
-      event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
-    ) => {
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         save();
@@ -547,9 +501,10 @@ export function LineTable({
           <tr>
             <th>Date</th>
             <th>Flow</th>
+            <th>Vendor</th>
             <th>Name</th>
             <th>How often</th>
-            <th>Category</th>
+            <th>Labels</th>
             <th>Amount</th>
             <th />
           </tr>
@@ -557,7 +512,7 @@ export function LineTable({
         <tbody>
           {lines.length === 0 ? (
             <tr>
-              <td colSpan={7} className="muted">
+              <td colSpan={8} className="muted">
                 Nothing in this view — add a line, upload a document, or clear filters.
               </td>
             </tr>
@@ -573,19 +528,21 @@ export function LineTable({
                   <span className={`pill ${line.flow}`}>{line.flow}</span>
                 </td>
                 <td>
+                  <span className="vendor-cell">
+                    <VendorMark vendor={line.vendor || line.category} />
+                    <span>{line.vendor || line.category}</span>
+                  </span>
+                </td>
+                <td>
                   <NameEditor
                     value={line.label}
                     amount={line.amount}
-                    onSave={
-                      onUpdate
-                        ? (label) => onUpdate(line.id, { label })
-                        : undefined
-                    }
+                    onSave={onUpdate ? (label) => onUpdate(line.id, { label }) : undefined}
                   />
                 </td>
                 <td>
                   {onUpdate ? (
-                    <CadenceChips
+                    <CadenceSelect
                       value={normalizeCadence(line.cadence)}
                       onChange={(cadence) => onUpdate(line.id, { cadence })}
                     />
@@ -593,7 +550,9 @@ export function LineTable({
                     CADENCE_LABEL[normalizeCadence(line.cadence)]
                   )}
                 </td>
-                <td>{line.category}</td>
+                <td>
+                  <TagList tags={line.tags} />
+                </td>
                 <td>
                   {formatUsd(line.amount)}
                   {normalizeCadence(line.cadence) !== 'once' ? (
@@ -639,17 +598,20 @@ export function LineDetail({
 }) {
   const [label, setLabel] = useState(line.label);
   const [category, setCategory] = useState(line.category);
+  const [vendor, setVendor] = useState(line.vendor ?? line.category);
+  const [tags, setTags] = useState<string[]>(uniqueTags(line.tags ?? []));
   const [flow, setFlow] = useState<MoneyFlow>(line.flow);
   const [amount, setAmount] = useState(String(line.amount));
   const [date, setDate] = useState(line.date.slice(0, 10));
   const [cadence, setCadence] = useState<PayCadence>(normalizeCadence(line.cadence));
-  const suggested = looksLikeOcrDump(line.label)
-    ? suggestLedgerLabel(line.label, line.amount)
-    : '';
+  const vendors = useCachedVendors();
+  const suggested = looksLikeOcrDump(line.label) ? suggestLedgerLabel(line.label, line.amount) : '';
 
   useEffect(() => {
     setLabel(line.label);
     setCategory(line.category);
+    setVendor(line.vendor ?? line.category);
+    setTags(uniqueTags(line.tags ?? []));
     setFlow(line.flow);
     setAmount(String(line.amount));
     setDate(line.date.slice(0, 10));
@@ -658,11 +620,16 @@ export function LineDetail({
 
   function save() {
     const nextAmount = Number(amount);
+    const parsed = parseHashtags(label);
+    const nextTags = uniqueTags([...parsed.tags, ...tags]);
+    const nextVendor = vendor.trim();
     const patch: LinePatch = {};
-    if (label.trim() && label.trim() !== line.label) patch.label = label.trim();
+    if (parsed.label && parsed.label !== line.label) patch.label = parsed.label;
     if (category.trim() && category.trim() !== line.category) {
       patch.category = category.trim();
     }
+    if (nextVendor !== (line.vendor ?? '')) patch.vendor = nextVendor;
+    if (nextTags.join() !== (line.tags ?? []).join()) patch.tags = nextTags;
     if (flow !== line.flow) patch.flow = flow;
     if (date !== line.date.slice(0, 10)) patch.date = date;
     if (cadence !== normalizeCadence(line.cadence)) patch.cadence = cadence;
@@ -691,31 +658,33 @@ export function LineDetail({
         <input value={label} onChange={(event) => setLabel(event.target.value)} />
       </label>
       {suggested && suggested !== label ? (
-        <button
-          type="button"
-          className="line-suggest"
-          onClick={() => setLabel(suggested)}
-        >
+        <button type="button" className="line-suggest" onClick={() => setLabel(suggested)}>
           Use “{suggested}”
         </button>
       ) : null}
       <label>
-        Category
-        <input
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-        />
+        Vendor
+        <span className="vendor-field">
+          <VendorMark vendor={vendor} />
+          <input
+            list="ledger-vendors-detail"
+            value={vendor}
+            placeholder="Netflix, Costco…"
+            onChange={(event) => setVendor(event.target.value)}
+          />
+        </span>
       </label>
       <label>
+        Category
+        <input value={category} onChange={(event) => setCategory(event.target.value)} />
+      </label>
+      <div>
+        <span className="muted">Hashtags</span>
+        <TagEditor value={tags} onChange={setTags} />
+      </div>
+      <label>
         Flow
-        <select
-          value={flow}
-          onChange={(event) => setFlow(event.target.value as MoneyFlow)}
-        >
-          <option value="income">Income</option>
-          <option value="expense">Expense</option>
-          <option value="debt">Debt</option>
-        </select>
+        <FlowDropdown value={flow} onChange={setFlow} />
       </label>
       <label>
         Amount
@@ -726,8 +695,8 @@ export function LineDetail({
         />
       </label>
       <label>
-        How often
-        <CadenceChips value={cadence} onChange={setCadence} />
+        Schedule
+        <CadenceDropdown value={cadence} onChange={setCadence} />
         {cadence !== 'once' ? (
           <span className="muted">
             {formatUsd(monthlyEquivalentUsd(Number(amount) || 0, cadence))} / month
@@ -736,12 +705,13 @@ export function LineDetail({
       </label>
       <label>
         Date
-        <input
-          type="date"
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-        />
+        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
       </label>
+      <datalist id="ledger-vendors-detail">
+        {vendors.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       <p className="muted line-detail-meta">
         {line.source ?? 'manual'} · saved on blur in the table, or here with Save
       </p>
@@ -766,69 +736,154 @@ export function LineDetail({
   );
 }
 
-export function AddLineForm({
-  onAdd,
-}: {
-  onAdd: (line: Omit<FinanceLine, 'id'>) => void;
-}) {
+export function AddLineForm({ onAdd }: { onAdd: (line: Omit<FinanceLine, 'id'>) => void }) {
   const [flow, setFlow] = useState<MoneyFlow>('expense');
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('general');
+  const [vendor, setVendor] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [cadence, setCadence] = useState<PayCadence>('monthly');
+  const [date, setDate] = useState(localIsoDate());
+  const parsed = useMemo(() => parseHashtags(label), [label]);
+  const nextVendor = vendor.trim();
+  const normalizedCadence = normalizeCadence(cadence);
+  const amountNumber = Number(amount);
+  const hasAmount = Number.isFinite(amountNumber);
+  const nextLabel = parsed.label || label.trim();
+  const nextTags = useMemo(
+    () => uniqueTags([...parsed.tags, ...tags, vendorTag(nextVendor) ?? '']),
+    [nextVendor, parsed.tags, tags]
+  );
+  const monthlyPreview =
+    normalizedCadence === 'once' || !hasAmount
+      ? null
+      : formatUsd(monthlyEquivalentUsd(Math.abs(amountNumber), normalizedCadence));
+  const canSubmit = nextLabel.length > 0 && hasAmount;
 
   return (
     <form
       className="add-form"
       onSubmit={(event) => {
         event.preventDefault();
-        const n = Number(amount);
-        if (!label || !Number.isFinite(n)) return;
+        if (!canSubmit) return;
+        if (nextVendor) rememberVendor(nextVendor);
         onAdd({
           flow,
-          label,
-          amount: Math.abs(n),
-          category,
-          date: localIsoDate(),
-          cadence,
+          label: nextLabel,
+          amount: Math.abs(amountNumber),
+          category: nextVendor || 'general',
+          date,
+          cadence: normalizedCadence,
           source: 'manual',
+          tags: nextTags,
+          vendor: nextVendor || undefined,
         });
         setLabel('');
         setAmount('');
+        setVendor('');
+        setTags([]);
+        setDate(localIsoDate());
       }}
     >
-      <select value={flow} onChange={(event) => setFlow(event.target.value as MoneyFlow)}>
-        <option value="income">Income</option>
-        <option value="expense">Expense</option>
-        <option value="debt">Debt</option>
-      </select>
-      <input
-        placeholder="Name"
-        value={label}
-        onChange={(event) => setLabel(event.target.value)}
-      />
-      <input
-        placeholder="Category"
-        value={category}
-        onChange={(event) => setCategory(event.target.value)}
-      />
-      <input
-        placeholder="Amount"
-        inputMode="decimal"
-        value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-      />
-      <div className="add-form-schedule">
-        <CadenceChips value={cadence} onChange={setCadence} />
-        {cadence !== 'once' ? (
-          <span className="muted">
-            {formatUsd(monthlyEquivalentUsd(Number(amount) || 0, cadence))} / month
-          </span>
-        ) : null}
+      <div className="add-form-head">
+        <div>
+          <h3>Add a line</h3>
+          <p className="muted">Use clearer selections for flow, schedule, date, and tags.</p>
+        </div>
+        <div className="add-form-preview">
+          <div>
+            <span>Monthly view</span>
+            <strong>{monthlyPreview ?? 'One-time entry'}</strong>
+          </div>
+          <div>
+            <span>Auto tags</span>
+            <strong>{nextTags.length ? `${nextTags.length} selected` : 'None yet'}</strong>
+          </div>
+          <div>
+            <span>Status</span>
+            <strong>{canSubmit ? 'Ready to add' : 'Enter name + amount'}</strong>
+          </div>
+        </div>
       </div>
-      <button type="submit" className="btn btn-primary">
-        Add to table
-      </button>
+
+      <div className="add-form-grid">
+        <div className="add-form-field add-form-span-3">
+          <span className="add-form-label">Flow</span>
+          <FlowDropdown value={flow} onChange={setFlow} />
+        </div>
+
+        <label className="add-form-field add-form-span-5">
+          <span className="add-form-label">Name</span>
+          <input
+            placeholder="Name — add #hashtags"
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+          />
+        </label>
+
+        <label className="add-form-field add-form-span-2">
+          <span className="add-form-label">Amount</span>
+          <input
+            placeholder="0.00"
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </label>
+
+        <label className="add-form-field add-form-span-2">
+          <span className="add-form-label">Date</span>
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+
+        <div className="add-form-field add-form-span-7">
+          <span className="add-form-label">Vendor</span>
+          <VendorPicker value={vendor} onChange={setVendor} />
+        </div>
+
+        <div className="add-form-field add-form-span-3">
+          <span className="add-form-label">Schedule</span>
+          <CadenceDropdown value={normalizedCadence} onChange={setCadence} />
+        </div>
+
+        <div className="add-form-insight add-form-span-2">
+          <span>Forecast</span>
+          <strong>
+            {monthlyPreview ? `${monthlyPreview} / month` : 'Shows once on the selected date'}
+          </strong>
+        </div>
+
+        <div className="add-form-selection add-form-span-12">
+          <span className="add-form-label">Selections</span>
+          <div className="add-form-selection-list">
+            <span className="hash-chip is-on">
+              {FLOW_OPTIONS.find((option) => option.value === flow)?.label}
+            </span>
+            <span className="hash-chip">{CADENCE_LABEL[normalizedCadence]}</span>
+            <span className="hash-chip">{date}</span>
+            {nextVendor ? <span className="hash-chip">{nextVendor}</span> : null}
+            {nextTags.slice(0, 5).map((tag) => (
+              <span key={tag} className="hash-chip">
+                #{tag}
+              </span>
+            ))}
+            {nextTags.length > 5 ? (
+              <span className="hash-chip">+{nextTags.length - 5} more</span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="add-form-field add-form-span-9 add-form-tags">
+          <span className="add-form-label">Hashtags</span>
+          <TagEditor value={tags} onChange={setTags} />
+        </div>
+
+        <div className="add-form-actions add-form-span-3">
+          <Button type="submit" className="w-full rounded-xl" disabled={!canSubmit}>
+            Add line
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

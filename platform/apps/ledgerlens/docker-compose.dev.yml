@@ -6,12 +6,20 @@ services:
       context: ../../..
       dockerfile: platform/apps/ledgerlens/Dockerfile.dev
     ports:
-      - "3001:3001"
+      - '3001:3001'
     env_file:
       - .env.local
     environment:
       - NODE_ENV=development
       - PORT=3001
+      - AUTH_TRUST_HOST=true
+      - AUTH_URL=${AUTH_URL:-http://localhost:3001}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3001}
+      - AUTH_SECRET=${AUTH_SECRET:-ledgerlens-dev-auth-secret-32-chars-min}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-ledgerlens-dev-auth-secret-32-chars-min}
+      - ENABLE_DEMO_LOGIN=${ENABLE_DEMO_LOGIN:-true}
+      - DEMO_LOGIN=${DEMO_LOGIN:-true}
+      - NEXT_PUBLIC_ENABLE_DEMO_LOGIN=${NEXT_PUBLIC_ENABLE_DEMO_LOGIN:-true}
     volumes:
       - ../../..:/workspace:cached
       - /workspace/platform/node_modules

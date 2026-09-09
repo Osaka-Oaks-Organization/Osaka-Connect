@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyLine, rememberOverride } from './categorize';
-import { cleanMerchant } from './merchant';
+import { cleanMerchant, resolveVendorBrand } from './merchant';
 import { detectRecurring } from './recurring';
 import { evaluateBudget, safeToSpend } from './budget';
 import { netWorthFromAccounts, goalProgress } from './net-worth';
@@ -13,6 +13,13 @@ describe('merchant clean', () => {
       'Blue Bottle Coffee',
     );
     expect(cleanMerchant('STARBUCKS STORE 1234')).toBe('Starbucks');
+  });
+
+  it('attaches a logo domain for a known vendor', () => {
+    const brand = resolveVendorBrand('NETFLIX.COM');
+    expect(brand?.name).toBe('Netflix');
+    expect(brand?.domain).toBe('netflix.com');
+    expect(brand?.logoUrl).toContain('netflix.com');
   });
 });
 

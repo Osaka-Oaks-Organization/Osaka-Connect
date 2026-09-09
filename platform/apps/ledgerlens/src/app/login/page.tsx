@@ -9,9 +9,11 @@ import { getProviders, signIn } from 'next-auth/react';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
+const publicDemoEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === 'true';
+
 function LoginPageContent() {
   const [loading, setLoading] = useState<'okta' | 'demo' | false>(false);
-  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(publicDemoEnabled);
   const [oktaEnabled, setOktaEnabled] = useState(false);
   const [email, setEmail] = useState('admin@ledgerlens.local');
   const [password, setPassword] = useState('admin123');
@@ -19,16 +21,19 @@ function LoginPageContent() {
   const error = searchParams?.get('error');
   const rawCallback = searchParams?.get('callbackUrl') || '/workspace';
   const callbackUrl =
-    rawCallback.startsWith('/') && !rawCallback.startsWith('//')
-      ? rawCallback
-      : '/workspace';
+    rawCallback.startsWith('/') && !rawCallback.startsWith('//') ? rawCallback : '/workspace';
   const isAdminRequired = error === 'AdminAccessRequired';
 
   useEffect(() => {
-    getProviders().then((providers) => {
-      setDemoEnabled(Boolean(providers?.credentials));
-      setOktaEnabled(Boolean(providers?.okta));
-    });
+    getProviders()
+      .then((providers) => {
+        setDemoEnabled(Boolean(providers?.credentials) || publicDemoEnabled);
+        setOktaEnabled(Boolean(providers?.okta));
+      })
+      .catch((error) => {
+        console.error('Failed to load auth providers:', error);
+        setDemoEnabled(publicDemoEnabled);
+      });
   }, []);
 
   async function handleOktaLogin() {
@@ -59,45 +64,56 @@ function LoginPageContent() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: 'var(--bg, #f5f5f5)',
-    }}>
-      <div className="panel" style={{
-        maxWidth: '420px',
-        width: '100%',
-        margin: '2rem',
-        padding: '2rem',
-      }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--bg, #f5f5f5)',
+      }}
+    >
+      <div
+        className="panel"
+        style={{
+          maxWidth: '420px',
+          width: '100%',
+          margin: '2rem',
+          padding: '2rem',
+        }}
+      >
         <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <h1 style={{
-            fontSize: '2rem',
-            fontWeight: 700,
-            marginBottom: '0.5rem',
-          }}>
+          <h1
+            style={{
+              fontSize: '2rem',
+              fontWeight: 700,
+              marginBottom: '0.5rem',
+            }}
+          >
             LedgerLens
           </h1>
-          <p style={{
-            color: 'var(--dim)',
-            fontSize: '0.95rem',
-          }}>
+          <p
+            style={{
+              color: 'var(--dim)',
+              fontSize: '0.95rem',
+            }}
+          >
             Financial clarity for your life
           </p>
         </div>
 
         {isAdminRequired && (
-          <div style={{
-            padding: '1rem',
-            marginBottom: '1.5rem',
-            background: '#fff3cd',
-            border: '1px solid #ffc107',
-            borderRadius: '4px',
-            color: '#856404',
-            fontSize: '0.9rem',
-          }}>
+          <div
+            style={{
+              padding: '1rem',
+              marginBottom: '1.5rem',
+              background: '#fff3cd',
+              border: '1px solid #ffc107',
+              borderRadius: '4px',
+              color: '#856404',
+              fontSize: '0.9rem',
+            }}
+          >
             <strong>Administrator access required</strong>
             <br />
             Sign in with an admin account, or use the demo admin login below.
@@ -105,15 +121,17 @@ function LoginPageContent() {
         )}
 
         {error && !isAdminRequired && (
-          <div style={{
-            padding: '1rem',
-            marginBottom: '1.5rem',
-            background: '#fee',
-            border: '1px solid #fcc',
-            borderRadius: '4px',
-            color: '#c00',
-            fontSize: '0.9rem',
-          }}>
+          <div
+            style={{
+              padding: '1rem',
+              marginBottom: '1.5rem',
+              background: '#fee',
+              border: '1px solid #fcc',
+              borderRadius: '4px',
+              color: '#c00',
+              fontSize: '0.9rem',
+            }}
+          >
             <strong>Authentication Error</strong>
             <br />
             {error === 'OAuthSignin' && 'Error starting OAuth sign-in flow'}
@@ -124,20 +142,31 @@ function LoginPageContent() {
             {error === 'Configuration' &&
               'Okta token exchange failed (often local DNS/VPN). Restart pnpm dev and try Sign in with Okta again, or use demo login.'}
             {error === 'Default' && 'An unexpected error occurred'}
-            {!['OAuthSignin', 'OAuthCallback', 'OAuthCreateAccount', 'Callback', 'CredentialsSignin', 'Configuration', 'Default', 'AdminAccessRequired'].includes(error) && error}
+            {![
+              'OAuthSignin',
+              'OAuthCallback',
+              'OAuthCreateAccount',
+              'Callback',
+              'CredentialsSignin',
+              'Configuration',
+              'Default',
+              'AdminAccessRequired',
+            ].includes(error) && error}
           </div>
         )}
 
         {demoEnabled && (
           <form onSubmit={handleDemoLogin} style={{ marginBottom: '1.5rem' }}>
-            <p style={{
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-              color: 'var(--dim)',
-              marginBottom: '0.75rem',
-            }}>
+            <p
+              style={{
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                color: 'var(--dim)',
+                marginBottom: '0.75rem',
+              }}
+            >
               Demo login
             </p>
             <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
@@ -193,7 +222,14 @@ function LoginPageContent() {
             >
               {loading === 'demo' ? 'Signing in…' : 'Sign in for demo'}
             </button>
-            <p style={{ margin: '0.75rem 0 0', fontSize: '0.8rem', color: 'var(--dim)', lineHeight: 1.5 }}>
+            <p
+              style={{
+                margin: '0.75rem 0 0',
+                fontSize: '0.8rem',
+                color: 'var(--dim)',
+                lineHeight: 1.5,
+              }}
+            >
               Admin (all pages): <code>admin@ledgerlens.local</code> / <code>admin123</code>
               <br />
               User: <code>demo@ledgerlens.local</code> / <code>demo123</code>
@@ -226,15 +262,17 @@ function LoginPageContent() {
           </button>
         )}
 
-        <div style={{
-          marginTop: '1.5rem',
-          padding: '1rem',
-          background: 'var(--panel, #fff)',
-          border: '1px solid var(--fog, #ddd)',
-          borderRadius: '4px',
-          fontSize: '0.85rem',
-          color: 'var(--dim)',
-        }}>
+        <div
+          style={{
+            marginTop: '1.5rem',
+            padding: '1rem',
+            background: 'var(--panel, #fff)',
+            border: '1px solid var(--fog, #ddd)',
+            borderRadius: '4px',
+            fontSize: '0.85rem',
+            color: 'var(--dim)',
+          }}
+        >
           <p style={{ margin: 0, lineHeight: '1.5' }}>
             {demoEnabled
               ? 'Use demo login to walk every route without Okta. Okta SSO still works when configured.'

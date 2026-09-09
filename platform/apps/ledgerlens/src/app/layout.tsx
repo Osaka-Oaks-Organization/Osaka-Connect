@@ -3,6 +3,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { SessionProvider } from '@/components/providers/SessionProvider';
 import { AuthNav } from '@/components/AuthNav';
 import { DemoRouteMap } from '@/components/demo-route-map';
+import { LedgerProvider } from '@/components/ledger-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -32,11 +33,13 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <AuthNav />
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <DemoRouteMap />
-            </div>
-            {children}
+            <LedgerProvider>
+              <AuthNav />
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <DemoRouteMap />
+              </div>
+              {children}
+            </LedgerProvider>
           </ThemeProvider>
         </SessionProvider>
       </body>

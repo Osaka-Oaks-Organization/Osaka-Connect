@@ -7,15 +7,33 @@ import { money } from '@/lib/money-format';
 type Overview = {
   missingSchema?: boolean;
   netWorth: number;
-  month: { income: number; expense: number; net: number };
+  month: {
+    income: number;
+    expense: number;
+    net: number;
+    plannedRecurring: number;
+    projectedExpense: number;
+    projectedNet: number;
+  };
   bars: Array<{
     categorySlug: string;
     assigned: number;
     spent: number;
+    committed: number;
+    projectedSpent: number;
+    projectedRemaining: number;
     remaining: number;
     state: 'under' | 'near' | 'over';
   }>;
   recurringCount: number;
+  recurringUpcoming: Array<{
+    recurringId: string;
+    name: string;
+    categorySlug: string;
+    amount: number;
+    dueDate: string;
+    source: 'manual' | 'detected';
+  }>;
   recent: Array<{
     id: string;
     posted_date: string;
@@ -47,16 +65,16 @@ export function DashboardFinance() {
   }, []);
 
   if (err) {
-    return <p className="text-sm text-muted-foreground">{err}</p>;
+    return <p className="text-muted-foreground text-sm">{err}</p>;
   }
   if (!data) {
-    return <p className="text-sm text-muted-foreground">Loading balances…</p>;
+    return <p className="text-muted-foreground text-sm">Loading balances…</p>;
   }
 
   return (
     <div className="space-y-8">
       {data.missingSchema ? (
-        <p className="text-sm rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Personal-finance tables are not on this database yet. Run{' '}
           <code className="font-mono text-xs">schema/002_personal_finance.sql</code> against{' '}
           <code className="font-mono text-xs">DATABASE_URL</code>, then add an account and a
@@ -65,47 +83,53 @@ export function DashboardFinance() {
       ) : null}
 
       <div>
-        <p className="text-sm text-muted-foreground">Net worth</p>
+        <p className="text-muted-foreground text-sm">Net worth</p>
         <p className="text-4xl font-semibold tabular-nums tracking-tight">{money(data.netWorth)}</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Safe to spend this month:{' '}
-          <span className="tabular-nums font-medium text-foreground">
-            {money(Math.max(0, data.month.income - data.month.expense))}
+        <p className="text-muted-foreground mt-1 text-sm">
+          After scheduled recurring bills:{' '}
+          <span className="text-foreground font-medium tabular-nums">
+            {money(Math.max(0, data.month.projectedNet))}
           </span>
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Stat label="Income" value={data.month.income} tone="in" />
-        <Stat label="Spending" value={-data.month.expense} tone="out" />
-        <Stat label="Subscriptions" value={data.recurringCount} tone="count" suffix="detected" />
+        <Stat label="Spent" value={-data.month.expense} tone="out" />
+        <Stat label="Scheduled bills" value={-data.month.plannedRecurring} tone="out" />
       </div>
 
       <section>
-        <div className="flex items-center justify-between mb-3">
+        <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Budget</h2>
-          <Link href="/budget" className="text-sm text-primary hover:underline">
+          <Link href="/budget" className="text-primary text-sm hover:underline">
             All categories
           </Link>
         </div>
         {data.bars.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             No category caps yet. Set $400/month for groceries on the Budget screen.
           </p>
         ) : (
           <ul className="space-y-3">
             {data.bars.map((b) => (
               <li key={b.categorySlug}>
-                <div className="flex justify-between text-sm mb-1">
+                <div className="mb-1 flex justify-between text-sm">
                   <span className="capitalize">{b.categorySlug.replace(/_/g, ' ')}</span>
-                  <span className="tabular-nums">
-                    {money(b.spent)} / {money(b.assigned)}
+                  <span className="text-right tabular-nums">
+                    {money(b.projectedSpent)} / {money(b.assigned)}
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <p className="text-muted-foreground mb-2 text-xs">
+                  {money(b.spent)} spent
+                  {b.committed > 0 ? ` · ${money(b.committed)} scheduled` : ''}
+                </p>
+                <div className="bg-muted h-2 overflow-hidden rounded-full">
                   <div
                     className={`h-full ${BAR_COLOR[b.state]}`}
-                    style={{ width: `${Math.min(100, (b.spent / Math.max(b.assigned, 0.01)) * 100)}%` }}
+                    style={{
+                      width: `${Math.min(100, (b.projectedSpent / Math.max(b.assigned, 0.01)) * 100)}%`,
+                    }}
                   />
                 </div>
               </li>
@@ -115,27 +139,30 @@ export function DashboardFinance() {
       </section>
 
       <section>
-        <div className="flex items-center justify-between mb-3">
+        <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Recent</h2>
-          <Link href="/transactions" className="text-sm text-primary hover:underline">
+          <Link href="/transactions" className="text-primary text-sm hover:underline">
             All transactions
           </Link>
         </div>
         {data.recent.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
-            No transactions yet. Bank syncs fail often — start with a statement upload or a
-            manual row.
+          <div className="border-border text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
+            No transactions yet. Bank syncs fail often — start with a statement upload or a manual
+            row.
             <div className="mt-3 flex gap-2">
-              <Link className="px-3 py-2 rounded-md bg-primary text-primary-foreground" href="/workspace/documents">
+              <Link
+                className="bg-primary text-primary-foreground rounded-md px-3 py-2"
+                href="/workspace/documents"
+              >
                 Upload statement
               </Link>
-              <Link className="px-3 py-2 rounded-md border" href="/transactions">
+              <Link className="rounded-md border px-3 py-2" href="/transactions">
                 Add transaction
               </Link>
             </div>
           </div>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-border border-border divide-y rounded-lg border">
             {data.recent.map((t) => {
               const amt = Number(t.amount);
               return (
@@ -144,12 +171,12 @@ export function DashboardFinance() {
                     <p className="truncate font-medium">
                       {t.merchant_clean || t.merchant_raw || 'Unknown'}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-muted-foreground text-xs">
                       {String(t.posted_date).slice(0, 10)} · {t.category_slug.replace(/_/g, ' ')}
                     </p>
                   </div>
                   <span
-                    className={`tabular-nums font-medium ${amt > 0 ? 'text-emerald-700' : 'text-foreground'}`}
+                    className={`font-medium tabular-nums ${amt > 0 ? 'text-emerald-700' : 'text-foreground'}`}
                   >
                     {money(amt, { signed: true })}
                   </span>
@@ -175,8 +202,8 @@ function Stat({
   suffix?: string;
 }) {
   return (
-    <div className="p-4 rounded-lg border border-border bg-card">
-      <p className="text-sm text-muted-foreground">{label}</p>
+    <div className="border-border bg-card rounded-lg border p-4">
+      <p className="text-muted-foreground text-sm">{label}</p>
       <p
         className={`text-2xl font-semibold tabular-nums ${
           tone === 'in' ? 'text-emerald-700' : 'text-foreground'
@@ -184,7 +211,7 @@ function Stat({
       >
         {tone === 'count' ? value : money(Math.abs(value), { signed: tone === 'in' })}
       </p>
-      {suffix ? <p className="text-xs text-muted-foreground mt-1">{suffix}</p> : null}
+      {suffix ? <p className="text-muted-foreground mt-1 text-xs">{suffix}</p> : null}
     </div>
   );
 }

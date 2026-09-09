@@ -18,10 +18,19 @@ export async function GET() {
         ok: true,
         missingSchema: true,
         netWorth: 0,
-        month: { income: 0, expense: 0, net: 0 },
+        month: {
+          income: 0,
+          expense: 0,
+          net: 0,
+          plannedRecurring: 0,
+          projectedExpense: 0,
+          projectedNet: 0,
+        },
         bars: [],
         recurringCount: 0,
         recurring: [],
+        recurringItems: [],
+        recurringUpcoming: [],
         recent: [],
         goals: [],
         openTickets: 0,
@@ -30,7 +39,7 @@ export async function GET() {
     }
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'overview failed' },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

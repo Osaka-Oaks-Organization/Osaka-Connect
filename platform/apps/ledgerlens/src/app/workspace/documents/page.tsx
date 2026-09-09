@@ -30,6 +30,12 @@ import {
   splitUsdPhrases,
   suggestLedgerLabel,
 } from '@/lib/money-format';
+import { composeLineMarks } from '@/domain/labels';
+import { rememberVendor } from '@/lib/label-cache';
+import { matchVendor } from '@/domain/pf/vendors';
+import { TagEditor } from '@/components/tag-chips';
+import { VendorPicker } from '@/components/vendor-picker';
+import { VendorMark } from '@/components/vendor-mark';
 
 type Mode = 'all' | 'auto' | 'local' | 'extract' | 'both' | 'engine';
 type Step = 'upload' | 'review' | 'done';
@@ -142,6 +148,7 @@ export default function DocumentsPage() {
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [reviewView, setReviewView] = useState<ReviewView>('table');
+  const [documentTags, setDocumentTags] = useState<string[]>([]);
 
   const liveAggregate = useMemo(() => {
     if (amounts.length) return aggregateAmounts(amounts);
@@ -191,10 +198,11 @@ export default function DocumentsPage() {
           (identity.vendor ?? '').toLowerCase().includes(q) ||
           (identity.billingName ?? '').toLowerCase().includes(q) ||
           (identity.title ?? '').toLowerCase().includes(q) ||
+          documentTags.some((tag) => tag.includes(q.replace(/^#/, ''))) ||
           dateSearchText(dateIso).toLowerCase().includes(q)
         );
       });
-  }, [amounts, filter, overrides, query, identity, dates, dateFilter, labels]);
+  }, [amounts, filter, overrides, query, identity, dates, dateFilter, labels, documentTags]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -243,6 +251,7 @@ export default function DocumentsPage() {
     setDates({});
     setDateFilter('all');
     setReviewView('table');
+    setDocumentTags([]);
     const body = new FormData();
     body.set('file', file);
     body.set('mode', mode);
@@ -273,10 +282,11 @@ export default function DocumentsPage() {
       setText(extracted);
       setAmounts(hits);
       setAggregate(data.aggregate ?? null);
-      setIdentity(
+      const nextIdentity =
         data.identity ??
-          parseDocumentIdentity({ text: extracted, filename: file.name }),
-      );
+        parseDocumentIdentity({ text: extracted, filename: file.name });
+      setIdentity(nextIdentity);
+      if (nextIdentity.vendor) rememberVendor(nextIdentity.vendor);
       setPipeline(Array.isArray(data.pipeline) ? data.pipeline : []);
       setFilter(hits.some((h) => h.suggestedFlow) ? 'suggested' : 'all');
       log('ocr', `Parsed ${file.name} (${hits.length} amounts)`);
@@ -326,16 +336,28 @@ export default function DocumentsPage() {
     return dates[key] ?? hit.date ?? identity.date ?? localIsoDate();
   }
 
+  function vendorFor(key: string, hit: AmountHit): string {
+    return matchVendor(labelFor(key, hit))?.name ?? identity.vendor?.trim() ?? '';
+  }
+
   function addOne(key: string, hit: AmountHit, flow: MoneyFlow) {
     if (added.includes(key)) return;
+    const marks = composeLineMarks({
+      label: labelFor(key, hit),
+      vendor: vendorFor(key, hit),
+      extraTags: documentTags,
+    });
+    if (marks.vendor) rememberVendor(marks.vendor);
     addLine({
       flow,
-      label: labelFor(key, hit),
+      label: marks.label,
       amount: Math.abs(hit.amount),
-      category: identity.vendor ?? hit.suggestedFlow ?? 'ocr',
+      category: marks.vendor ?? hit.suggestedFlow ?? 'ocr',
       date: dateFor(key, hit),
       cadence: cadenceFor(key, hit, flow),
       source: 'ocr',
+      tags: marks.tags,
+      vendor: marks.vendor,
     });
     setAdded((prev) => [...prev, key]);
     setAddedCount((n) => n + 1);
@@ -366,6 +388,7 @@ export default function DocumentsPage() {
     setDates({});
     setDateFilter('all');
     setReviewView('table');
+    setDocumentTags([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -390,7 +413,10 @@ export default function DocumentsPage() {
     setDates({});
     setDateFilter('all');
     setReviewView('table');
-    setIdentity(parseDocumentIdentity({ text: next, filename: 'Pasted text' }));
+    setDocumentTags([]);
+    const nextIdentity = parseDocumentIdentity({ text: next, filename: 'Pasted text' });
+    setIdentity(nextIdentity);
+    if (nextIdentity.vendor) rememberVendor(nextIdentity.vendor);
     log('ocr', `Parsed pasted text (${hits.length} amounts)`);
   }
 
@@ -554,12 +580,12 @@ export default function DocumentsPage() {
                 </label>
                 <label>
                   Vendor
-                  <input
+                  <VendorPicker
                     value={identity.vendor ?? ''}
-                    placeholder="Who issued this"
-                    onChange={(e) =>
-                      setIdentity((prev) => ({ ...prev, vendor: e.target.value || null }))
+                    onChange={(name) =>
+                      setIdentity((prev) => ({ ...prev, vendor: name || null }))
                     }
+                    placeholder="Who issued this"
                   />
                 </label>
                 <label>
@@ -585,6 +611,10 @@ export default function DocumentsPage() {
                     }
                   />
                 </label>
+              </div>
+              <div className="doc-identity-tags">
+                <p className="muted">Hashtags for every amount added from this file</p>
+                <TagEditor value={documentTags} onChange={setDocumentTags} />
               </div>
             </div>
 
@@ -766,17 +796,20 @@ export default function DocumentsPage() {
                               />
                             </td>
                             <td>
-                              <label className="doc-hit-label">
-                                <span className="visually-hidden">Ledger name</span>
-                                <input
-                                  value={labelFor(key, hit)}
-                                  disabled={isAdded}
-                                  placeholder="Name on the ledger"
-                                  onChange={(e) =>
-                                    setLabels((prev) => ({ ...prev, [key]: e.target.value }))
-                                  }
-                                />
-                              </label>
+                              <div className="doc-name-cell">
+                                <VendorMark vendor={vendorFor(key, hit)} />
+                                <label className="doc-hit-label">
+                                  <span className="visually-hidden">Ledger name</span>
+                                  <input
+                                    value={labelFor(key, hit)}
+                                    disabled={isAdded}
+                                    placeholder="Name — add #hashtags"
+                                    onChange={(e) =>
+                                      setLabels((prev) => ({ ...prev, [key]: e.target.value }))
+                                    }
+                                  />
+                                </label>
+                              </div>
                             </td>
                             <td className="doc-amount-cell">
                               {formatUsd(hit.amount)}
